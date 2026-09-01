@@ -9825,7 +9825,7 @@ const App = {
     document.getElementById('edit-item-value').addEventListener('keydown',e=>{ if(e.key==='Enter') App.confirmEditItem(); });
 
     // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta ao Dashboard);
-    // passo 3, sem pop-up e já no Dashboard, volta para a UniLAMIC TI
+    // passo 3, sem pop-up e já no Dashboard, volta para a Home
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
 
@@ -9859,7 +9859,7 @@ const App = {
         return;
       }
 
-      // Já no Dashboard sem pop-up: sai do Financeiro e volta para a UniLAMIC TI
+      // Já no Dashboard sem pop-up: sai do Financeiro e volta para a Home
       App.backToCompras();
     });
 

@@ -1119,7 +1119,7 @@ function removerContato(i) {
 }
 
 // ESC em cascata: passo 1 fecha o preview aberto; passo 2 sai do modelo/tela (volta pro menu);
-// passo 3, sem preview e já no menu, volta para a UniLAMIC TI
+// passo 3, sem preview e já no menu, volta para a Home
 document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
 
@@ -1131,7 +1131,7 @@ document.addEventListener('keydown', function (e) {
         .some(id => { const el = document.getElementById(id); return el && el.style.display && el.style.display !== 'none'; });
     if (telaAberta) { e.preventDefault(); voltarMenuDe(); return; }
 
-    // Já no menu, sem preview aberto: sai do Gerador de PDFs e volta para a UniLAMIC TI
+    // Já no menu, sem preview aberto: sai do Gerador de PDFs e volta para a Home
     e.preventDefault();
     voltarDashboard();
 });

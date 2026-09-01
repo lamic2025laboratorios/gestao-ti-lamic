@@ -1968,7 +1968,7 @@
   document.addEventListener('click', function (e) { if (!e.target.closest('.sidebar-account')) closeInvUserMenu(); });
 
   // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta pra Unidades);
-  // passo 3, sem pop-up e já em Unidades, volta para a UniLAMIC TI
+  // passo 3, sem pop-up e já em Unidades, volta para a Home
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
 
