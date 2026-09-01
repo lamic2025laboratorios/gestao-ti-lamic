@@ -1220,3 +1220,8 @@
 .usr-perm-admin { border-color: #cfe0ff; background: #f5f9ff; }
 /* Com Administrador marcado as caixas por módulo ficam sem efeito */
 .usr-perm-grid.desativado { opacity: .45; pointer-events: none; }
+/* Caixa de permissão travada (só o dono do sistema define administradores) */
+.usr-perm.bloqueado { opacity: .55; cursor: not-allowed; }
+.usr-perm.bloqueado input { cursor: not-allowed; }
+/* nav-item escondido por falta de permissão */
+.nav-item.hidden { display: none !important; }

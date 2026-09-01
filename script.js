@@ -246,39 +246,6 @@ const App = {
     document.querySelector('.sidebar-user')?.classList.remove('open');
   },
 
-  /* ══ ACESSO DAS UNIDADES ══
-     A escolha da unidade acontece aqui; o formulário de solicitação
-     em si continua no módulo financeiro, que lê a unidade salva. */
-  renderUnitsDropdown() {
-    const sel = document.getElementById('unit-select');
-    if (!sel) return;
-    const atual = sel.value;
-    sel.innerHTML = '<option value="">— Selecione uma unidade —</option>' +
-      Object.entries(State.units || {})
-        .sort((a, b) => String(a[1]).localeCompare(String(b[1])))
-        .map(([id, nome]) => `<option value="${id}">${nome}</option>`).join('');
-    if (atual) sel.value = atual;
-  },
-
-  onUnitSelectChange() {
-    const sel  = document.getElementById('unit-select');
-    const btn  = document.getElementById('btn-units-ok');
-    const info = document.getElementById('unit-selected-info');
-    const nome = document.getElementById('unit-selected-name');
-    const id   = sel?.value || '';
-    if (btn) btn.disabled = !id;
-    if (info) info.classList.toggle('hidden', !id);
-    if (nome && id) nome.textContent = (State.units || {})[id] || '';
-  },
-
-  selectUnit() {
-    const id = document.getElementById('unit-select')?.value;
-    if (!id) { toast('Selecione uma unidade.', 'error'); return; }
-    State.currentUnit = id;
-    LS.save('currentUnit', id);
-    // O painel de solicitação vive no módulo financeiro
-    window.location.href = 'financeiro.html';
-  },
 
   /* ══ LOGIN ADMINISTRATIVO ══ */
   adminLogin() {
@@ -287,18 +254,40 @@ const App = {
     const err  = document.getElementById('login-error');
     const rec  = State.admins && State.admins[user];
     // Aceita os dois formatos: senha em texto puro (antigo) e objeto com .pass
-    const senhaOk = typeof rec === 'string' ? rec === pass : (rec && rec.pass === pass);
+    let senhaOk = typeof rec === 'string' ? rec === pass : (rec && rec.pass === pass);
+    // Dono do sistema: entra pela senha fixa mesmo que o cadastro dele ainda
+    // não exista no banco (e é recriado logo abaixo, para poder ser editado
+    // como qualquer outro).
+    if (!senhaOk && App._ehMaster(user) && pass === App.MASTER_PASS) senhaOk = true;
     if (!senhaOk) { err?.classList.remove('hidden'); return; }
 
     err?.classList.add('hidden');
     State.adminUser = user;
     LS.save('adminUser', user);
+    if (App._ehMaster(user)) App._garantirMaster(pass);
     App._pintarConta(user);
     App.goTo('screen-admin');
+    App.aplicarPermissoes();
     // Entra sempre pelo Dashboard
     const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
     if (btn) App.abrirSecao(btn);
     App.resetIdle();
+  },
+
+  /* Garante que o dono do sistema exista em admins/ADM. Só cria se faltar —
+     nunca sobrescreve nome/telefone/e-mail nem a senha de um cadastro que já
+     existe (trocar a senha do ADM é pelo cadastro normal, como os outros). */
+  _garantirMaster(pass) {
+    const login = App.MASTER_LOGIN;
+    const rec = (State.admins || {})[login];
+    if (rec && typeof rec === 'object' && rec.pass) return;
+    DB.set('admins/' + login, {
+      nome: 'Administrador do Sistema',
+      pass: (rec && typeof rec === 'string' ? rec : null) || pass || App.MASTER_PASS,
+      tel: '', email: '', sobre: 'Dono do sistema', cargo: '',
+      perms: { admin: true, financeiro: true, inventario: true, relatorios: true, gerador: true, telaUnidade: false },
+      criadoEm: (rec && rec.criadoEm) || new Date().toISOString()
+    }).catch(() => {});
   },
 
   adminLogout() {
@@ -356,12 +345,12 @@ const App = {
       try { DB.listen(caminho, cb); }
       catch (e) { console.error('[listener] ' + caminho, e); }
     };
-    liga('units',  v => { State.units  = v || {}; App.renderUnitsDropdown(); });
+    liga('units',  v => { State.units  = v || {}; });
     liga('unitSetores', v => {
       State.unitSetores = v || {};
       if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') App.renderHomeConfig?.();
     });
-    liga('admins', v => { State.admins = v || {}; App.renderAdminsCards?.(); });
+    liga('admins', v => { State.admins = v || {}; App.renderAdminsCards?.(); App.aplicarPermissoes?.(); });
     liga('cargos', v => { State.cargos = v || {}; App.renderHomeConfig?.(); });
     liga('activityLog', v => { State.activityLog = v || {}; });
 
@@ -402,6 +391,7 @@ const App = {
       State.adminUser = user;
       App._pintarConta(user);
       App.goTo('screen-admin');
+      App.aplicarPermissoes();
       const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
       if (btn) App.abrirSecao(btn);
       App.startIdleWatch();
@@ -780,7 +770,16 @@ const App = {
          (não tira acesso de quem já usava o sistema);
        · objeto com perms → manda o que está marcado.
      Módulos: financeiro | inventario | relatorios | gerador | telaUnidade */
+  // Login do dono do sistema: único que pode apagar administradores e que
+  // nunca perde acesso, aconteça o que acontecer com o cadastro dele.
+  MASTER_LOGIN: 'ADM',
+  MASTER_PASS: 'Seila1236@!',
+  _ehMaster(login) {
+    return String(login || '').toUpperCase() === App.MASTER_LOGIN;
+  },
+
   _permsDe(login) {
+    if (App._ehMaster(login)) return { admin: true, master: true };
     const rec = (State.admins || {})[login];
     if (!rec) return null;
     if (typeof rec === 'string') return { admin: true };
@@ -795,6 +794,26 @@ const App = {
     const p = App._permsDe(login || State.adminUser);
     if (!p) return false;
     return !!(p.admin || p[modulo]);
+  },
+
+  /* Esconde do menu o que o usuário logado não pode ver. O botão marcado com
+     data-perm some da sidebar quando a caixa correspondente está desmarcada —
+     e, se estiver aberto na hora, cai pro Dashboard. Dashboard, UniLAMIC e
+     Configurações não têm data-perm: seguem a regra geral (quem entra no
+     painel enxerga). Toda aba nova é só marcar com data-perm="chave" e
+     acrescentar a caixinha no cadastro de usuário. */
+  aplicarPermissoes() {
+    let escondeuAtiva = false;
+    document.querySelectorAll('.nav-item[data-perm]').forEach(btn => {
+      const pode = App._podeVer(btn.dataset.perm);
+      btn.classList.toggle('hidden', !pode);
+      if (!pode && btn.classList.contains('active')) escondeuAtiva = true;
+    });
+    // Estava numa aba que acabou de sumir: volta pro Dashboard
+    if (escondeuAtiva) {
+      const dash = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
+      if (dash) App.abrirSecao(dash);
+    }
   },
 
   _cfgSecAtual: 'usuarios',
@@ -3238,6 +3257,17 @@ const App = {
     chk('usr-perm-tela-unidade', p.telaUnidade);
     App.usrToggleAdmin(document.getElementById('usr-perm-admin'));
 
+    // Só o dono do sistema promove alguém a Administrador — sem isso qualquer
+    // usuário se marcaria admin e teria acesso a tudo.
+    const souMaster = App._ehMaster(State.adminUser);
+    const chkAdmin = document.getElementById('usr-perm-admin');
+    if (chkAdmin) {
+      chkAdmin.disabled = !souMaster;
+      chkAdmin.closest('.usr-perm')?.classList.toggle('bloqueado', !souMaster);
+      chkAdmin.closest('.usr-perm')?.setAttribute('title',
+        souMaster ? '' : 'Só o usuário ' + App.MASTER_LOGIN + ' pode definir administradores.');
+    }
+
     // O login identifica o usuário no sistema: fica travado depois de criado
     const loginEl = document.getElementById('usr-login');
     if (loginEl) { loginEl.disabled = !!login; loginEl.classList.toggle('campo-travado', !!login); }
@@ -3284,6 +3314,14 @@ const App = {
     if (!editando && (State.admins || {})[login]) { toast('Já existe um usuário com esse login.', 'error'); return; }
 
     const anterior = (State.admins || {})[login];
+    const souMaster = App._ehMaster(State.adminUser);
+    // Editar um administrador (ou o próprio ADM) é privilégio do dono do
+    // sistema. Sem esta trava, um usuário comum reescrevia o admin — inclusive
+    // a senha dele — e assumia o sistema.
+    if (editando && !souMaster && (App._ehMaster(login) || App._ehAdmin(login))) {
+      toast('Só o usuário ' + App.MASTER_LOGIN + ' pode editar um administrador.', 'error');
+      return;
+    }
     const on = id => !!document.getElementById(id)?.checked;
     const dados = {
       nome, pass,
@@ -3294,7 +3332,10 @@ const App = {
       // O que esse usuário enxerga. admin=true libera tudo e faz as demais
       // caixas serem ignoradas na leitura (App._podeVer).
       perms: {
-        admin:       on('usr-perm-admin'),
+        // A caixa vem desabilitada pra quem não é o dono do sistema; aqui o
+        // valor anterior é preservado, pra um POST manipulado não promover.
+        admin:       souMaster ? on('usr-perm-admin')
+                               : !!(anterior && anterior.perms && anterior.perms.admin),
         financeiro:  on('usr-perm-financeiro'),
         inventario:  on('usr-perm-inventario'),
         relatorios:  on('usr-perm-relatorios'),
@@ -3314,6 +3355,14 @@ const App = {
   excluirUsuario() {
     const login = document.getElementById('usr-edit-login').value; if (!login) return;
     if (login === State.adminUser) { toast('Não é possível remover o usuário atual.', 'error'); return; }
+    // O dono do sistema não pode ser apagado por ninguém.
+    if (App._ehMaster(login)) { toast('O usuário ' + App.MASTER_LOGIN + ' não pode ser removido.', 'error'); return; }
+    // Administrador só é removido pelo dono do sistema — um admin comum não
+    // apaga outro admin (era o furo: qualquer usuário apagava qualquer um).
+    if (App._ehAdmin(login) && !App._ehMaster(State.adminUser)) {
+      toast('Só o usuário ' + App.MASTER_LOGIN + ' pode remover um administrador.', 'error');
+      return;
+    }
     if (!confirm('Excluir o usuário "' + login + '"?')) return;
     DB.remove('admins/' + login).then(() => {
       toast('Usuário removido.');
