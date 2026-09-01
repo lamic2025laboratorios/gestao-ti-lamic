@@ -9890,7 +9890,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const boot = () => {
     App.initListeners();
     App.seedDefaults();
-    if (State.adminUser) {
+    // Veio da "Tela de Unidade" da casca: mesmo com sessão de admin, quem
+    // pediu foi o formulário de solicitação daquela unidade — não o painel.
+    // Vai na URL de propósito: um flag salvo poderia sobrar no navegador e
+    // prender no formulário quem abre o Financeiro pelo caminho normal.
+    let modoUnidade = false;
+    try {
+      modoUnidade = new URLSearchParams(location.search).get('modo') === 'unidade'
+                    && !!State.currentUnit;
+    } catch (e) {}
+    if (State.adminUser && !modoUnidade) {
       App.goTo('screen-admin'); App.renderAdminPanels(); App._restoreAdminTab(); App.resetIdle();
     } else {
       // Unidade escolhida na casca: monta e abre o formulário direto

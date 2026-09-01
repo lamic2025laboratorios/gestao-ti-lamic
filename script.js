@@ -365,12 +365,131 @@ const App = {
     State.adminUser = user;
     LS.save('adminUser', user);
     App._pintarConta(user);
+    // Quem tem "Tela de Unidade" vai para os dois cards; os demais seguem
+    // como sempre, no painel de gestão abrindo pelo Dashboard.
+    App._entrarNoSistema(user);
+    App.resetIdle();
+  },
+
+  /* ══ TELA DE UNIDADE ══
+     Quem tem a caixa "Tela de Unidade" marcada no cadastro não entra no
+     painel de gestão: cai na tela dos dois cards. É o valor cru do
+     cadastro, não App._podeVer — para um administrador o _podeVer devolve
+     true em tudo, e aí todo admin seria mandado para cá. */
+  URL_CONTADOR: 'https://lamic2025laboratorios.github.io/Contadorpacientes-lamic/',
+
+  _ehTelaUnidade(login) {
+    const p = App._permsDe(login);
+    return !!(p && p.telaUnidade);
+  },
+
+  // Entrada do sistema depois do login (e da sessão restaurada)
+  _entrarNoSistema(login) {
+    if (App._ehTelaUnidade(login)) {
+      App.goTo('screen-unidade');
+      return;
+    }
     App.goTo('screen-admin');
     App.aplicarPermissoes();
-    // Entra sempre pelo Dashboard
     const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
     if (btn) App.abrirSecao(btn);
-    App.resetIdle();
+  },
+
+  /* Sessão restaurada decide a rota antes de as permissões chegarem do
+     Firebase, então quem é de "Tela de Unidade" aterrissa por um instante no
+     painel. Quando o nó admins chega, corrige — uma vez só, e apenas se a
+     pessoa ainda está na tela em que foi posta, para não puxar o tapete de
+     quem já começou a navegar. */
+  _rotearSessao() {
+    if (App._rotaCorrigida || !State.adminUser) return;
+    if (!Object.keys(State.admins || {}).length) return;
+    App._rotaCorrigida = true;
+    if (!App._ehTelaUnidade(State.adminUser)) return;
+    if (document.getElementById('screen-admin')?.classList.contains('active')) {
+      App.goTo('screen-unidade');
+    }
+  },
+
+  // Destino depois que a unidade for escolhida: 'contador' | 'compra'
+  _destinoUnidade: null,
+
+  abrirPickerUnidade(destino) {
+    App._destinoUnidade = destino;
+    const txt = document.getElementById('uni-destino-txt');
+    if (txt) txt.textContent = destino === 'contador'
+      ? 'Escolha a unidade para abrir o Contador de Paciente.'
+      : 'Escolha a unidade para abrir a solicitação de compra.';
+
+    App._popularSelectUnidades();
+    document.getElementById('uni-selected-info')?.classList.add('hidden');
+    const btn = document.getElementById('uni-confirmar');
+    if (btn) btn.disabled = true;
+    document.getElementById('uni-picker-modal')?.classList.remove('hidden');
+  },
+
+  /* As unidades são as mesmas do resto do sistema (nó units do Firebase).
+     Se ainda não chegaram quando o pop-up abre, a lista sai vazia — por isso
+     o listener de units chama isto de novo com o pop-up aberto. */
+  _popularSelectUnidades() {
+    const sel = document.getElementById('uni-select');
+    if (!sel) return;
+    const anterior = sel.value;
+    const unidades = Object.entries(State.units || {})
+      .map(([id, nome]) => ({ id, nome: String(nome || '') }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+    sel.innerHTML = (unidades.length
+        ? '<option value="">Escolha sua unidade</option>'
+        : '<option value="">Carregando unidades...</option>') +
+      unidades.map(u => '<option value="' + u.id + '">' + u.nome + '</option>').join('');
+    sel.value = anterior && unidades.some(u => u.id === anterior) ? anterior : '';
+    App.onPickerUnidadeChange();
+  },
+
+  fecharPickerUnidade() {
+    document.getElementById('uni-picker-modal')?.classList.add('hidden');
+  },
+
+  onPickerUnidadeChange() {
+    const sel = document.getElementById('uni-select');
+    const info = document.getElementById('uni-selected-info');
+    const txt = document.getElementById('uni-selected-txt');
+    const btn = document.getElementById('uni-confirmar');
+    const ok = !!(sel && sel.value);
+    if (btn) btn.disabled = !ok;
+    if (!info) return;
+    info.classList.toggle('hidden', !ok);
+    if (ok && txt) txt.textContent = State.units?.[sel.value] || '—';
+  },
+
+  confirmarUnidade() {
+    const sel = document.getElementById('uni-select');
+    const unidade = sel && sel.value;
+    if (!unidade) return;
+    const nomeUnidade = State.units?.[unidade] || '';
+
+    // A unidade escolhida vai no mesmo lugar que o resto do sistema já lê
+    State.currentUnit = unidade;
+    LS.save('currentUnit', unidade);
+    App.fecharPickerUnidade();
+
+    if (App._destinoUnidade === 'contador') {
+      // O Contador de Pacientes é um sistema à parte: leva a unidade e quem
+      // está logado na URL, para abrir já na unidade certa.
+      const url = App.URL_CONTADOR +
+        (App.URL_CONTADOR.indexOf('?') === -1 ? '?' : '&') +
+        'unidade=' + encodeURIComponent(unidade) +
+        '&unidadeNome=' + encodeURIComponent(nomeUnidade) +
+        '&usuario=' + encodeURIComponent(State.adminUser || '');
+      App._logActivity?.('Tela de Unidade', 'Abriu o Contador de Paciente', nomeUnidade);
+      window.location.href = url;
+      return;
+    }
+
+    // Solicitar Compra TI: é o screen-request do módulo financeiro. O ?modo
+    // na URL diz ao módulo para abrir direto o formulário da unidade, em vez
+    // do painel de gestão (ele já faz isso para quem entra sem login).
+    App._logActivity?.('Tela de Unidade', 'Abriu Solicitar Compra TI', nomeUnidade);
+    window.location.href = 'financeiro.html?modo=unidade';
   },
 
   /* ══ AUTOCADASTRO ══
@@ -504,7 +623,13 @@ const App = {
       try { DB.listen(caminho, cb); }
       catch (e) { console.error('[listener] ' + caminho, e); }
     };
-    liga('units',  v => { State.units  = v || {}; });
+    liga('units',  v => {
+      State.units = v || {};
+      // Pop-up de unidade aberto antes de os dados chegarem: preenche agora
+      if (!document.getElementById('uni-picker-modal')?.classList.contains('hidden')) {
+        App._popularSelectUnidades?.();
+      }
+    });
     liga('unitSetores', v => {
       State.unitSetores = v || {};
       if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') App.renderHomeConfig?.();
@@ -513,6 +638,7 @@ const App = {
       State.admins = v || {};
       App._migrarMaster();
       App._validarSessao();
+      App._rotearSessao();
       App.renderAdminsCards?.();
       App.aplicarPermissoes?.();
     });
@@ -535,10 +661,10 @@ const App = {
     if (user) {
       State.adminUser = user;
       App._pintarConta(user);
-      App.goTo('screen-admin');
-      App.aplicarPermissoes();
-      const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
-      if (btn) App.abrirSecao(btn);
+      // As permissões vivem no Firebase e ainda não chegaram: entra pelo
+      // painel e o listener de admins corrige a rota se for caso de
+      // "Tela de Unidade" (ver App._rotearSessao).
+      App._entrarNoSistema(user);
       App.startIdleWatch();
       App.resetIdle();
     }

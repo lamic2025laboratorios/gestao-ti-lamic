@@ -112,6 +112,86 @@
 </div>
 
 <!-- ══ TELA 3 — PAINEL PRINCIPAL ══ -->
+<!-- ══ TELA DE UNIDADE ══
+     Para quem tem a permissão "Tela de Unidade" marcada no cadastro: em vez
+     do painel de gestão, entra aqui. O visual é o da tela de seleção do
+     Contador de Pacientes v.2 (mesmo design system, mesmas variáveis).
+     Os dois cards levam ao mesmo seletor de unidade — o que muda é para
+     onde ele vai depois de escolhida (App._destinoUnidade). -->
+<div id="screen-unidade" class="screen unit-screen">
+  <div class="unit-bg">
+    <div class="unit-bg-grid"></div>
+    <div class="unit-glow g1"></div>
+    <div class="unit-glow g2"></div>
+  </div>
+
+  <button class="uni-sair" onclick="App.adminLogout()" title="Sair do sistema">
+    <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Sair
+  </button>
+
+  <div class="unit-login-wrap uni-wrap">
+    <img class="unit-login-logo" src="img/LAMIC BRANCA.png" alt="LAMIC" onerror="this.style.display='none'" />
+    <div class="unit-login-tagline">Sistema de Atendimento</div>
+
+    <div class="uni-cards">
+      <button class="uni-card" onclick="App.abrirPickerUnidade('contador')">
+        <span class="uni-card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+        </span>
+        <span class="uni-card-txt">
+          <strong>Contador de Paciente</strong>
+          <small>Registrar o atendimento da unidade</small>
+        </span>
+        <svg class="uni-card-seta" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+
+      <button class="uni-card" onclick="App.abrirPickerUnidade('compra')">
+        <span class="uni-card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+        </span>
+        <span class="uni-card-txt">
+          <strong>Solicitar Compra TI</strong>
+          <small>Abrir uma solicitação para o TI</small>
+        </span>
+        <svg class="uni-card-seta" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+
+    <div class="unit-login-footer">Laboratório LAMIC · Sistema de Atendimento</div>
+  </div>
+</div>
+
+<!-- Seletor de unidade: um só, usado pelos dois cards -->
+<div id="uni-picker-modal" class="modal-overlay hidden">
+  <div class="modal-card unit-picker-content">
+    <div class="upm-head">
+      <div class="upm-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
+        Selecionar Unidade
+      </div>
+      <button class="upm-close" onclick="App.fecharPickerUnidade()" title="Fechar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="upm-body">
+      <p class="uni-destino" id="uni-destino-txt">—</p>
+      <label class="form-label" for="uni-select">Unidade</label>
+      <select id="uni-select" class="input-field" onchange="App.onPickerUnidadeChange()">
+        <option value="">Escolha sua unidade</option>
+      </select>
+      <div id="uni-selected-info" class="unit-selected-info hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        <span id="uni-selected-txt"></span>
+      </div>
+      <button id="uni-confirmar" class="btn-primary full-width" style="margin-top:18px" disabled onclick="App.confirmarUnidade()">
+        Confirmar e entrar
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
 <div id="screen-admin" class="screen">
   <div class="admin-layout">
     <aside class="sidebar" id="main-sidebar">

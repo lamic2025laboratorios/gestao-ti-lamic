@@ -254,6 +254,129 @@
 .admin-card-negado .admin-card-av { background: var(--ink-400, #94a3b8); }
 .admin-card-negado .admin-card-sub strong { color: var(--red, #dc2626); }
 
+/* ══════════════════════════════════════════════════════════
+   TELA DE UNIDADE — mesmo visual da seleção de unidade do
+   Contador de Pacientes v.2. Os dois projetos compartilham o
+   design system (finan_style.css), então aqui vêm só as regras
+   de layout daquela tela; as cores e raios saem das variáveis
+   que já existem.
+   ══════════════════════════════════════════════════════════ */
+#screen-unidade.active {
+  display: flex; align-items: center; justify-content: center;
+}
+.unit-screen {
+  position: relative; min-height: 100vh;
+  padding: 32px 20px; background: var(--navy-900); overflow: hidden;
+}
+.unit-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background: radial-gradient(ellipse at 20% 20%, #0d2040 0%, #060d1a 60%);
+}
+.unit-bg-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(42,104,212,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(42,104,212,.06) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+.unit-glow { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; }
+.unit-glow.g1 { width: 600px; height: 600px; top: -220px; left: -160px; background: rgba(26,91,191,.18); }
+.unit-glow.g2 { width: 500px; height: 500px; bottom: -170px; right: -110px; background: rgba(0,184,162,.10); }
+
+@keyframes uniCardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.unit-login-wrap {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; align-items: center;
+  width: 100%; max-width: 440px;
+}
+.uni-wrap { max-width: 760px; }
+.unit-login-logo {
+  width: 300px; max-width: 78vw; height: auto; margin-bottom: 20px;
+  animation: uniCardIn .35s var(--ease);
+}
+.unit-login-tagline {
+  font-size: .88rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--gray-400); margin-bottom: 32px; text-align: center;
+}
+.unit-login-footer { margin-top: 24px; font-size: .72rem; color: var(--gray-500); text-align: center; }
+
+/* Os dois cards de destino */
+.uni-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px; width: 100%;
+}
+.uni-card {
+  display: flex; align-items: center; gap: 16px; text-align: left;
+  padding: 24px 22px; cursor: pointer; font-family: inherit;
+  background: var(--surf-0); border: 1px solid rgba(255,255,255,.06);
+  border-radius: var(--r-2xl); box-shadow: var(--shadow-lg);
+  transition: transform .16s var(--ease), box-shadow .16s var(--ease), border-color .16s var(--ease);
+  animation: uniCardIn .35s var(--ease) .05s backwards;
+}
+.uni-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--blue-400);
+  box-shadow: 0 12px 30px var(--blue-glow);
+}
+.uni-card-ico {
+  flex: 0 0 52px; width: 52px; height: 52px; border-radius: var(--r-lg);
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, var(--navy-600), var(--navy-700)); color: #fff;
+}
+.uni-card-ico svg { width: 24px; height: 24px; }
+.uni-card-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.uni-card-txt strong {
+  font-family: 'Rajdhani', 'Inter', sans-serif;
+  font-size: 1.28rem; font-weight: 700; color: var(--ink-900); letter-spacing: .01em;
+}
+.uni-card-txt small { font-size: .84rem; color: var(--ink-500); }
+.uni-card-seta { width: 20px; height: 20px; flex-shrink: 0; color: var(--ink-300); transition: transform .16s var(--ease), color .16s var(--ease); }
+.uni-card:hover .uni-card-seta { color: var(--blue-500); transform: translateX(3px); }
+
+/* Botão de sair, no canto da tela */
+.uni-sair {
+  position: absolute; top: 20px; right: 22px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px; cursor: pointer; font-family: inherit;
+  font-size: .82rem; font-weight: 700; color: var(--gray-300);
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+  border-radius: var(--r-sm); transition: all .15s var(--ease);
+}
+.uni-sair:hover { background: rgba(255,255,255,.13); color: #fff; }
+
+/* Pop-up de escolher a unidade */
+.unit-picker-content { max-width: 420px; }
+.upm-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 18px 20px 14px; border-bottom: 1px solid var(--surf-border);
+}
+.upm-title { display: flex; align-items: center; gap: 10px; font-size: 1rem; font-weight: 800; color: var(--ink-900); }
+.upm-title svg { width: 19px; height: 19px; color: var(--blue-400); }
+.upm-close {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 6px; cursor: pointer;
+  border: none; background: none; color: var(--ink-400); transition: all .15s var(--ease);
+}
+.upm-close svg { width: 15px; height: 15px; }
+.upm-close:hover { background: var(--surf-2); color: var(--ink-900); }
+.upm-body { padding: 14px 20px 24px; }
+.uni-destino { font-size: .85rem; color: var(--ink-500); margin: 0 0 16px; line-height: 1.45; }
+.unit-selected-info {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px; margin-top: 12px;
+  background: #eef4ff; border: 1px solid #d4e3fb; border-radius: var(--r-sm);
+  font-weight: 600; font-size: .85rem; color: var(--blue-500);
+}
+.unit-selected-info svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+@media (max-width: 620px) {
+  .uni-cards { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unit-login-logo, .uni-card { animation: none; }
+}
+
 /* ── Separador "ou" entre Entrar e Criar cadastro ── */
 .login-sep {
   display: flex; align-items: center; gap: 10px;
