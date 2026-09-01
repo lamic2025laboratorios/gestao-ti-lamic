@@ -228,3 +228,37 @@
 .usr-perm.bloqueado input { cursor: not-allowed; }
 /* nav-item escondido por falta de permissão */
 .nav-item.hidden { display: none !important; }
+
+/* ── Cadastro pendente de aprovação ──
+   O card inteiro vira botão: é ele que o administrador clica para
+   autorizar ou negar. Vermelho para saltar no meio dos demais. */
+.admin-card-pendente {
+  width: 100%; text-align: left; font-family: inherit; cursor: pointer;
+  background: #fff5f5; border-color: #f4b4b4;
+  animation: pendente-pulsa 2.2s ease-in-out infinite;
+}
+.admin-card-pendente:hover { border-color: var(--red, #dc2626); box-shadow: 0 4px 14px rgba(220,38,38,.16); }
+.admin-card-pendente .admin-card-av { background: var(--red, #dc2626); }
+.admin-card-pendente .admin-card-nome { color: #7f1d1d; }
+.admin-card-pendente .admin-card-login { color: #b91c1c; }
+.admin-card-pendente .admin-card-sub strong { color: var(--red, #dc2626); }
+.admin-card-pendente .admin-card-acts { color: var(--red, #dc2626); display: flex; align-items: center; }
+@keyframes pendente-pulsa {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,.22); }
+  50%      { box-shadow: 0 0 0 5px rgba(220,38,38,0); }
+}
+@media (prefers-reduced-motion: reduce) { .admin-card-pendente { animation: none; } }
+
+/* Cadastro negado: fica registrado, mas sem chamar atenção */
+.admin-card-negado { opacity: .7; }
+.admin-card-negado .admin-card-av { background: var(--ink-400, #94a3b8); }
+.admin-card-negado .admin-card-sub strong { color: var(--red, #dc2626); }
+
+/* ── Separador "ou" entre Entrar e Criar cadastro ── */
+.login-sep {
+  display: flex; align-items: center; gap: 10px;
+  margin: 14px 0 10px; color: var(--ink-400); font-size: .78rem; font-weight: 600;
+}
+.login-sep::before, .login-sep::after {
+  content: ''; flex: 1; height: 1px; background: var(--surf-border);
+}

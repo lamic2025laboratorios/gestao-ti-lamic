@@ -82,11 +82,18 @@
         </div>
         <div id="login-error" class="error-msg hidden">
           <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M12 8v4M12 16h.01" stroke="currentColor" stroke-width="2"/></svg>
-          Usuário ou senha incorretos.
+          <span class="login-error-txt">Usuário ou senha incorretos.</span>
         </div>
         <button class="btn-primary full-width mt16" onclick="App.adminLogin()">
           Entrar
           <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <!-- Quem ainda não tem conta se cadastra aqui; entra como pendente
+             e só passa a logar depois que o ADM autorizar. -->
+        <div class="login-sep"><span>ou</span></div>
+        <button class="btn-secondary full-width" onclick="App.abrirAutoCadastro()">
+          <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8v6M22 11h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Criar cadastro
         </button>
       </div>
       <div class="home-footer">Sistema TI · v2.0</div>
@@ -341,16 +348,91 @@
   </div>
 </div>
 
+<!-- ===== #aprov-modal — ADM autoriza ou nega um cadastro pendente ===== -->
+<div id="aprov-modal" class="modal-overlay hidden">
+  <div class="modal-card" style="max-width:460px">
+    <div class="modal-header">
+      <h3>Cadastro pendente</h3>
+      <button class="modal-close" onclick="App.fecharAprovacao()">
+        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="config-tools-desc" style="margin-bottom:14px">
+        Esta pessoa pediu acesso pela tela de login. Autorizando, ela passa a
+        entrar normalmente — as permissões dela ficam no botão Editar.
+      </p>
+      <div class="perfil-dados">
+        <div class="perfil-linha"><span>Nome</span><b id="aprov-nome">—</b></div>
+        <div class="perfil-linha"><span>Usuário</span><b id="aprov-login">—</b></div>
+        <div class="perfil-linha"><span>E-mail</span><b id="aprov-email">—</b></div>
+        <div class="perfil-linha"><span>Telefone</span><b id="aprov-tel">—</b></div>
+        <div class="perfil-linha"><span>Solicitado em</span><b id="aprov-data">—</b></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-delete" onclick="App.decidirCadastro('negado')">Negar</button>
+      <button class="btn-primary" onclick="App.decidirCadastro('ativo')">Autorizar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== #cad-modal — autocadastro pela tela de login ===== -->
+<div id="cad-modal" class="modal-overlay hidden">
+  <div class="modal-card" style="max-width:520px">
+    <div class="modal-header">
+      <h3>Criar cadastro</h3>
+      <button class="modal-close" onclick="App.fecharAutoCadastro()">
+        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="config-tools-desc" style="margin-bottom:14px">
+        Seu acesso fica aguardando a liberação do administrador. Você só
+        consegue entrar depois que ele autorizar.
+      </p>
+      <div class="form-group">
+        <label class="form-label">Nome completo *</label>
+        <input type="text" id="cad-nome" class="input-field" placeholder="Ex: Felipe Souza">
+      </div>
+      <div class="form-row-2" style="margin-top:12px">
+        <div class="form-group">
+          <label class="form-label">Usuário *</label>
+          <input type="text" id="cad-login" class="input-field" placeholder="Ex: felipe">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Senha *</label>
+          <input type="password" id="cad-pass" class="input-field" placeholder="Sua senha">
+        </div>
+      </div>
+      <div class="form-row-2" style="margin-top:12px">
+        <div class="form-group">
+          <label class="form-label">E-mail</label>
+          <input type="text" id="cad-email" class="input-field" placeholder="nome@exemplo.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Telefone</label>
+          <input type="text" id="cad-tel" class="input-field" placeholder="(xx) x xxxx-xxxx" maxlength="16" oninput="App.mascaraTel(this)">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="App.fecharAutoCadastro()">Cancelar</button>
+      <button class="btn-primary" onclick="App.enviarAutoCadastro()">Enviar cadastro</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== #usr-modal ===== -->
 <div id="usr-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:620px">
+  <div class="modal-card" style="max-width:745px">
     <div class="modal-header">
       <h3 id="usr-modal-title">Cadastrar novo usuário</h3>
       <button class="modal-close" onclick="document.getElementById('usr-modal').classList.add('hidden')">
         <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <div class="modal-body" style="max-height:72vh;overflow-y:auto">
+    <div class="modal-body" style="max-height:calc(72vh - 50px);overflow-y:auto">
       <input type="hidden" id="usr-edit-login">
       <div class="form-group">
         <label class="form-label">Nome completo *</label>
@@ -381,18 +463,12 @@
           </div>
         </div>
       </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Cargo</label>
-          <select id="usr-cargo" class="input-field">
-            <option value="">— Selecione —</option>
-          </select>
-          <span class="config-tools-desc" style="margin-top:4px;display:block">Cadastre novos cargos em Configurações → Cargos.</span>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Sobre</label>
-          <input type="text" id="usr-sobre" class="input-field" placeholder="Área, o que essa pessoa faz...">
-        </div>
+      <div class="form-group" style="margin-top:12px">
+        <label class="form-label">Cargo</label>
+        <select id="usr-cargo" class="input-field">
+          <option value="">— Selecione —</option>
+        </select>
+        <span class="config-tools-desc" style="margin-top:4px;display:block">Cadastre novos cargos em Configurações → Cargos.</span>
       </div>
 
       <!-- Permissões: o que esse usuário enxerga no sistema -->

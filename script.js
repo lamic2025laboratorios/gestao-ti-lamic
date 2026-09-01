@@ -198,21 +198,48 @@ const App = {
       wrap.innerHTML = '<p class="mgmt-empty">Nenhum usuário cadastrado.</p>';
       return;
     }
+    // Pendentes primeiro: são os que pedem uma decisão do administrador
+    logins.sort((a, b) => {
+      const pa = App._statusDe(a) === 'pendente' ? 0 : 1;
+      const pb = App._statusDe(b) === 'pendente' ? 0 : 1;
+      return pa - pb || a.localeCompare(b);
+    });
     wrap.innerHTML = logins.map(login => {
       const rec  = admins[login];
       const dados = (rec && typeof rec === 'object') ? rec : {};
       const nome = dados.nome || login;
       const eu   = login === State.adminUser;
-      return '<div class="admin-card">' +
+      const status = App._statusDe(login);
+
+      // Cadastro pendente: card avermelhado e clicável, que abre a decisão
+      // de autorizar ou negar. Negado fica marcado, mas sem destaque.
+      if (status === 'pendente') {
+        return '<button class="admin-card admin-card-pendente" ' +
+          'onclick="App.abrirAprovacao(\'' + login + '\')" title="Clique para autorizar ou negar">' +
+          '<span class="admin-card-av">' + (nome[0] || '?').toUpperCase() + '</span>' +
+          '<span class="admin-card-info">' +
+            '<span class="admin-card-nome">' + nome + '</span>' +
+            '<span class="admin-card-login">@' + login + '</span>' +
+            '<span class="admin-card-sub"><strong>Aguardando aprovação</strong></span>' +
+          '</span>' +
+          '<span class="admin-card-acts">' + App._svg('alert') + '</span>' +
+        '</button>';
+      }
+
+      return '<div class="admin-card' + (status === 'negado' ? ' admin-card-negado' : '') + '">' +
         '<button class="admin-card-av" onclick="App.abrirPerfil(\'' + login + '\')" title="Ver perfil">' +
           (nome[0] || '?').toUpperCase() + '</button>' +
         '<div class="admin-card-info">' +
           '<div class="admin-card-nome">' + nome + (eu ? ' <span class="admin-card-eu">você</span>' : '') + '</div>' +
           '<div class="admin-card-login">@' + login + (dados.cargo ? ' · ' + dados.cargo : '') + '</div>' +
-          (App._ehAdmin(login) ? '<div class="admin-card-sub"><strong>Administrador</strong></div>'
+          (status === 'negado' ? '<div class="admin-card-sub"><strong>Cadastro negado</strong></div>'
+            : App._ehAdmin(login) ? '<div class="admin-card-sub"><strong>Administrador</strong></div>'
                                : (dados.email ? '<div class="admin-card-sub">' + dados.email + '</div>' : '')) +
         '</div>' +
         '<span class="admin-card-acts">' +
+          (status === 'negado'
+            ? '<button class="btn-ico" title="Rever decisão" onclick="App.abrirAprovacao(\'' + login + '\')">' + App._svg('alert') + '</button>'
+            : '') +
           '<button class="btn-ico" title="Editar" onclick="App.abrirNovoUsuario(\'' + login + '\')">' + App._svg('pencil') + '</button>' +
         '</span>' +
       '</div>';
@@ -242,24 +269,101 @@ const App = {
   },
 
 
-  /* ══ LOGIN ADMINISTRATIVO ══ */
+  /* ══ LOGIN ADMINISTRATIVO ══
+     Todo usuário vive no Firebase (nó admins). Não há mais senha nenhuma
+     escrita aqui: quem não estiver cadastrado no banco não entra. */
+
+  // Rate limiting: 5 tentativas erradas seguidas travam o login por 30 min.
+  // A contagem é por usuário digitado e fica no navegador — é freio contra
+  // tentativa e erro na tela, não segurança de servidor (ver aviso no README
+  // da autenticação: sem Firebase Rules, o console ainda passa por cima).
+  LOGIN_MAX_TENTATIVAS: 5,
+  LOGIN_BLOQUEIO_MIN: 30,
+
+  _chaveTent(user) { return 'tent_' + String(user || '').toLowerCase(); },
+
+  // Quantos minutos ainda faltam do bloqueio (0 = liberado)
+  _bloqueioRestante(user) {
+    const t = LS.load(App._chaveTent(user));
+    if (!t || !t.ate) return 0;
+    const faltam = t.ate - Date.now();
+    if (faltam <= 0) { LS.del(App._chaveTent(user)); return 0; }
+    return Math.ceil(faltam / 60000);
+  },
+
+  _registrarFalha(user) {
+    const chave = App._chaveTent(user);
+    const t = LS.load(chave) || { n: 0 };
+    t.n = (t.n || 0) + 1;
+    if (t.n >= App.LOGIN_MAX_TENTATIVAS) t.ate = Date.now() + App.LOGIN_BLOQUEIO_MIN * 60000;
+    LS.save(chave, t);
+    return t;
+  },
+
+  _limparFalhas(user) { LS.del(App._chaveTent(user)); },
+
+  // Mensagem única da tela de login (troca o texto do balão de erro)
+  _erroLogin(msg) {
+    const err = document.getElementById('login-error');
+    if (!err) return;
+    const alvo = err.querySelector('.login-error-txt');
+    if (alvo) alvo.textContent = msg;
+    err.classList.remove('hidden');
+  },
+
   adminLogin() {
     const user = document.getElementById('admin-user')?.value.trim();
     const pass = document.getElementById('admin-pass')?.value;
     const err  = document.getElementById('login-error');
-    const rec  = State.admins && State.admins[user];
-    // Aceita os dois formatos: senha em texto puro (antigo) e objeto com .pass
-    let senhaOk = typeof rec === 'string' ? rec === pass : (rec && rec.pass === pass);
-    // Dono do sistema: entra pela senha fixa mesmo que o cadastro dele ainda
-    // não exista no banco (e é recriado logo abaixo, para poder ser editado
-    // como qualquer outro).
-    if (!senhaOk && App._ehMaster(user) && pass === App.MASTER_PASS) senhaOk = true;
-    if (!senhaOk) { err?.classList.remove('hidden'); return; }
+    if (!user) { App._erroLogin('Informe o usuário.'); return; }
 
+    // Passo 1: o bloqueio vale antes de qualquer checagem de senha
+    const preso = App._bloqueioRestante(user);
+    if (preso) {
+      App._erroLogin('Muitas tentativas. Tente de novo em ' + preso + ' min.');
+      return;
+    }
+
+    // Os usuários vêm todos do Firebase. Se o nó ainda não chegou, qualquer
+    // senha "erraria" — e o pior: gastaria tentativa do bloqueio. Então
+    // avisa e sai sem contar nada.
+    if (!State.admins || !Object.keys(State.admins).length) {
+      App._erroLogin('Conectando ao banco de dados. Tente de novo em instantes.');
+      return;
+    }
+
+    const rec = State.admins[user];
+    // Aceita os dois formatos: senha em texto puro (antigo) e objeto com .pass
+    const senhaOk = typeof rec === 'string' ? rec === pass : (rec && rec.pass === pass);
+    if (!senhaOk) {
+      const t = App._registrarFalha(user);
+      if (t.ate) {
+        App._erroLogin('Muitas tentativas. Login bloqueado por ' + App.LOGIN_BLOQUEIO_MIN + ' min.');
+      } else {
+        const restam = App.LOGIN_MAX_TENTATIVAS - t.n;
+        App._erroLogin('Usuário ou senha incorretos.' +
+          (restam <= 2 ? ' Restam ' + restam + ' tentativa(s).' : ''));
+      }
+      return;
+    }
+
+    // Passo 2: senha certa, mas o cadastro pode ainda não estar liberado
+    const status = App._statusDe(user);
+    if (status === 'pendente') {
+      App._limparFalhas(user);
+      App._erroLogin('Cadastro aguardando aprovação do ' + App.MASTER_LOGIN + '.');
+      return;
+    }
+    if (status === 'negado') {
+      App._limparFalhas(user);
+      App._erroLogin('Seu cadastro foi negado. Entre em contato com o ' + App.MASTER_LOGIN + '.');
+      return;
+    }
+
+    App._limparFalhas(user);
     err?.classList.add('hidden');
     State.adminUser = user;
     LS.save('adminUser', user);
-    if (App._ehMaster(user)) App._garantirMaster(pass);
     App._pintarConta(user);
     App.goTo('screen-admin');
     App.aplicarPermissoes();
@@ -269,20 +373,80 @@ const App = {
     App.resetIdle();
   },
 
-  /* Garante que o dono do sistema exista em admins/ADM. Só cria se faltar —
-     nunca sobrescreve nome/telefone/e-mail nem a senha de um cadastro que já
-     existe (trocar a senha do ADM é pelo cadastro normal, como os outros). */
-  _garantirMaster(pass) {
-    const login = App.MASTER_LOGIN;
-    const rec = (State.admins || {})[login];
-    if (rec && typeof rec === 'object' && rec.pass) return;
+  /* ══ AUTOCADASTRO ══
+     Quem não tem conta se cadastra pela tela de login. O registro nasce
+     com status "pendente" e sem permissão nenhuma: até um administrador
+     autorizar, a senha está certa mas o login não passa. */
+  abrirAutoCadastro() {
+    ['cad-nome', 'cad-login', 'cad-pass', 'cad-email', 'cad-tel']
+      .forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    document.getElementById('cad-modal')?.classList.remove('hidden');
+  },
+
+  fecharAutoCadastro() {
+    document.getElementById('cad-modal')?.classList.add('hidden');
+  },
+
+  enviarAutoCadastro() {
+    const val = id => (document.getElementById(id)?.value || '').trim();
+    const nome  = val('cad-nome');
+    const login = val('cad-login');
+    const pass  = document.getElementById('cad-pass')?.value || '';
+    if (!nome)  { toast('Informe o nome completo.', 'error'); return; }
+    if (!login) { toast('Informe o usuário.', 'error'); return; }
+    if (!pass)  { toast('Informe a senha.', 'error'); return; }
+    if ((State.admins || {})[login]) { toast('Já existe um usuário com esse login.', 'error'); return; }
+    const donoDoNome = App._loginComNome(nome);
+    if (donoDoNome) { toast('Já existe um usuário com esse nome.', 'error'); return; }
+
     DB.set('admins/' + login, {
-      nome: 'Administrador do Sistema',
-      pass: (rec && typeof rec === 'string' ? rec : null) || pass || App.MASTER_PASS,
-      tel: '', email: '', sobre: 'Dono do sistema', cargo: '',
-      perms: { admin: true, financeiro: true, inventario: true, relatorios: true, gerador: true, telaUnidade: false },
-      criadoEm: (rec && rec.criadoEm) || new Date().toISOString()
-    }).catch(() => {});
+      nome, pass,
+      tel: val('cad-tel'), email: val('cad-email'), cargo: '',
+      status: 'pendente',
+      // Nasce sem enxergar nada: quem aprova é que decide o que liberar.
+      perms: { admin: false, master: false, financeiro: false, inventario: false,
+               relatorios: false, gerador: false, telaUnidade: false },
+      criadoEm: new Date().toISOString()
+    }).then(() => {
+      App.fecharAutoCadastro();
+      toast('✓ Cadastro enviado. Aguarde a liberação do administrador.');
+      App._logActivity?.('Login', 'Cadastro solicitado', nome + ' (' + login + ')');
+    }).catch(() => toast('Erro ao enviar o cadastro.', 'error'));
+  },
+
+  /* ══ APROVAÇÃO DE CADASTRO ══
+     O card do pendente fica destacado em vermelho na lista de usuários e
+     abre este pop-up, onde o administrador autoriza ou nega. */
+  abrirAprovacao(login) {
+    const rec = (State.admins || {})[login];
+    if (!rec || typeof rec !== 'object') return;
+    if (!App._ehAdmin(State.adminUser)) { toast('Sem permissão para aprovar cadastros.', 'error'); return; }
+    App._aprovLogin = login;
+    const t = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+    t('aprov-nome', rec.nome || login);
+    t('aprov-login', '@' + login);
+    t('aprov-email', rec.email || '—');
+    t('aprov-tel', rec.tel || '—');
+    t('aprov-data', rec.criadoEm ? new Date(rec.criadoEm).toLocaleString('pt-BR') : '—');
+    document.getElementById('aprov-modal')?.classList.remove('hidden');
+  },
+
+  fecharAprovacao() {
+    document.getElementById('aprov-modal')?.classList.add('hidden');
+    App._aprovLogin = null;
+  },
+
+  // decisao: 'ativo' libera o acesso · 'negado' barra o login com aviso
+  decidirCadastro(decisao) {
+    const login = App._aprovLogin; if (!login) return;
+    if (!App._ehAdmin(State.adminUser)) { toast('Sem permissão para aprovar cadastros.', 'error'); return; }
+    DB.set('admins/' + login + '/status', decisao).then(() => {
+      App.fecharAprovacao();
+      toast(decisao === 'ativo' ? '✓ Cadastro autorizado.' : 'Cadastro negado.');
+      App._logActivity?.('Configurações',
+        decisao === 'ativo' ? 'Cadastro autorizado' : 'Cadastro negado', login);
+      App.renderAdminsCards?.();
+    }).catch(() => toast('Erro ao salvar a decisão.', 'error'));
   },
 
   adminLogout() {
@@ -345,7 +509,13 @@ const App = {
       State.unitSetores = v || {};
       if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') App.renderHomeConfig?.();
     });
-    liga('admins', v => { State.admins = v || {}; App.renderAdminsCards?.(); App.aplicarPermissoes?.(); });
+    liga('admins', v => {
+      State.admins = v || {};
+      App._migrarMaster();
+      App._validarSessao();
+      App.renderAdminsCards?.();
+      App.aplicarPermissoes?.();
+    });
     liga('cargos', v => { State.cargos = v || {}; App.renderHomeConfig?.(); });
     liga('activityLog', v => { State.activityLog = v || {}; });
 
@@ -600,21 +770,89 @@ const App = {
          (não tira acesso de quem já usava o sistema);
        · objeto com perms → manda o que está marcado.
      Módulos: financeiro | inventario | relatorios | gerador | telaUnidade */
-  // Login do dono do sistema: único que pode apagar administradores e que
-  // nunca perde acesso, aconteça o que acontecer com o cadastro dele.
+  // Nome do login do dono do sistema. É só um rótulo (usado nas mensagens e
+  // como semente da migração abaixo): a senha e os poderes dele moram no
+  // Firebase, em admins/ADM, como os de qualquer outro usuário.
   MASTER_LOGIN: 'ADM',
-  MASTER_PASS: 'Seila1236@!',
+
+  /* Quem é o dono do sistema vem do banco (perms.master), não do código.
+     Antes bastava o login chamar-se ADM — e havia uma senha fixa aqui, que
+     entrava mesmo sem cadastro nenhum. Agora, sem registro no Firebase,
+     ninguém entra. */
   _ehMaster(login) {
-    return String(login || '').toUpperCase() === App.MASTER_LOGIN;
+    const rec = (State.admins || {})[login];
+    return !!(rec && typeof rec === 'object' && rec.perms && rec.perms.master);
   },
 
   _permsDe(login) {
-    if (App._ehMaster(login)) return { admin: true, master: true };
     const rec = (State.admins || {})[login];
     if (!rec) return null;
     if (typeof rec === 'string') return { admin: true };
     if (!rec.perms || typeof rec.perms !== 'object') return { admin: true };
+    // O master manda em tudo, mesmo que alguma caixa esteja desmarcada
+    if (rec.perms.master) return { ...rec.perms, admin: true };
     return rec.perms;
+  },
+
+  /* Passagem única: antes, "ser o dono do sistema" era o login chamar-se ADM
+     (regra no código). Agora é a marca perms.master no banco — então o
+     cadastro que já existe precisa recebê-la uma vez. Só grava se faltar, e
+     só no ADM; depois disso o código apenas lê. */
+  _migrarMaster() {
+    if (App._masterMigrado) return;
+    const login = App.MASTER_LOGIN;
+    const rec = (State.admins || {})[login];
+    if (!rec || typeof rec !== 'object') return;   // sem cadastro, nada a fazer
+    App._masterMigrado = true;
+    if (rec.perms && rec.perms.master) return;     // já migrado
+    DB.update('admins/' + login + '/perms', { master: true, admin: true })
+      .catch(() => { App._masterMigrado = false; });
+  },
+
+  /* Status do cadastro: ativo | pendente | negado.
+     Quem foi cadastrado antes deste campo existir não tem o dado — e é gente
+     que já usava o sistema, então conta como ativo. */
+  _statusDe(login) {
+    const rec = (State.admins || {})[login];
+    if (!rec || typeof rec !== 'object') return 'ativo';
+    return rec.status || 'ativo';
+  },
+
+  /* A sessão fica salva no navegador, mas quem manda é o banco: se a conta
+     foi apagada, negada ou ainda está pendente, a sessão cai na hora. Sem
+     isso, negar alguém só teria efeito no próximo login. */
+  _validarSessao() {
+    const login = State.adminUser;
+    if (!login || !Object.keys(State.admins || {}).length) return;
+    if (!State.admins[login]) {
+      toast('Seu usuário foi removido do sistema.', 'error');
+      App.adminLogout();
+      return;
+    }
+    const st = App._statusDe(login);
+    if (st !== 'ativo') {
+      toast(st === 'negado' ? 'Seu cadastro foi negado.' : 'Seu cadastro está aguardando aprovação.', 'error');
+      App.adminLogout();
+    }
+  },
+
+  /* Nome já usado por outra conta? Devolve o login de quem o usa (ou null).
+     Compara sem acento e sem caixa: "José Silva" e "jose silva" são o mesmo
+     nome para efeito de duplicidade. `exceto` é o login que está sendo
+     editado — ele não conflita consigo mesmo. */
+  _loginComNome(nome, exceto) {
+    // ̀-ͯ = marcas de acento soltas depois do normalize('NFD')
+    const ACENTOS = new RegExp('[\\u0300-\\u036f]', 'g');
+    const norm = s => String(s || '').trim().toLowerCase()
+      .normalize('NFD').replace(ACENTOS, '').replace(/\s+/g, ' ');
+    const alvo = norm(nome);
+    if (!alvo) return null;
+    return Object.keys(State.admins || {}).find(l => {
+      if (l === exceto) return false;
+      const r = (State.admins || {})[l];
+      const n = (r && typeof r === 'object') ? r.nome : l;
+      return norm(n) === alvo;
+    }) || null;
   },
 
   _ehAdmin(login) { return !!App._permsDe(login)?.admin; },
@@ -633,6 +871,10 @@ const App = {
      logo abaixo. Toda aba nova é só marcar com data-perm="chave" e
      acrescentar a caixinha no cadastro de usuário. */
   aplicarPermissoes() {
+    // Antes de o nó admins chegar, ninguém tem permissão nenhuma — aplicar
+    // agora esconderia o menu inteiro por um instante. O listener de admins
+    // chama esta função de novo assim que os dados chegam.
+    if (!State.admins || !Object.keys(State.admins).length) return;
     let escondeuAtiva = false;
     document.querySelectorAll('.nav-item[data-perm]').forEach(btn => {
       const pode = App._podeVer(btn.dataset.perm);
@@ -731,7 +973,6 @@ const App = {
     const v = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
     v('usr-nome', dados.nome); v('usr-tel', dados.tel); v('usr-email', dados.email);
     v('usr-login', login || ''); v('usr-pass', typeof rec === 'string' ? rec : (dados.pass || ''));
-    v('usr-sobre', dados.sobre);
 
     // Cargo: lista o que está cadastrado em Configurações → Cargos. Se o
     // usuário tem um cargo que foi apagado de lá, ele entra na lista mesmo
@@ -814,6 +1055,10 @@ const App = {
     if (!login) { toast('Informe o usuário (login).', 'error'); return; }
     if (!pass)  { toast('Informe a senha.', 'error'); return; }
     if (!editando && (State.admins || {})[login]) { toast('Já existe um usuário com esse login.', 'error'); return; }
+    // Nome é único no sistema (o mesmo nome em duas contas confunde quem
+    // aprova cadastro e quem lê o log de atividade)
+    const donoDoNome = App._loginComNome(nome, editando || login);
+    if (donoDoNome) { toast('Já existe um usuário com esse nome (@' + donoDoNome + ').', 'error'); return; }
 
     const anterior = (State.admins || {})[login];
     const souMaster = App._ehMaster(State.adminUser);
@@ -829,8 +1074,10 @@ const App = {
       nome, pass,
       tel:   document.getElementById('usr-tel').value.trim(),
       email: document.getElementById('usr-email').value.trim(),
-      sobre: document.getElementById('usr-sobre').value.trim(),
       cargo: document.getElementById('usr-cargo')?.value || '',
+      // Cadastrado aqui pelo administrador já nasce liberado; editando, o
+      // status que a pessoa tinha (inclusive pendente/negado) é preservado.
+      status: (anterior && anterior.status) || 'ativo',
       // O que esse usuário enxerga. admin=true libera tudo e faz as demais
       // caixas serem ignoradas na leitura (App._podeVer).
       perms: {
@@ -838,6 +1085,9 @@ const App = {
         // valor anterior é preservado, pra um POST manipulado não promover.
         admin:       souMaster ? on('usr-perm-admin')
                                : !!(anterior && anterior.perms && anterior.perms.admin),
+        // Master não é caixinha de formulário: só se ganha pelo banco, e
+        // quem já tem nunca perde por uma edição de cadastro.
+        master:      !!(anterior && anterior.perms && anterior.perms.master),
         financeiro:  on('usr-perm-financeiro'),
         inventario:  on('usr-perm-inventario'),
         relatorios:  on('usr-perm-relatorios'),
