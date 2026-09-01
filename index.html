@@ -472,7 +472,28 @@
           </div>
         </div>
 
+        <!-- Alternador de seção: só uma fica visível por vez (App.cfgSecao) -->
+        <div class="cfg-secoes">
+          <button class="cfg-secao active" data-sec="usuarios" onclick="App.cfgSecao('usuarios',this)">
+            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87" stroke="currentColor" stroke-width="2"/></svg>
+            Usuários
+          </button>
+          <button class="cfg-secao" data-sec="cargos" onclick="App.cfgSecao('cargos',this)">
+            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><rect x="2" y="7" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" stroke="currentColor" stroke-width="2"/></svg>
+            Cargos
+          </button>
+          <button class="cfg-secao" data-sec="unidades" onclick="App.cfgSecao('unidades',this)">
+            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 22V12h6v10" stroke="currentColor" stroke-width="2"/></svg>
+            Unidades
+          </button>
+          <button class="cfg-secao" data-sec="grupos" onclick="App.cfgSecao('grupos',this)">
+            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke="currentColor" stroke-width="2"/></svg>
+            Grupos e Subgrupos
+          </button>
+        </div>
+
         <!-- Grupos + Subgrupos da Home (um card só, ocupando a tela inteira) -->
+        <div class="cfg-sec hidden" id="cfg-sec-grupos">
         <div class="cfg-card">
           <div class="cfg-card-head">
             <svg viewBox="0 0 24 24" fill="none"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke="currentColor" stroke-width="2"/></svg>
@@ -510,8 +531,11 @@
           </div>
         </div>
 
+        </div><!-- /cfg-sec-grupos -->
+
         <!-- Unidades + Setores (mesmo padrão, um card só ocupando a tela inteira) -->
-        <div class="cfg-card" style="margin-top:18px">
+        <div class="cfg-sec hidden" id="cfg-sec-unidades">
+        <div class="cfg-card">
           <div class="cfg-card-head">
             <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2"/><path d="M9 22V12h6v10" stroke="currentColor" stroke-width="2"/></svg>
             <h3>Unidades e Setores</h3>
@@ -548,11 +572,36 @@
           </div>
         </div>
 
-        <!-- Administradores -->
-        <div class="cfg-card" style="margin-top:18px">
+        </div><!-- /cfg-sec-unidades -->
+
+        <!-- Cargos -->
+        <div class="cfg-sec hidden" id="cfg-sec-cargos">
+        <div class="cfg-card">
+          <div class="cfg-card-head">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="2" y="7" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" stroke="currentColor" stroke-width="2"/></svg>
+            <h3>Cargos</h3>
+          </div>
+          <div class="cfg-card-body">
+            <p class="config-tools-desc">Cadastre aqui os cargos. Eles aparecem na lista de cargo do cadastro de usuário.</p>
+            <div class="settings-list-box"><div id="hc-list-cargos" class="settings-list"></div></div>
+            <div class="add-row" style="display:flex;gap:8px;margin-top:10px">
+              <input type="text" id="hc-novo-cargo" class="input-field" placeholder="Ex: Analista de TI" style="flex:1"
+                     onkeydown="if(event.key==='Enter') App.hcAddCargo()">
+              <button class="btn-add" onclick="App.hcAddCargo()">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
+                Adicionar
+              </button>
+            </div>
+          </div>
+        </div>
+        </div><!-- /cfg-sec-cargos -->
+
+        <!-- Usuários -->
+        <div class="cfg-sec" id="cfg-sec-usuarios">
+        <div class="cfg-card">
           <div class="cfg-card-head">
             <svg viewBox="0 0 24 24" fill="none"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Administradores do Sistema</h3>
+            <h3>Usuários do Sistema</h3>
           </div>
           <div class="cfg-card-body">
             <div id="admin-cards-grid-home" class="admin-cards-grid admin-cards-fixed"></div>
@@ -564,6 +613,7 @@
             </div>
           </div>
         </div>
+        </div><!-- /cfg-sec-usuarios -->
       </div>
 
       <!-- Modulos carregados em iframe -->
@@ -695,9 +745,43 @@
           </div>
         </div>
       </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Sobre</label>
-        <textarea id="usr-sobre" class="input-field" rows="3" placeholder="Cargo, área, o que essa pessoa faz..."></textarea>
+      <div class="form-row-2" style="margin-top:12px">
+        <div class="form-group">
+          <label class="form-label">Cargo</label>
+          <select id="usr-cargo" class="input-field">
+            <option value="">— Selecione —</option>
+          </select>
+          <span class="config-tools-desc" style="margin-top:4px;display:block">Cadastre novos cargos em Configurações → Cargos.</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Sobre</label>
+          <input type="text" id="usr-sobre" class="input-field" placeholder="Área, o que essa pessoa faz...">
+        </div>
+      </div>
+
+      <!-- Permissões: o que esse usuário enxerga no sistema -->
+      <div class="form-group" style="margin-top:14px">
+        <label class="form-label">Permissões de acesso</label>
+        <label class="usr-perm usr-perm-admin">
+          <input type="checkbox" id="usr-perm-admin" onchange="App.usrToggleAdmin(this)">
+          <span>
+            <strong>Administrador</strong>
+            <small>Acesso total ao sistema — ignora as caixas abaixo</small>
+          </span>
+        </label>
+        <div class="usr-perm-grid" id="usr-perm-grid">
+          <label class="usr-perm"><input type="checkbox" id="usr-perm-financeiro"><span><strong>Financeiro</strong></span></label>
+          <label class="usr-perm"><input type="checkbox" id="usr-perm-inventario"><span><strong>Inventário TI</strong></span></label>
+          <label class="usr-perm"><input type="checkbox" id="usr-perm-relatorios"><span><strong>Relatórios</strong></span></label>
+          <label class="usr-perm"><input type="checkbox" id="usr-perm-gerador"><span><strong>Gerador de PDFs</strong></span></label>
+        </div>
+        <label class="usr-perm usr-perm-unidade">
+          <input type="checkbox" id="usr-perm-tela-unidade">
+          <span>
+            <strong>Tela de Unidade</strong>
+            <small>Ao entrar, abre a tela de cards (Contador de Paciente / Solicitação de Equipamentos) no lugar do painel de gestão</small>
+          </span>
+        </label>
       </div>
     </div>
     <div class="modal-footer" style="justify-content:space-between">

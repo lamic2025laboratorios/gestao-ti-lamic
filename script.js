@@ -30,7 +30,7 @@ const State = {
   currentUnit: null,
   units: {},
   unitSetores: {},
-  admins: {},
+  admins: {}, cargos: {},
   // UniLAMIC TI: wikis, grupos/subgrupos cadastrados e avisos de novidade
   kb: {},
   kbCategorias: {},
@@ -213,8 +213,9 @@ const App = {
           (nome[0] || '?').toUpperCase() + '</button>' +
         '<div class="admin-card-info">' +
           '<div class="admin-card-nome">' + nome + (eu ? ' <span class="admin-card-eu">você</span>' : '') + '</div>' +
-          '<div class="admin-card-login">@' + login + '</div>' +
-          (dados.email ? '<div class="admin-card-sub">' + dados.email + '</div>' : '') +
+          '<div class="admin-card-login">@' + login + (dados.cargo ? ' · ' + dados.cargo : '') + '</div>' +
+          (App._ehAdmin(login) ? '<div class="admin-card-sub"><strong>Administrador</strong></div>'
+                               : (dados.email ? '<div class="admin-card-sub">' + dados.email + '</div>' : '')) +
         '</div>' +
         '<span class="admin-card-acts">' +
           '<button class="btn-ico" title="Editar" onclick="App.abrirNovoUsuario(\'' + login + '\')">' + App._svg('pencil') + '</button>' +
@@ -361,6 +362,7 @@ const App = {
       if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') App.renderHomeConfig?.();
     });
     liga('admins', v => { State.admins = v || {}; App.renderAdminsCards?.(); });
+    liga('cargos', v => { State.cargos = v || {}; App.renderHomeConfig?.(); });
     liga('activityLog', v => { State.activityLog = v || {}; });
 
     /* ── UniLAMIC TI ── */
@@ -454,6 +456,26 @@ const App = {
 
   renderHomeConfig() {
     App.renderAdminsCards?.();
+
+    // ── Cargos
+    const boxC = document.getElementById('hc-list-cargos');
+    if (boxC) {
+      const cargos = App._hcCargos();
+      const usoC = n => Object.values(State.admins || {})
+        .filter(r => r && typeof r === 'object' && r.cargo === n).length;
+      boxC.innerHTML = cargos.length ? cargos.map(c => `
+        <div class="settings-list-item">
+          <span><strong>${c.nome}</strong>
+            <span style="color:var(--ink-400);font-size:.76rem">${usoC(c.nome)} usuário(s)</span>
+          </span>
+          <span style="display:flex;gap:4px">
+            <button class="btn-ico" title="Renomear" onclick="App.hcRenCargo('${c.id}')">${App._svg('pencil')}</button>
+            <button class="btn-ico btn-ico-del" title="Apagar" onclick="App.hcDelCargo('${c.id}')">${App._svg('trash')}</button>
+          </span>
+        </div>`).join('')
+        : '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Nenhum cargo cadastrado. Adicione abaixo.</div>';
+    }
+
     const grupos = App._hcGrupos();
     const lista  = App._kbLista();
     const usoG = n => lista.filter(p => p.grupo === n).length;
@@ -742,6 +764,98 @@ const App = {
     DB.remove(`unitSetores/${unitId}/${setorId}`).then(() => {
       toast('Setor apagado.');
       App._logActivity?.('Home', 'Setor apagado', `${u.nome} › ${s.nome}`);
+    }).catch(() => toast('Erro ao apagar.', 'error'));
+  },
+
+  /* ══════════════════════════════════════════════════════════
+     CONFIGURAÇÕES — alternador de seção
+     Só troca qual bloco fica visível; o conteúdo de cada um é o
+     mesmo de antes, nada foi movido de lugar nem recalculado.
+     ══════════════════════════════════════════════════════════ */
+  /* ── PERMISSÕES (leitura) ─────────────────────────────────────
+     Fonte única de "o que esse usuário pode ver". Trata os 3
+     formatos que existem em admins/{login}:
+       · string  → cadastro antigo (só a senha): admin total;
+       · objeto sem perms → cadastro antes das permissões: admin total
+         (não tira acesso de quem já usava o sistema);
+       · objeto com perms → manda o que está marcado.
+     Módulos: financeiro | inventario | relatorios | gerador | telaUnidade */
+  _permsDe(login) {
+    const rec = (State.admins || {})[login];
+    if (!rec) return null;
+    if (typeof rec === 'string') return { admin: true };
+    if (!rec.perms || typeof rec.perms !== 'object') return { admin: true };
+    return rec.perms;
+  },
+
+  _ehAdmin(login) { return !!App._permsDe(login)?.admin; },
+
+  // Pode ver um módulo? Admin vê tudo; os demais, só o que está marcado.
+  _podeVer(modulo, login) {
+    const p = App._permsDe(login || State.adminUser);
+    if (!p) return false;
+    return !!(p.admin || p[modulo]);
+  },
+
+  _cfgSecAtual: 'usuarios',
+  cfgSecao(sec, btn) {
+    App._cfgSecAtual = sec;
+    document.querySelectorAll('.cfg-secao').forEach(b => b.classList.toggle('active', b === btn || b.dataset.sec === sec));
+    ['usuarios', 'cargos', 'unidades', 'grupos'].forEach(s => {
+      document.getElementById('cfg-sec-' + s)?.classList.toggle('hidden', s !== sec);
+    });
+  },
+
+  /* ── CARGOS ───────────────────────────────────────────────────
+     cargos/{id} = "Analista de TI" — mesmo formato de units (id do
+     push → nome), usado só como rótulo no cadastro de usuário. */
+  _hcCargos() {
+    return Object.entries(State.cargos || {})
+      .map(([id, nome]) => ({ id, nome: String(nome || '') }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+  },
+
+  hcAddCargo() {
+    const inp = document.getElementById('hc-novo-cargo');
+    const nome = (inp?.value || '').trim();
+    if (!nome) { toast('Informe o nome do cargo.', 'error'); return; }
+    if (App._hcCargos().some(c => c.nome.toLowerCase() === nome.toLowerCase())) { toast('Já existe um cargo com esse nome.', 'error'); return; }
+    DB.push('cargos', nome).then(() => {
+      if (inp) inp.value = '';
+      toast('✓ Cargo cadastrado.');
+      App._logActivity?.('Configurações', 'Cargo cadastrado', nome);
+      App.renderHomeConfig();
+    }).catch(() => toast('Erro ao salvar.', 'error'));
+  },
+
+  hcRenCargo(id) {
+    const c = App._hcCargos().find(x => x.id === id); if (!c) return;
+    const novo = prompt('Renomear cargo para:', c.nome);
+    if (novo === null) return;
+    const nome = novo.trim();
+    if (!nome) { toast('Informe o nome do cargo.', 'error'); return; }
+    if (App._hcCargos().some(x => x.id !== id && x.nome.toLowerCase() === nome.toLowerCase())) { toast('Já existe um cargo com esse nome.', 'error'); return; }
+    DB.set('cargos/' + id, nome).then(() => {
+      toast('✓ Cargo renomeado.');
+      App._logActivity?.('Configurações', 'Cargo renomeado', c.nome + ' → ' + nome);
+      App.renderHomeConfig();
+    }).catch(() => toast('Erro ao salvar.', 'error'));
+  },
+
+  hcDelCargo(id) {
+    const c = App._hcCargos().find(x => x.id === id); if (!c) return;
+    // Avisa antes se algum usuário está usando esse cargo (não bloqueia:
+    // o cargo é rótulo, o usuário continua existindo sem ele).
+    const emUso = Object.values(State.admins || {})
+      .filter(r => r && typeof r === 'object' && r.cargo === c.nome).length;
+    const aviso = emUso
+      ? `O cargo "${c.nome}" está em ${emUso} usuário(s). Apagar mesmo assim? Eles ficam sem cargo.`
+      : `Apagar o cargo "${c.nome}"?`;
+    if (!confirm(aviso)) return;
+    DB.remove('cargos/' + id).then(() => {
+      toast('Cargo apagado.');
+      App._logActivity?.('Configurações', 'Cargo apagado', c.nome);
+      App.renderHomeConfig();
     }).catch(() => toast('Erro ao apagar.', 'error'));
   },
 
@@ -3097,11 +3211,46 @@ const App = {
     v('usr-nome', dados.nome); v('usr-tel', dados.tel); v('usr-email', dados.email);
     v('usr-login', login || ''); v('usr-pass', typeof rec === 'string' ? rec : (dados.pass || ''));
     v('usr-sobre', dados.sobre);
+
+    // Cargo: lista o que está cadastrado em Configurações → Cargos. Se o
+    // usuário tem um cargo que foi apagado de lá, ele entra na lista mesmo
+    // assim (marcado), pra edição não apagar o dado sem querer.
+    const selCargo = document.getElementById('usr-cargo');
+    if (selCargo) {
+      const cargos = App._hcCargos().map(c => c.nome);
+      const atual = dados.cargo || '';
+      if (atual && !cargos.includes(atual)) cargos.push(atual + '');
+      selCargo.innerHTML = '<option value="">— Selecione —</option>' +
+        cargos.map(n => `<option value="${n}">${n}</option>`).join('');
+      selCargo.value = atual;
+    }
+
+    // Permissões (perms). Usuário antigo, sem o campo, entra com tudo
+    // desmarcado — quem já era admin de verdade continua marcado por
+    // App._ehAdmin, que trata o formato antigo.
+    const p = (dados.perms && typeof dados.perms === 'object') ? dados.perms : {};
+    const chk = (id, val) => { const e = document.getElementById(id); if (e) e.checked = !!val; };
+    chk('usr-perm-admin', p.admin);
+    chk('usr-perm-financeiro', p.financeiro);
+    chk('usr-perm-inventario', p.inventario);
+    chk('usr-perm-relatorios', p.relatorios);
+    chk('usr-perm-gerador', p.gerador);
+    chk('usr-perm-tela-unidade', p.telaUnidade);
+    App.usrToggleAdmin(document.getElementById('usr-perm-admin'));
+
     // O login identifica o usuário no sistema: fica travado depois de criado
     const loginEl = document.getElementById('usr-login');
     if (loginEl) { loginEl.disabled = !!login; loginEl.classList.toggle('campo-travado', !!login); }
     document.getElementById('usr-btn-excluir').style.display = login ? '' : 'none';
     document.getElementById('usr-modal').classList.remove('hidden');
+  },
+
+  // Administrador marcado = acesso a tudo, então as caixas por módulo ficam
+  // esmaecidas e sem efeito (o valor delas continua salvo, só não vale nada
+  // enquanto admin estiver ligado — desmarcando, volta tudo como estava).
+  usrToggleAdmin(el) {
+    const grid = document.getElementById('usr-perm-grid');
+    if (grid) grid.classList.toggle('desativado', !!(el && el.checked));
   },
 
   // Telefone no formato (xx) x xxxx-xxxx enquanto digita
@@ -3135,11 +3284,23 @@ const App = {
     if (!editando && (State.admins || {})[login]) { toast('Já existe um usuário com esse login.', 'error'); return; }
 
     const anterior = (State.admins || {})[login];
+    const on = id => !!document.getElementById(id)?.checked;
     const dados = {
       nome, pass,
       tel:   document.getElementById('usr-tel').value.trim(),
       email: document.getElementById('usr-email').value.trim(),
       sobre: document.getElementById('usr-sobre').value.trim(),
+      cargo: document.getElementById('usr-cargo')?.value || '',
+      // O que esse usuário enxerga. admin=true libera tudo e faz as demais
+      // caixas serem ignoradas na leitura (App._podeVer).
+      perms: {
+        admin:       on('usr-perm-admin'),
+        financeiro:  on('usr-perm-financeiro'),
+        inventario:  on('usr-perm-inventario'),
+        relatorios:  on('usr-perm-relatorios'),
+        gerador:     on('usr-perm-gerador'),
+        telaUnidade: on('usr-perm-tela-unidade')
+      },
       criadoEm: (anterior && anterior.criadoEm) || new Date().toISOString()
     };
     DB.set('admins/' + login, dados).then(() => {
