@@ -341,13 +341,27 @@ const App = {
     err.classList.remove('hidden');
   },
 
-  /* Tela de carregamento: fica no ar o tempo que a entrada levar. */
+  /* Tela de carregamento: fica no ar o tempo que a entrada levar, com um
+     mínimo de 2s. Com os dados já em memória o login é instantâneo e a tela
+     dava só um piscão — o mínimo existe para ela ser vista. Vale só quando o
+     login dá certo; erro de senha responde na hora. */
+  LOADING_MIN_MS: 2000,
+  _loadingInicio: 0,
+
   _loading(ligado, msg) {
     const box = document.getElementById('login-loading');
     if (!box) return;
     const txt = document.getElementById('login-loading-txt');
     if (txt && msg) txt.textContent = msg;
+    if (ligado) App._loadingInicio = Date.now();
     box.classList.toggle('hidden', !ligado);
+  },
+
+  // Fecha a tela de carregamento só depois de cumprido o tempo mínimo
+  async _fecharLoading() {
+    const falta = App.LOADING_MIN_MS - (Date.now() - (App._loadingInicio || 0));
+    if (falta > 0) await new Promise(r => setTimeout(r, falta));
+    App._loading(false);
   },
 
   /* Espera o nó admins chegar do Firebase. Antes disso não dá para conferir
@@ -426,10 +440,10 @@ const App = {
       App._entrarNoSistema(user);
       App.resetIdle();
     } finally {
-      // Sai só depois que a tela de destino está montada, para a troca não
-      // aparecer pela metade — e o finally garante que um erro na montagem
-      // não deixe o overlay preso por cima do sistema.
-      requestAnimationFrame(() => App._loading(false));
+      // A tela de destino é montada atrás do overlay, que sai ao completar o
+      // tempo mínimo. O finally garante que um erro na montagem não deixe o
+      // overlay preso por cima do sistema.
+      App._fecharLoading();
     }
   },
 
