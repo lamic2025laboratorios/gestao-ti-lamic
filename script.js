@@ -60,7 +60,25 @@ const App = {
   /* ══ MENU PRINCIPAL ══
      Cada item abre um painel. Os módulos vivem em iframe e só
      carregam de verdade quando abertos pela primeira vez. */
+  /* Abrir um módulo carrega um sistema inteiro dentro do iframe. A tela de
+     carregamento cobre essa montagem — sem ela, aparece o esqueleto do
+     módulo se armando. Só na primeira vez que o botão é clicado a fundo:
+     `_secaoDireto` é o caminho de quem já está com o overlay no ar. */
   abrirSecao(btn) {
+    const alvoBtn = btn?.dataset?.tab;
+    const ehModulo = alvoBtn === 'tab-financeiro' || alvoBtn === 'tab-inventario' || alvoBtn === 'tab-gerador-pdf';
+    if (ehModulo && !App._pulaLoadingSecao) {
+      const rotulo = btn.dataset.tip ? 'Abrindo ' + btn.dataset.tip + '...' : 'Abrindo...';
+      App._loadingModulo(rotulo, () => {
+        App._pulaLoadingSecao = true;
+        try { App.abrirSecao(btn); } finally { App._pulaLoadingSecao = false; }
+      });
+      return;
+    }
+    App._secaoDireto(btn);
+  },
+
+  _secaoDireto(btn) {
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
@@ -99,11 +117,21 @@ const App = {
     App.resetIdle();
   },
 
+  // Relatórios é outra página, não um iframe: o overlay fica no ar até o
+  // navegador trocar de endereço.
+  irParaRelatorios() {
+    App._loadingModulo('Abrindo Relatórios...', () => {
+      window.location.href = 'relatorios.html';
+    }, true);
+  },
+
   voltarAoMenu() {
-    const layout = document.querySelector('.admin-layout');
-    layout?.classList.remove('hide-master-sidebar');
-    const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
-    if (btn) App.abrirSecao(btn);
+    App._loadingModulo('Voltando ao menu...', () => {
+      const layout = document.querySelector('.admin-layout');
+      layout?.classList.remove('hide-master-sidebar');
+      const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
+      if (btn) App.abrirSecao(btn);
+    });
   },
 
   // Financeiro/Inventário rodam em iframe que só carrega uma vez (a sidebar
@@ -362,6 +390,29 @@ const App = {
     const falta = App.LOADING_MIN_MS - (Date.now() - (App._loadingInicio || 0));
     if (falta > 0) await new Promise(r => setTimeout(r, falta));
     App._loading(false);
+  },
+
+  /* Mesma tela de carregamento, na versão azul cheia: entrar num módulo,
+     sair do sistema e voltar ao menu principal. `depois` roda com o overlay
+     no ar, então a troca de tela acontece por trás dele.
+     `manter` deixa o overlay até a página trocar (quando o destino é outro
+     endereço, e não uma aba desta mesma página). */
+  MODULO_LOADING_MS: 1000,
+
+  _loadingModulo(rotulo, depois, manter) {
+    const box = document.getElementById('login-loading');
+    if (!box) { depois?.(); return; }
+    const txt = document.getElementById('login-loading-txt');
+    if (txt) txt.textContent = rotulo;
+    box.classList.add('mod');
+    box.classList.remove('hidden');
+    setTimeout(() => {
+      try { depois?.(); }
+      catch (e) { console.error('[_loadingModulo] ' + rotulo, e); }
+      finally {
+        if (!manter) { box.classList.add('hidden'); box.classList.remove('mod'); }
+      }
+    }, App.MODULO_LOADING_MS);
   },
 
   /* Espera o nó admins chegar do Firebase. Antes disso não dá para conferir
@@ -634,11 +685,13 @@ const App = {
   },
 
   adminLogout() {
-    State.adminUser = null;
-    LS.del('adminUser');
-    LS.del('sessaoAte');
-    LS.del('secao');
-    App.goTo('screen-home');
+    App._loadingModulo('Saindo...', () => {
+      State.adminUser = null;
+      LS.del('adminUser');
+      LS.del('sessaoAte');
+      LS.del('secao');
+      App.goTo('screen-home');
+    });
   },
 
   _pintarConta(user) {

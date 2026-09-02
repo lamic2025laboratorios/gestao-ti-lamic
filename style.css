@@ -415,8 +415,10 @@
 .modal-close-btn:hover { background: rgba(255,255,255,.15); color: #fff; }
 
 /* ── Tela de carregamento do login ── */
+/* Acima do 9999 dos módulos em tela cheia — senão o iframe do Financeiro
+   ou do Inventário fica por cima da tela de carregamento. */
 .login-loading {
-  position: fixed; inset: 0; z-index: 9999;
+  position: fixed; inset: 0; z-index: 10010;
   display: flex; align-items: center; justify-content: center;
   background: rgba(6, 13, 26, .82); backdrop-filter: blur(3px);
 }
@@ -431,6 +433,13 @@
 .login-loading-txt { font-size: .9rem; font-weight: 600; color: #e6eefb; letter-spacing: .02em; }
 @media (prefers-reduced-motion: reduce) {
   .login-spinner { animation-duration: 2s; }
+}
+
+/* Variante usada ao entrar num módulo, sair do sistema ou voltar ao menu:
+   azul cheio por cima de tudo, para não se ver a troca de tela por baixo. */
+.login-loading.mod {
+  background: linear-gradient(135deg, #0b1f3d 0%, #14315c 55%, #1d4478 100%);
+  backdrop-filter: blur(10px);
 }
 
 /* ── Linha de opções do login: interruptor + esqueci a senha ── */
