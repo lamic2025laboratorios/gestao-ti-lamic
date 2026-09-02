@@ -379,6 +379,60 @@
   .unit-login-logo, .uni-card { animation: none; }
 }
 
+/* ══════════════════════════════════════════════════════════
+   CABEÇALHO PADRÃO DE POP-UP — o mesmo de "Editar Unidade" em
+   Relatórios › UCs (.modal-header + .ucs-modal-header): faixa
+   azul em gradiente com a borda navy embaixo.
+
+   É o padrão de TODO pop-up novo do sistema, salvo pedido em
+   contrário. As regras estão repetidas aqui de propósito: elas
+   nascem em relatorios_style.css, que a casca não carrega (aqui
+   entra style.css + finan_style.css).
+   ══════════════════════════════════════════════════════════ */
+.ucs-modal-header {
+  background: linear-gradient(135deg, #1e3a5f 0%, #2f5788 50%, #4a76ab 100%);
+  border-bottom: 4px solid #1e3a5f;
+  color: #fff;
+  padding: 16px 22px;
+}
+.ucs-modal-header .modal-header-title {
+  font-size: 1rem; font-weight: 700; letter-spacing: .02em; color: #fff;
+}
+.ucs-modal-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ucs-modal-header-sub { font-size: .78rem; color: #c7d7ea; margin-top: 1px; }
+.ucs-modal-avatar {
+  width: 38px; height: 38px; border-radius: 9px; flex-shrink: 0;
+  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2);
+  display: flex; align-items: center; justify-content: center; color: #bcdcfb;
+}
+.modal-close-btn {
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; color: rgba(255,255,255,.7);
+  cursor: pointer; padding: 4px 8px; border-radius: 5px; line-height: 1;
+  font-family: inherit; transition: background .15s, color .15s;
+}
+.modal-close-btn svg { width: 16px; height: 16px; }
+.modal-close-btn:hover { background: rgba(255,255,255,.15); color: #fff; }
+
+/* ── Tela de carregamento do login ── */
+.login-loading {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(6, 13, 26, .82); backdrop-filter: blur(3px);
+}
+.login-loading-box { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.login-spinner {
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.18);
+  border-top-color: var(--blue-400);
+  animation: loginGira .7s linear infinite;
+}
+@keyframes loginGira { to { transform: rotate(360deg); } }
+.login-loading-txt { font-size: .9rem; font-weight: 600; color: #e6eefb; letter-spacing: .02em; }
+@media (prefers-reduced-motion: reduce) {
+  .login-spinner { animation-duration: 2s; }
+}
+
 /* ── Linha de opções do login: interruptor + esqueci a senha ── */
 .login-opcoes {
   display: flex; align-items: center; justify-content: space-between;

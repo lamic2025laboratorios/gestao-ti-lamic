@@ -341,7 +341,30 @@ const App = {
     err.classList.remove('hidden');
   },
 
-  adminLogin() {
+  /* Tela de carregamento: fica no ar o tempo que a entrada levar. */
+  _loading(ligado, msg) {
+    const box = document.getElementById('login-loading');
+    if (!box) return;
+    const txt = document.getElementById('login-loading-txt');
+    if (txt && msg) txt.textContent = msg;
+    box.classList.toggle('hidden', !ligado);
+  },
+
+  /* Espera o nó admins chegar do Firebase. Antes disso não dá para conferir
+     senha nenhuma — e era o que fazia o login dizer "tente de novo" quando
+     a conexão estava lenta. Agora ele espera. */
+  _esperarAdmins(timeoutMs) {
+    if (Object.keys(State.admins || {}).length) return Promise.resolve(true);
+    return new Promise(resolve => {
+      const inicio = Date.now();
+      const iv = setInterval(() => {
+        if (Object.keys(State.admins || {}).length) { clearInterval(iv); resolve(true); }
+        else if (Date.now() - inicio > (timeoutMs || 15000)) { clearInterval(iv); resolve(false); }
+      }, 120);
+    });
+  },
+
+  async adminLogin() {
     const user = document.getElementById('admin-user')?.value.trim();
     const pass = document.getElementById('admin-pass')?.value;
     const err  = document.getElementById('login-error');
@@ -354,11 +377,14 @@ const App = {
       return;
     }
 
-    // Os usuários vêm todos do Firebase. Se o nó ainda não chegou, qualquer
-    // senha "erraria" — e o pior: gastaria tentativa do bloqueio. Então
-    // avisa e sai sem contar nada.
-    if (!State.admins || !Object.keys(State.admins).length) {
-      App._erroLogin('Conectando ao banco de dados. Tente de novo em instantes.');
+    // Passo 2: os usuários vêm todos do Firebase. Se ainda não chegaram,
+    // espera — com a tela de carregamento no ar — em vez de tratar como
+    // senha errada e ainda gastar tentativa do bloqueio.
+    App._loading(true, 'Entrando...');
+    const carregou = await App._esperarAdmins(15000);
+    if (!carregou) {
+      App._loading(false);
+      App._erroLogin('Não foi possível falar com o banco de dados. Verifique a conexão.');
       return;
     }
 
@@ -366,6 +392,7 @@ const App = {
     // Aceita os dois formatos: senha em texto puro (antigo) e objeto com .pass
     const senhaOk = typeof rec === 'string' ? rec === pass : (rec && rec.pass === pass);
     if (!senhaOk) {
+      App._loading(false);
       const t = App._registrarFalha(user);
       if (t.ate) {
         App._erroLogin('Muitas tentativas. Login bloqueado por ' + App.LOGIN_BLOQUEIO_MIN + ' min.');
@@ -377,16 +404,14 @@ const App = {
       return;
     }
 
-    // Passo 2: senha certa, mas o cadastro pode ainda não estar liberado
+    // Passo 3: senha certa, mas o cadastro pode ainda não estar liberado
     const status = App._statusDe(user);
-    if (status === 'pendente') {
+    if (status === 'pendente' || status === 'negado') {
+      App._loading(false);
       App._limparFalhas(user);
-      App._erroLogin('Cadastro aguardando aprovação do ' + App.MASTER_LOGIN + '.');
-      return;
-    }
-    if (status === 'negado') {
-      App._limparFalhas(user);
-      App._erroLogin('Seu cadastro foi negado. Entre em contato com o ' + App.MASTER_LOGIN + '.');
+      App._erroLogin(status === 'pendente'
+        ? 'Cadastro aguardando aprovação do ' + App.MASTER_LOGIN + '.'
+        : 'Seu cadastro foi negado. Entre em contato com o ' + App.MASTER_LOGIN + '.');
       return;
     }
 
@@ -395,10 +420,17 @@ const App = {
     State.adminUser = user;
     App._salvarSessao(user, !!document.getElementById('login-lembrar')?.checked);
     App._pintarConta(user);
-    // Quem tem "Tela de Unidade" vai para os dois cards; os demais seguem
-    // como sempre, no painel de gestão abrindo pelo Dashboard.
-    App._entrarNoSistema(user);
-    App.resetIdle();
+    try {
+      // Quem tem "Tela de Unidade" vai para os dois cards; os demais seguem
+      // como sempre, no painel de gestão abrindo pelo Dashboard.
+      App._entrarNoSistema(user);
+      App.resetIdle();
+    } finally {
+      // Sai só depois que a tela de destino está montada, para a troca não
+      // aparecer pela metade — e o finally garante que um erro na montagem
+      // não deixe o overlay preso por cima do sistema.
+      requestAnimationFrame(() => App._loading(false));
+    }
   },
 
   /* ══ TELA DE UNIDADE ══
