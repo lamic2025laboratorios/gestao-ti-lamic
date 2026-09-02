@@ -302,6 +302,36 @@ const App = {
 
   _limparFalhas(user) { LS.del(App._chaveTent(user)); },
 
+  /* ── Sessão ──
+     "Lembrar de mim" marcado: a sessão fica guardada e vale por 60 minutos,
+     então dar F5 nesse intervalo entra direto. Desmarcado, nada é guardado —
+     qualquer recarga volta para o login. */
+  SESSAO_MIN: 60,
+
+  /* O login vai para o localStorage nos dois casos, porque os módulos em
+     iframe (Financeiro, Inventário, Gerador) leem `adminUser` de lá para
+     saber quem está usando o sistema — não gravar deixaria todos eles sem
+     sessão. Quem decide se a sessão sobrevive a um F5 é `sessaoAte`:
+     com "lembrar", 60 minutos; sem, zero, e o init limpa na volta. */
+  _salvarSessao(login, lembrar) {
+    LS.save('adminUser', login);
+    LS.save('sessaoAte', lembrar ? Date.now() + App.SESSAO_MIN * 60000 : 0);
+  },
+
+  // Devolve o login da sessão ainda válida, ou null (e limpa o que venceu)
+  _sessaoValida() {
+    const login = LS.load('adminUser');
+    if (!login) return null;
+    const ate = LS.load('sessaoAte');
+    // 0 = sessão sem "lembrar" (não sobrevive à recarga).
+    // Ausente = sessão de antes deste controle: também pede login de novo.
+    if (!ate || Date.now() > ate) {
+      LS.del('adminUser'); LS.del('sessaoAte'); LS.del('secao');
+      return null;
+    }
+    return login;
+  },
+
   // Mensagem única da tela de login (troca o texto do balão de erro)
   _erroLogin(msg) {
     const err = document.getElementById('login-error');
@@ -363,7 +393,7 @@ const App = {
     App._limparFalhas(user);
     err?.classList.add('hidden');
     State.adminUser = user;
-    LS.save('adminUser', user);
+    App._salvarSessao(user, !!document.getElementById('login-lembrar')?.checked);
     App._pintarConta(user);
     // Quem tem "Tela de Unidade" vai para os dois cards; os demais seguem
     // como sempre, no painel de gestão abrindo pelo Dashboard.
@@ -376,8 +406,6 @@ const App = {
      painel de gestão: cai na tela dos dois cards. É o valor cru do
      cadastro, não App._podeVer — para um administrador o _podeVer devolve
      true em tudo, e aí todo admin seria mandado para cá. */
-  URL_CONTADOR: 'https://lamic2025laboratorios.github.io/Contadorpacientes-lamic/',
-
   _ehTelaUnidade(login) {
     const p = App._permsDe(login);
     return !!(p && p.telaUnidade);
@@ -410,15 +438,15 @@ const App = {
     }
   },
 
-  // Destino depois que a unidade for escolhida: 'contador' | 'compra'
-  _destinoUnidade: null,
+  // Destino depois que a unidade for escolhida. Hoje só existe 'compra'
+  // (o card do Contador de Paciente foi retirado), mas o seletor continua
+  // parametrizado para quando entrar outro card aqui.
+  _destinoUnidade: 'compra',
 
   abrirPickerUnidade(destino) {
-    App._destinoUnidade = destino;
+    App._destinoUnidade = destino || 'compra';
     const txt = document.getElementById('uni-destino-txt');
-    if (txt) txt.textContent = destino === 'contador'
-      ? 'Escolha a unidade para abrir o Contador de Paciente.'
-      : 'Escolha a unidade para abrir a solicitação de compra.';
+    if (txt) txt.textContent = 'Escolha a unidade para abrir a solicitação de compra.';
 
     App._popularSelectUnidades();
     document.getElementById('uni-selected-info')?.classList.add('hidden');
@@ -472,25 +500,15 @@ const App = {
     LS.save('currentUnit', unidade);
     App.fecharPickerUnidade();
 
-    if (App._destinoUnidade === 'contador') {
-      // O Contador de Pacientes é um sistema à parte: leva a unidade e quem
-      // está logado na URL, para abrir já na unidade certa.
-      const url = App.URL_CONTADOR +
-        (App.URL_CONTADOR.indexOf('?') === -1 ? '?' : '&') +
-        'unidade=' + encodeURIComponent(unidade) +
-        '&unidadeNome=' + encodeURIComponent(nomeUnidade) +
-        '&usuario=' + encodeURIComponent(State.adminUser || '');
-      App._logActivity?.('Tela de Unidade', 'Abriu o Contador de Paciente', nomeUnidade);
-      window.location.href = url;
-      return;
-    }
-
     // Solicitar Compra TI: é o screen-request do módulo financeiro. O ?modo
     // na URL diz ao módulo para abrir direto o formulário da unidade, em vez
     // do painel de gestão (ele já faz isso para quem entra sem login).
     App._logActivity?.('Tela de Unidade', 'Abriu Solicitar Compra TI', nomeUnidade);
     window.location.href = 'financeiro.html?modo=unidade';
   },
+
+  abrirEsqueciSenha()  { document.getElementById('esqueci-modal')?.classList.remove('hidden'); },
+  fecharEsqueciSenha() { document.getElementById('esqueci-modal')?.classList.add('hidden'); },
 
   /* ══ AUTOCADASTRO ══
      Quem não tem conta se cadastra pela tela de login. O registro nasce
@@ -517,6 +535,7 @@ const App = {
     if ((State.admins || {})[login]) { toast('Já existe um usuário com esse login.', 'error'); return; }
     const donoDoNome = App._loginComNome(nome);
     if (donoDoNome) { toast('Já existe um usuário com esse nome.', 'error'); return; }
+    if (App._loginComEmail(val('cad-email'))) { toast('Já existe um usuário com esse e-mail.', 'error'); return; }
 
     DB.set('admins/' + login, {
       nome, pass,
@@ -571,6 +590,7 @@ const App = {
   adminLogout() {
     State.adminUser = null;
     LS.del('adminUser');
+    LS.del('sessaoAte');
     LS.del('secao');
     App.goTo('screen-home');
   },
@@ -657,7 +677,8 @@ const App = {
   init() {
     // Sessão salva: entra direto no painel — o menu principal é sempre
     // o Dashboard (nunca a última seção aberta antes de sair)
-    const user = LS.load('adminUser');
+    // Só entra direto se "Lembrar de mim" guardou a sessão e ela ainda vale
+    const user = App._sessaoValida();
     if (user) {
       State.adminUser = user;
       App._pintarConta(user);
@@ -981,6 +1002,20 @@ const App = {
     }) || null;
   },
 
+  /* Mesmo critério para o e-mail: duas contas com o mesmo e-mail impedem
+     saber a quem mandar uma redefinição de senha. E-mail em branco não
+     conta como repetido — o campo é opcional. */
+  _loginComEmail(email, exceto) {
+    const alvo = String(email || '').trim().toLowerCase();
+    if (!alvo) return null;
+    return Object.keys(State.admins || {}).find(l => {
+      if (l === exceto) return false;
+      const r = (State.admins || {})[l];
+      if (!r || typeof r !== 'object') return false;
+      return String(r.email || '').trim().toLowerCase() === alvo;
+    }) || null;
+  },
+
   _ehAdmin(login) { return !!App._permsDe(login)?.admin; },
 
   // Pode ver um módulo? Admin vê tudo; os demais, só o que está marcado.
@@ -1126,16 +1161,35 @@ const App = {
     chk('usr-perm-tela-unidade', p.telaUnidade);
     App.usrToggleAdmin(document.getElementById('usr-perm-admin'));
 
-    // Só o dono do sistema promove alguém a Administrador — sem isso qualquer
-    // usuário se marcaria admin e teria acesso a tudo.
+    /* Quem mexe em Administrador é só o dono do sistema. Um admin comum não
+       promove nem rebaixa ninguém — sem isso, qualquer um se marcaria admin
+       e teria o sistema inteiro. */
     const souMaster = App._ehMaster(State.adminUser);
+    const editandoMaster = !!login && App._ehMaster(login);
     const chkAdmin = document.getElementById('usr-perm-admin');
     if (chkAdmin) {
-      chkAdmin.disabled = !souMaster;
-      chkAdmin.closest('.usr-perm')?.classList.toggle('bloqueado', !souMaster);
-      chkAdmin.closest('.usr-perm')?.setAttribute('title',
-        souMaster ? '' : 'Só o usuário ' + App.MASTER_LOGIN + ' pode definir administradores.');
+      // O próprio ADM é sempre administrador: fica marcado e sem como tirar,
+      // nem por ele mesmo — desmarcar ali trancaria o dono para fora.
+      if (editandoMaster) chkAdmin.checked = true;
+      chkAdmin.disabled = !souMaster || editandoMaster;
+      const cx = chkAdmin.closest('.usr-perm');
+      cx?.classList.toggle('bloqueado', chkAdmin.disabled);
+      cx?.setAttribute('title', editandoMaster
+        ? 'O ' + App.MASTER_LOGIN + ' é sempre administrador.'
+        : (souMaster ? '' : 'Só o usuário ' + App.MASTER_LOGIN + ' pode definir administradores.'));
     }
+
+    /* O ADM tem acesso a tudo por definição — as caixas de módulo ficam
+       marcadas e travadas. A única que ele escolhe é a Tela de Unidade, que
+       não é permissão de acesso e sim por onde ele entra. */
+    ['usr-perm-financeiro', 'usr-perm-inventario', 'usr-perm-relatorios', 'usr-perm-gerador']
+      .forEach(id => {
+        const e = document.getElementById(id); if (!e) return;
+        if (editandoMaster) e.checked = true;
+        e.disabled = editandoMaster;
+        e.closest('.usr-perm')?.classList.toggle('bloqueado', editandoMaster);
+      });
+    App.usrToggleAdmin(chkAdmin);
 
     // O login identifica o usuário no sistema: fica travado depois de criado
     const loginEl = document.getElementById('usr-login');
@@ -1185,6 +1239,9 @@ const App = {
     // aprova cadastro e quem lê o log de atividade)
     const donoDoNome = App._loginComNome(nome, editando || login);
     if (donoDoNome) { toast('Já existe um usuário com esse nome (@' + donoDoNome + ').', 'error'); return; }
+    const email = document.getElementById('usr-email').value.trim();
+    const donoDoEmail = App._loginComEmail(email, editando || login);
+    if (donoDoEmail) { toast('Já existe um usuário com esse e-mail (@' + donoDoEmail + ').', 'error'); return; }
 
     const anterior = (State.admins || {})[login];
     const souMaster = App._ehMaster(State.adminUser);
@@ -1195,11 +1252,17 @@ const App = {
       toast('Só o usuário ' + App.MASTER_LOGIN + ' pode editar um administrador.', 'error');
       return;
     }
+    // Campo desabilitado só trava a tela; a gravação repete a regra, senão
+    // bastava reabilitar a caixa pelo inspetor para se promover.
+    const alvoEhMaster = App._ehMaster(login);
     const on = id => !!document.getElementById(id)?.checked;
+    // O ADM é administrador e tem todos os módulos, sempre — só a Tela de
+    // Unidade é escolha dele.
+    const onPerm = id => alvoEhMaster ? true : on(id);
     const dados = {
       nome, pass,
       tel:   document.getElementById('usr-tel').value.trim(),
-      email: document.getElementById('usr-email').value.trim(),
+      email,
       cargo: document.getElementById('usr-cargo')?.value || '',
       // Cadastrado aqui pelo administrador já nasce liberado; editando, o
       // status que a pessoa tinha (inclusive pendente/negado) é preservado.
@@ -1209,15 +1272,16 @@ const App = {
       perms: {
         // A caixa vem desabilitada pra quem não é o dono do sistema; aqui o
         // valor anterior é preservado, pra um POST manipulado não promover.
-        admin:       souMaster ? on('usr-perm-admin')
-                               : !!(anterior && anterior.perms && anterior.perms.admin),
+        admin:       alvoEhMaster ? true
+                     : souMaster  ? on('usr-perm-admin')
+                                  : !!(anterior && anterior.perms && anterior.perms.admin),
         // Master não é caixinha de formulário: só se ganha pelo banco, e
         // quem já tem nunca perde por uma edição de cadastro.
         master:      !!(anterior && anterior.perms && anterior.perms.master),
-        financeiro:  on('usr-perm-financeiro'),
-        inventario:  on('usr-perm-inventario'),
-        relatorios:  on('usr-perm-relatorios'),
-        gerador:     on('usr-perm-gerador'),
+        financeiro:  onPerm('usr-perm-financeiro'),
+        inventario:  onPerm('usr-perm-inventario'),
+        relatorios:  onPerm('usr-perm-relatorios'),
+        gerador:     onPerm('usr-perm-gerador'),
         telaUnidade: on('usr-perm-tela-unidade')
       },
       criadoEm: (anterior && anterior.criadoEm) || new Date().toISOString()

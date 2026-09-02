@@ -80,21 +80,28 @@
             <input type="password" id="admin-pass" class="input-field with-icon" placeholder="Sua senha" onkeydown="if(event.key==='Enter') App.adminLogin()" />
           </div>
         </div>
+        <!-- Interruptor de sessão + esqueci a senha, na mesma linha -->
+        <div class="login-opcoes">
+          <label class="switch-wrap" title="Continuar conectado por 60 minutos">
+            <input type="checkbox" id="login-lembrar">
+            <span class="switch-trilho"><span class="switch-bola"></span></span>
+            <span class="switch-txt">Lembrar de mim</span>
+          </label>
+          <button type="button" class="login-link" onclick="App.abrirEsqueciSenha()">Esqueci a senha</button>
+        </div>
         <div id="login-error" class="error-msg hidden">
           <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M12 8v4M12 16h.01" stroke="currentColor" stroke-width="2"/></svg>
           <span class="login-error-txt">Usuário ou senha incorretos.</span>
         </div>
-        <button class="btn-primary full-width mt16" onclick="App.adminLogin()">
+        <button class="btn-primary full-width" onclick="App.adminLogin()">
           Entrar
           <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2"/></svg>
         </button>
         <!-- Quem ainda não tem conta se cadastra aqui; entra como pendente
              e só passa a logar depois que o ADM autorizar. -->
-        <div class="login-sep"><span>ou</span></div>
-        <button class="btn-secondary full-width" onclick="App.abrirAutoCadastro()">
-          <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8v6M22 11h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          Criar cadastro
-        </button>
+        <div class="login-criar">
+          <button type="button" class="login-link" onclick="App.abrirAutoCadastro()">Criar conta</button>
+        </div>
       </div>
       <div class="home-footer">Sistema TI · v2.0</div>
     </div>
@@ -134,18 +141,7 @@
     <img class="unit-login-logo" src="img/LAMIC BRANCA.png" alt="LAMIC" onerror="this.style.display='none'" />
     <div class="unit-login-tagline">Sistema de Atendimento</div>
 
-    <div class="uni-cards">
-      <button class="uni-card" onclick="App.abrirPickerUnidade('contador')">
-        <span class="uni-card-ico">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
-        </span>
-        <span class="uni-card-txt">
-          <strong>Contador de Paciente</strong>
-          <small>Registrar o atendimento da unidade</small>
-        </span>
-        <svg class="uni-card-seta" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-
+    <div class="uni-cards uni-cards-1">
       <button class="uni-card" onclick="App.abrirPickerUnidade('compra')">
         <span class="uni-card-ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
@@ -428,16 +424,58 @@
   </div>
 </div>
 
+<!-- ===== #esqueci-modal ===== -->
+<div id="esqueci-modal" class="modal-overlay hidden">
+  <div class="modal-card form-modal" style="max-width:460px">
+    <div class="form-modal-header">
+      <div class="eqd-header-left">
+        <div class="eqd-header-icon-box">
+          <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 019.9-1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="eqd-header-name">Esqueci a senha</div>
+      </div>
+      <div class="eqd-header-right">
+        <button class="eqd-icon-btn" onclick="App.fecharEsqueciSenha()" title="Fechar">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="form-modal-stripe"></div>
+    <div class="modal-body form-modal-scroll">
+      <p class="config-tools-desc" style="line-height:1.5">
+        A troca de senha é feita pelo administrador do sistema. Procure o
+        <strong>ADM</strong> e peça a redefinição — ele altera direto em
+        <strong>Configurações › Usuários</strong>.
+      </p>
+      <p class="config-tools-desc" style="margin-top:12px;line-height:1.5">
+        Se o seu cadastro ainda estiver aguardando aprovação, o acesso só
+        funciona depois que ele for autorizado.
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-primary" onclick="App.fecharEsqueciSenha()">Entendi</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== #aprov-modal — ADM autoriza ou nega um cadastro pendente ===== -->
 <div id="aprov-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:460px">
-    <div class="modal-header">
-      <h3>Cadastro pendente</h3>
-      <button class="modal-close" onclick="App.fecharAprovacao()">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+  <div class="modal-card form-modal" style="max-width:510px">
+    <div class="form-modal-header">
+      <div class="eqd-header-left">
+        <div class="eqd-header-icon-box">
+          <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M10.3 3.6L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.6a2 2 0 00-3.4 0z" stroke="currentColor" stroke-width="2"/><path d="M12 9v4M12 17h.01" stroke="currentColor" stroke-width="2"/></svg>
+        </div>
+        <div class="eqd-header-name">Cadastro pendente</div>
+      </div>
+      <div class="eqd-header-right">
+        <button class="eqd-icon-btn" onclick="App.fecharAprovacao()" title="Fechar">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="modal-body">
+    <div class="form-modal-stripe"></div>
+    <div class="modal-body form-modal-scroll">
       <p class="config-tools-desc" style="margin-bottom:14px">
         Esta pessoa pediu acesso pela tela de login. Autorizando, ela passa a
         entrar normalmente — as permissões dela ficam no botão Editar.
@@ -459,14 +497,22 @@
 
 <!-- ===== #cad-modal — autocadastro pela tela de login ===== -->
 <div id="cad-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:520px">
-    <div class="modal-header">
-      <h3>Criar cadastro</h3>
-      <button class="modal-close" onclick="App.fecharAutoCadastro()">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+  <div class="modal-card form-modal" style="max-width:570px">
+    <div class="form-modal-header">
+      <div class="eqd-header-left">
+        <div class="eqd-header-icon-box">
+          <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8v6M22 11h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="eqd-header-name">Criar cadastro</div>
+      </div>
+      <div class="eqd-header-right">
+        <button class="eqd-icon-btn" onclick="App.fecharAutoCadastro()" title="Fechar">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="modal-body">
+    <div class="form-modal-stripe"></div>
+    <div class="modal-body form-modal-scroll">
       <p class="config-tools-desc" style="margin-bottom:14px">
         Seu acesso fica aguardando a liberação do administrador. Você só
         consegue entrar depois que ele autorizar.
@@ -505,14 +551,22 @@
 
 <!-- ===== #usr-modal ===== -->
 <div id="usr-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:745px">
-    <div class="modal-header">
-      <h3 id="usr-modal-title">Cadastrar novo usuário</h3>
-      <button class="modal-close" onclick="document.getElementById('usr-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+  <div class="modal-card form-modal" style="max-width:795px">
+    <div class="form-modal-header">
+      <div class="eqd-header-left">
+        <div class="eqd-header-icon-box">
+          <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8v6M22 11h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="eqd-header-name" id="usr-modal-title">Cadastrar novo usuário</div>
+      </div>
+      <div class="eqd-header-right">
+        <button class="eqd-icon-btn" onclick="document.getElementById('usr-modal').classList.add('hidden')" title="Fechar">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="modal-body" style="max-height:calc(72vh - 50px);overflow-y:auto">
+    <div class="form-modal-stripe"></div>
+    <div class="modal-body form-modal-scroll" style="max-height:calc(72vh - 50px)">
       <input type="hidden" id="usr-edit-login">
       <div class="form-group">
         <label class="form-label">Nome completo *</label>
@@ -571,7 +625,7 @@
           <input type="checkbox" id="usr-perm-tela-unidade">
           <span>
             <strong>Tela de Unidade</strong>
-            <small>Ao entrar, abre a tela de cards (Contador de Paciente / Solicitação de Equipamentos) no lugar do painel de gestão</small>
+            <small>Ao entrar, abre a tela de Solicitar Compra TI no lugar do painel de gestão</small>
           </span>
         </label>
       </div>
