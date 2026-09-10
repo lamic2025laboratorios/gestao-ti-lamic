@@ -380,27 +380,25 @@
 }
 
 /* ══════════════════════════════════════════════════════════
-   CABEÇALHO PADRÃO DE POP-UP — o mesmo de "Editar Unidade" em
-   Relatórios › UCs (.modal-header + .ucs-modal-header): faixa
-   azul em gradiente com a borda navy embaixo.
+   CABEÇALHO PADRÃO DE POP-UP — faixa azul em gradiente com a
+   borda navy embaixo. É o padrão de TODO pop-up novo do
+   sistema, salvo pedido em contrário.
 
-   É o padrão de TODO pop-up novo do sistema, salvo pedido em
-   contrário. As regras estão repetidas aqui de propósito: elas
-   nascem em relatorios_style.css, que a casca não carrega (aqui
-   entra style.css + finan_style.css).
+   As regras vivem aqui porque a casca carrega só style.css +
+   finan_style.css.
    ══════════════════════════════════════════════════════════ */
-.ucs-modal-header {
+.modal-header-azul {
   background: linear-gradient(135deg, #1e3a5f 0%, #2f5788 50%, #4a76ab 100%);
   border-bottom: 4px solid #1e3a5f;
   color: #fff;
   padding: 16px 22px;
 }
-.ucs-modal-header .modal-header-title {
+.modal-header-azul .modal-header-title {
   font-size: 1rem; font-weight: 700; letter-spacing: .02em; color: #fff;
 }
-.ucs-modal-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.ucs-modal-header-sub { font-size: .78rem; color: #c7d7ea; margin-top: 1px; }
-.ucs-modal-avatar {
+.modal-header-azul-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.modal-header-azul-sub { font-size: .78rem; color: #c7d7ea; margin-top: 1px; }
+.modal-header-azul-avatar {
   width: 38px; height: 38px; border-radius: 9px; flex-shrink: 0;
   background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2);
   display: flex; align-items: center; justify-content: center; color: #bcdcfb;

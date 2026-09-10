@@ -1232,7 +1232,7 @@
   document.addEventListener('click', function (e) { if (!e.target.closest('.sidebar-account')) closeRelUserMenu(); });
 
   // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta pro Dashboard);
-  // passo 3, sem pop-up e já no Dashboard, volta para a UniLAMIC TI
+  // passo 3, sem pop-up e já no Dashboard, volta para a Home
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
 
@@ -1242,8 +1242,23 @@
     var popoverAberto = document.querySelector('.open');
     if (popoverAberto) { document.querySelectorAll('.open').forEach(function (el) { el.classList.remove('open'); }); return; }
 
-    var modal = document.getElementById('modal');
-    if (modal && modal.style.display !== 'none') { if (typeof fecharModal === 'function') fecharModal(); return; }
+    // Qualquer pop-up aberto fecha primeiro. São vários .modal-overlay na
+    // página (não só o #modal) — se olhasse só pro #modal, o Esc em cima de
+    // qualquer outro pop-up caía direto no passo de baixo e trocava de aba.
+    var abertos = Array.prototype.filter.call(
+      document.querySelectorAll('.modal-overlay'),
+      function (el) { return el.style.display && el.style.display !== 'none'; }
+    );
+    if (abertos.length) {
+      var topo = abertos[abertos.length - 1];
+      var fechar = function () {
+        if (topo.id === 'modal' && typeof fecharModal === 'function') fecharModal();
+        else if (typeof fecharModalGenerico === 'function') fecharModalGenerico(topo.id);
+        else topo.style.display = 'none';
+      };
+      fechar();
+      return;
+    }
 
     var painel = document.querySelector('.section.active');
     if (painel && painel.id !== 'dashboard') { if (typeof showSection === 'function') showSection('dashboard'); return; }

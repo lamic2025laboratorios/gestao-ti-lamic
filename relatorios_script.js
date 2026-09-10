@@ -25,11 +25,27 @@ let periodos_cc = [];
 let periodos_ia = [];
 
 // ── Firebase helpers ───────────────────────────────────────────
+// Marca se o Firebase já respondeu pela primeira vez em cada tipo. Antes
+// dessa resposta, "não tenho períodos" significa apenas "ainda não chegou"
+// — nunca "não existe nada lá".
+const _fbJaRespondeu = { cc: false, ia: false };
+
 function _fbSave(tipo, data) {
     if (!window._db || !window._ref || !window._set) return;
+    const lista = data || [];
+
+    // Trava de segurança: _set substitui o nó INTEIRO. Gravar uma lista
+    // vazia antes de saber o que já existe no servidor apagaria os dados de
+    // todo mundo — foi exatamente o que acontecia ao abrir o sistema num PC
+    // novo, onde o array ainda estava vazio esperando a resposta.
+    if (!lista.length && !_fbJaRespondeu[tipo]) {
+        console.warn('[Firebase] Gravação vazia de "' + tipo + '" bloqueada — os dados ainda não carregaram.');
+        return;
+    }
+
     const r   = window._ref(window._db, FB_PATH + '/' + tipo);
     const obj = {};
-    (data || []).forEach(p => { if (p && p.id) obj[p.id] = p; });
+    lista.forEach(p => { if (p && p.id) obj[p.id] = p; });
     window._set(r, obj).catch(e => console.warn('[Firebase] Erro ao salvar:', e));
 }
 
@@ -39,6 +55,7 @@ function _fbListen(tipo) {
     window._onValue(r, snap => {
         const val = snap.val();
         const arr = val ? Object.values(val).filter(Boolean) : [];
+        _fbJaRespondeu[tipo] = true;   // a partir daqui, vazio é vazio de verdade
         // Cache local (fallback offline)
         try { localStorage.setItem(tipo === 'ia' ? STORAGE_KEY_IA : STORAGE_KEY_CC, JSON.stringify(arr)); } catch(e) {}
         // Atualiza arrays globais
@@ -1382,10 +1399,11 @@ function init() {
 
     carregarStorage();
 
-    if (periodos.length === 0) {
-        periodos = SEED.map(s => ({ ...s, id: gerarId(), nome: gerarNome(s.tipo, s.ano, s.mes, s.quinzena) }));
-        salvarStorage();
-    }
+    // Aqui havia uma "semeadura" que, ao encontrar a lista vazia, gravava
+    // SEED (que é um array vazio) no Firebase. Como _fbSave usa set, isso
+    // apagava o nó inteiro sempre que o sistema era aberto num PC onde a
+    // resposta do Firebase ainda não tinha chegado — era o motivo dos dados
+    // sumirem ao trocar de máquina. Removida: não plantava nada, só destruía.
 
     // Data no header (elemento opcional — pode ter sido removido do HTML)
     const now    = new Date();

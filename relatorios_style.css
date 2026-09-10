@@ -80,9 +80,11 @@ body {
 /* ── Sidebar: hamburger row ── */
 .sb-hamburger-row {
     display: flex; align-items: center; gap: 10px;
-    padding: 18px 16px;
+    padding: 14px 14px 14px 16px;
+    min-height: 89px; /* padrão do design system (finan_style.css): logo 60 + 14+14 de padding + 1 da borda */
     border-bottom: 1px solid rgba(255,255,255,0.08);
     flex-shrink: 0;
+    box-sizing: border-box;
 }
 .sb-brand-inline { flex: 1; overflow: hidden; white-space: nowrap; }
 .sb-logo-svg { width: 150px; height: 60px; flex-shrink: 0; }
@@ -292,6 +294,8 @@ body {
     box-shadow: 0 2px 10px rgba(6,15,30,0.05);
     margin: -24px -24px 0;
     padding: 20px 24px;
+    min-height: 89px; /* mesma altura da .sb-hamburger-row e da .dash-topbar do design system */
+    box-sizing: border-box;
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;
 }
 .dash-topbar-rel h2 { font-size: 1.4rem; font-weight: 700; color: var(--text); margin-bottom: 2px; }
