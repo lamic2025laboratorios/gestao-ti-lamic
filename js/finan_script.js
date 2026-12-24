@@ -16,8 +16,7 @@ const State = {
 
 const DEFAULTS = {
   units: ["Unidade Central","Filial Norte","Filial Sul","Almoxarifado"],
-  groups: ["Tinta","Pilhas ou Baterias","Outros"],
-  admins: { admin: "admin123" }
+  groups: ["Tinta","Pilhas ou Baterias","Outros"]
 };
 
 /* ─── Firebase ──────────────────────────────── */
@@ -197,7 +196,16 @@ const App = {
   backToUnits() {
     App.resetRequestForm();
     LS.remove('currentUnit');
-    window.location.href = 'index.html';
+    App._irParaCasca('Voltando ao menu...', true);
+  },
+
+  // Navegação para a casca (página inteira, fora de iframe) sempre com a tela
+  // de carregamento. `manterSessao` marca o retorno para a casca não tratar a
+  // volta como recarga — senão quem entrou sem "Lembrar de mim" é deslogado.
+  _irParaCasca(rotulo, manterSessao) {
+    if (manterSessao) { try { sessionStorage.setItem('tic_voltaModulo', '1'); } catch (e) {} }
+    const ir = () => { window.location.href = 'index.html'; };
+    if (window.telaCarregando) window.telaCarregando(rotulo, ir); else ir();
   },
 
   /* ── ADMIN LOGIN ──────────────────────────── */
@@ -238,7 +246,11 @@ const App = {
     if (window.parent && window.parent !== window) {
       try { window.parent.postMessage('sairDoSistema', '*'); return; } catch (e) {}
     }
-    window.location.href = 'index.html';
+    // Aberto direto (Área do Cliente): encerra o login do Firebase antes de
+    // voltar — senão a casca entraria de novo sozinha com a mesma conta.
+    const fb = window._fb;
+    const ir = () => App._irParaCasca('Saindo...');
+    if (fb && fb.auth && fb.signOut) fb.signOut(fb.auth).then(ir, ir); else ir();
   },
 
   /* ── Sessão: auto-logout por inatividade (60 min) + contagem regressiva ── */
@@ -421,7 +433,7 @@ const App = {
   saveRequestForm() {
     if (!State.currentType) return;
     const norm = State.currentType.name.toLowerCase();
-    const d = { type: State.currentType, urgency: document.getElementById('chk-urgency').checked, obs: document.getElementById('req-obs').value };
+    const d = { type: State.currentType, urgency: document.getElementById('chk-urgency').checked, obs: document.getElementById('req-obs')?.value || '' };
     if (norm.includes('tinta')) {
       const nr = document.querySelector('input[name="num"]:checked');
       const crs = [...document.querySelectorAll('input[name="cor"]:checked')];
@@ -485,7 +497,7 @@ const App = {
         }
       }
       document.getElementById('chk-urgency').checked = !!d.urgency;
-      document.getElementById('req-obs').value = d.obs||'';
+      const obsEl = document.getElementById('req-obs'); if (obsEl) obsEl.value = d.obs||'';
     }, 80);
   },
 
@@ -494,7 +506,7 @@ const App = {
     ['sub-ink','sub-battery','sub-other'].forEach(s => document.getElementById(s).classList.add('hidden'));
     document.getElementById('urgency-row').style.display = 'none';
     document.getElementById('chk-urgency').checked = false;
-    document.getElementById('req-obs').value = '';
+    const obsEl = document.getElementById('req-obs'); if (obsEl) obsEl.value = '';
     document.querySelectorAll('input[name="bat"]').forEach(c=>c.checked=false);
     document.querySelectorAll('input[name="cor"]').forEach(c=>c.checked=false);
     document.querySelectorAll('.bat-qty-wrap').forEach(w=>w.style.display='none');
@@ -515,9 +527,16 @@ const App = {
       setor: document.getElementById('req-setor')?.value || '',
       groupId: State.currentType.id, groupName: State.currentType.name,
       urgent: document.getElementById('chk-urgency').checked,
-      obs: document.getElementById('req-obs').value,
+      obs: document.getElementById('req-obs')?.value || '',   // campo saiu da Área do Cliente
       status: 'Solicitado', createdAt: new Date().toISOString(),
-      shippedStatus: 'Não', shippedAt: null
+      shippedStatus: 'Não', shippedAt: null,
+      // Quem pediu (conta do login) — é por isto que o pedido aparece em
+      // "Minhas solicitações" da Área do Cliente
+      ...(State.cliente ? {
+        solicitanteUid: State.cliente.uid,
+        solicitanteNome: State.cliente.nome || '',
+        solicitanteEmail: State.cliente.email || ''
+      } : {})
     };
 
     let rows = [];
@@ -568,6 +587,10 @@ const App = {
         toast(`✓ ${rows.length} solicitação(ões) enviada(s)!`);
         App._logActivity('Solicitações', 'Nova solicitação criada', `${rows.length}× ${base.groupName} · ${base.unitName}`);
         App.resetRequestForm();
+        // Área do Cliente: mostra o pedido recém-feito na linha do tempo; o
+        // próximo pedido começa de novo pela escolha do setor
+        App._clienteSetor = null;
+        if (State.cliente) App.clienteAba('minhas', 'andamento');
       })
       .catch(() => toast('Erro ao enviar.','error'));
   },
@@ -1549,6 +1572,24 @@ const App = {
     const targetTab = btn.dataset.tab;
     document.getElementById(targetTab).classList.add('active');
 
+    // Solicitações é uma planilha larga: sempre abre com a barra lateral
+    // recolhida. Ao sair, a barra volta como estava (se foi recolhida aqui).
+    const sb = document.getElementById('main-sidebar');
+    const main = document.querySelector('.admin-main');
+    if (sb) {
+      if (targetTab === 'tab-requests') {
+        if (!sb.classList.contains('sb-collapsed')) {
+          App._sbAutoRecolhida = true;
+          sb.classList.add('sb-collapsed');
+          main?.classList.add('main-expanded');
+        }
+      } else if (App._sbAutoRecolhida) {
+        App._sbAutoRecolhida = false;
+        sb.classList.remove('sb-collapsed');
+        main?.classList.remove('main-expanded');
+      }
+    }
+
     if (btn.dataset.tab === 'tab-dashboard') App.renderDashboard();
     if (btn.dataset.tab === 'tab-requests')  App.renderRequests();
     if (btn.dataset.tab === 'tab-settings')  App.renderSettings();
@@ -1594,7 +1635,7 @@ const App = {
     if (window.parent && window.parent !== window) {
       try { window.parent.postMessage('fecharFinanceiro', '*'); return; } catch (e) {}
     }
-    window.location.href = 'index.html';
+    App._irParaCasca('Voltando ao menu...', true);
   },
 
   renderAdminPanels() {
@@ -1834,7 +1875,7 @@ const App = {
     ['filter-status','filter-unit-req','filter-group-req','filter-subgroup-req'].forEach(id => {
       const el = document.getElementById(id); if (el) el.value = '';
     });
-    ['req-filter-unit-vis','req-filter-group-vis','req-filter-subgroup-vis'].forEach(id => {
+    ['req-filter-unit-vis','req-filter-group-vis','req-filter-subgroup-vis','req-filter-modelo'].forEach(id => {
       const el = document.getElementById(id); if (el) el.value = '';
     });
     // Reativa todos os chips rosca (escopado — .req-status-chip é reaproveitada
@@ -2570,6 +2611,17 @@ const App = {
   // Dia escolhido pro filtro "Semana" (a semana é os 7 dias terminando nele) — YYYY-MM-DD
   consWeek: (() => { const t = new Date().toISOString().substring(0,10); return { ink: t, bat: t, outros: t, concerto: t }; })(),
 
+  // Modo do ranking "Por modelo" de Pilhas & Baterias: 'qtd' soma as unidades
+  // compradas (padrão); 'sol' conta 1 por solicitação, pra ver quantos
+  // PEDIDOS cada modelo gerou (não quantas pilhas vieram em cada um).
+  consBdMode: { bat: 'qtd' },
+  setConsumoBdMode(kind, mode, btn) {
+    App.consBdMode[kind] = mode;
+    document.querySelectorAll(`.consumo-bd-mode-btn[data-kind="${kind}"]`).forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    App.renderConsumoCards();
+    if (App._auditKind === kind) App._renderConsumoAudit();
+  },
+
   setConsPeriod(kind, period, btn) {
     App.consPeriod[kind] = period;
     if (btn) {
@@ -2760,8 +2812,8 @@ const App = {
   /* ── Popup de Auditoria dos cards de consumo ────────────────────────
      Reusa App._consumoStats (mesmos números que já aparecem no card),
      só que "de forma mais bonita" com gráfico de comparativo semanal/
-     mensal/anual (Tendência + Média, como no Gastos por Período) e uma
-     caixa mostrando quanto da meta anual esse tipo de material já consumiu. ── */
+     mensal/anual (linha subindo/descendo + Média) e uma caixa mostrando
+     quanto da meta anual esse tipo de material já consumiu. ── */
   _auditKind: null,
   _auditGran: 'month',
 
@@ -2812,7 +2864,13 @@ const App = {
 
     // Ranking em gráfico de barra horizontal com eixo (igual ao modelo enviado —
     // linhas de grade e escala embaixo, em vez das barrinhas de CSS do card pequeno).
-    setTxt('audit-bd-title', cfg.breakdownTitle);
+    const bdSuffixo = kind === 'bat' ? (App.consBdMode.bat === 'sol' ? ' (solicitações)' : ' (quantidade)') : '';
+    setTxt('audit-bd-title', (cfg.breakdownTitle || '') + bdSuffixo);
+    const bdToggle = document.getElementById('audit-bd-mode-toggle');
+    if (bdToggle) {
+      bdToggle.classList.toggle('hidden', kind !== 'bat');
+      bdToggle.querySelectorAll('.consumo-bd-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === App.consBdMode.bat));
+    }
     App._renderAuditBreakdownChart(kind, s.topSorted);
 
     // Caixa azul: % da meta anual configurada que esse material já consumiu
@@ -2916,23 +2974,52 @@ const App = {
     });
   },
 
+  // Comparativo de Gastos do pop-up de auditoria (Tintas/Pilhas/Conserto/
+  // Outros) — linha em vez de coluna, no estilo de gráfico de mercado
+  // financeiro: cada TRECHO da linha (e o ponto) fica vermelho quando o
+  // gasto subiu vs. o período anterior, verde quando caiu — a subida/descida
+  // fica visível na própria linha, sem precisar olhar tabela. Tooltip mostra
+  // o % da variação.
   _renderAuditChart() {
     const canvas = document.getElementById('audit-chart'); if (!canvas) return;
     const kind = App._auditKind; const def = App._CONSUMO_CFG[kind]; if (!def) return;
     const gran = App._auditGran || 'month';
     const { labels, vals } = App._consumoSeries(def.keywords, def.cfg.exclude, gran);
-    const trendLine = App._calcTrendLine(vals);
-    const avgLine   = App._calcAvgLine(vals);
+    const avgLine = App._calcAvgLine(vals);
     const fmtR = v => 'R$ ' + (v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    let ultimoValido = null;
+    const pointColors = vals.map(v => {
+      let cor = '#2a68d4';
+      if (ultimoValido != null && ultimoValido > 0) cor = v > ultimoValido ? '#d94040' : v < ultimoValido ? '#1db87a' : '#2a68d4';
+      ultimoValido = v;
+      return cor;
+    });
+    // Cor do trecho ENTRE 2 pontos consecutivos — mesma regra (sobe=vermelho/desce=verde).
+    const segColor = ctx => {
+      const y0 = ctx.p0.parsed.y, y1 = ctx.p1.parsed.y;
+      return y1 > y0 ? '#d94040' : y1 < y0 ? '#1db87a' : '#2a68d4';
+    };
+
+    const ctx2d = canvas.getContext('2d');
+    const gradient = ctx2d.createLinearGradient(0, 0, 0, canvas.clientHeight || 260);
+    gradient.addColorStop(0, '#2a68d43d');
+    gradient.addColorStop(1, '#2a68d400');
 
     App._destroyChart('audit-chart');
     State.charts['audit-chart'] = new Chart(canvas, {
       data: {
         labels,
         datasets: [
-          { type: 'bar', label: 'Gastos', data: vals, backgroundColor: '#2a68d4cc', borderColor: '#2a68d4', borderWidth: 1.5, borderRadius: 6, order: 3 },
-          { type: 'line', label: 'Tendência', data: trendLine, borderColor: '#e8830a', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, fill: false, tension: 0, order: 1 },
-          { type: 'line', label: 'Média', data: avgLine, borderColor: '#7c52d4', borderWidth: 2, borderDash: [2, 3], pointRadius: 0, fill: false, tension: 0, order: 2 }
+          {
+            type: 'line', label: 'Gastos', data: vals,
+            borderColor: '#2a68d4', backgroundColor: gradient, segment: { borderColor: segColor },
+            pointBackgroundColor: pointColors, pointBorderColor: '#fff', pointBorderWidth: 2,
+            pointRadius: 4, pointHoverRadius: 6,
+            borderWidth: 2.5, tension: 0.35, fill: true, cubicInterpolationMode: 'monotone',
+            spanGaps: true, order: 2
+          },
+          { type: 'line', label: 'Média', data: avgLine, borderColor: '#7c52d4', borderWidth: 2, borderDash: [2, 3], pointRadius: 0, fill: false, tension: 0, order: 1 }
         ]
       },
       options: {
@@ -2943,7 +3030,18 @@ const App = {
             enabled: true, backgroundColor: '#0f1e35', cornerRadius: 10, padding: 10,
             titleFont: { size: 12, weight: '700' }, titleColor: '#fff',
             bodyFont: { size: 11, weight: '600' }, bodyColor: 'rgba(255,255,255,.85)',
-            callbacks: { label: item => `${item.dataset.label}: ${fmtR(item.raw)}` }
+            callbacks: {
+              label: item => {
+                if (item.dataset.label !== 'Gastos') return `${item.dataset.label}: ${fmtR(item.raw)}`;
+                const i = item.dataIndex, prev = vals[i - 1];
+                let variacao = '';
+                if (i > 0 && prev > 0) {
+                  const diff = (vals[i] - prev) / prev * 100;
+                  variacao = ` (${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff).toFixed(0)}% vs anterior)`;
+                }
+                return `Gastos: ${fmtR(item.raw)}${variacao}`;
+              }
+            }
           }
         },
         scales: {
@@ -3301,13 +3399,21 @@ const App = {
     return { value: 0, source: 'none' };
   },
 
+  // Ícones do status da meta — SVG monocromático (stroke=currentColor, segue
+  // a cor do texto do badge que o usa), sem emoji.
+  _metaStatusIcons: {
+    none: '<svg viewBox="0 0 24 24" fill="none" width="13" height="13"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5M12 8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    ok:   '<svg viewBox="0 0 24 24" fill="none" width="13" height="13"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l2.5 2.5L16 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="none" width="13" height="13"><path d="M12 3.5l9.5 16.5H2.5L12 3.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    over: '<svg viewBox="0 0 24 24" fill="none" width="13" height="13"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v6M12 16.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+  },
   // Status da meta a partir de projeção x alvo. green/yellow/red.
   _metaStatus(projection, target) {
-    if (!target) return { key: 'none', color: '', icon: 'ℹ️', txt: 'Sem meta definida.' };
+    if (!target) return { key: 'none', color: '', icon: App._metaStatusIcons.none, txt: 'Sem meta definida.' };
     const ratio = projection / target;
-    if (ratio <= 1.0)  return { key: 'ok',   color: 'var(--status-com)', icon: '✅', txt: 'Dentro da meta.' };
-    if (ratio <= 1.10) return { key: 'warn', color: 'var(--orange)',     icon: '⚠️', txt: 'Quase estourando a meta.' };
-    return { key: 'over', color: 'var(--red)', icon: '🚨', txt: 'Meta estourada.' };
+    if (ratio <= 1.0)  return { key: 'ok',   color: 'var(--status-com)', icon: App._metaStatusIcons.ok,   txt: 'Dentro da meta.' };
+    if (ratio <= 1.10) return { key: 'warn', color: 'var(--orange)',     icon: App._metaStatusIcons.warn, txt: 'Quase estourando a meta.' };
+    return { key: 'over', color: 'var(--red)', icon: App._metaStatusIcons.over, txt: 'Meta estourada.' };
   },
 
   openMetaModal() {
@@ -3510,6 +3616,21 @@ const App = {
     return n;
   },
 
+  // Mesmo problema do _inkCanonColor, mas pra Modelo (Conserto/Pilhas):
+  // solicitações antigas guardaram "EPSON L3250" e as novas "Epson L3250" —
+  // sem normalizar viram 2 baldes no gráfico "Por modelo". Casa com a lista
+  // cadastrada em Configurações (State.subOpts) ignorando caixa/espaços e
+  // devolve a grafia oficial. Modelo fora do cadastro fica como veio (só
+  // aparado) — não inventa nome que não existe.
+  _canonModelo(groupName, valor) {
+    const v = (valor || '').trim();
+    if (!v) return v;
+    const gid = Object.entries(State.groups || {}).find(([, n]) => n === groupName)?.[0];
+    const lista = gid ? ((State.subOpts?.[gid] || {}).modelos || []) : [];
+    const alvo = v.toLowerCase();
+    return lista.find(m => String(m).trim().toLowerCase() === alvo) || v;
+  },
+
   // Calcula tudo que os cards de consumo mostram (extraído do render pra poder
   // ser reusado também no popup de auditoria — mesmos números nos dois lugares,
   // sem duplicar a lógica). Não muda nenhuma conta, só separa cálculo de DOM.
@@ -3522,20 +3643,38 @@ const App = {
     // Respeita filtro de unidade do dashboard (não o de data, pois usamos janela própria)
     const fUnit = document.getElementById('dash-filter-unit')?.value || '';
 
-    // Todos os pedidos Comprados do tipo (cfg.exclude=true → "Outros": tudo que NÃO bate com as keywords)
-    const matches = Object.values(State.requests || {}).filter(r => {
+    // Ranking por SOLICITAÇÃO (quantos pedidos cada item gerou) em vez de por
+    // quantidade: "Outros" é sempre assim, "Pilhas & Baterias" quando o toggle
+    // do card está em Solicitações.
+    const porSolicitacao = kind === 'outros' || (kind === 'bat' && App.consBdMode.bat === 'sol');
+
+    const doTipo = r => {
       const g = (r.groupName || '').toLowerCase();
-      if (r.status !== 'Comprado') return false;
       if (fUnit && r.unitName !== fUnit) return false;
       const hit = keywords.some(k => g.includes(k));
       return cfg.exclude ? !hit : hit;
-    });
+    };
+
+    // Todos os pedidos Comprados do tipo (cfg.exclude=true → "Outros": tudo que NÃO bate com as keywords)
+    const matches = Object.values(State.requests || {}).filter(r => r.status === 'Comprado' && doTipo(r));
 
     const win  = App._periodWindow(period, 0, baseYear, baseMonth, baseWeek);
     const prev = App._periodWindow(period, 1, baseYear, baseMonth, baseWeek);
 
     const inCur  = matches.filter(r => { const d = App._purchaseDate(r); return d && d >= win.from  && d <= win.to;  });
     const inPrev = matches.filter(r => { const d = App._purchaseDate(r); return d && d >= prev.from && d <= prev.to; });
+
+    // Base do RANKING. No modo por solicitação entram também os pedidos
+    // atendidos direto do ESTOQUE (status 'Estoque'): o pedido daquele modelo
+    // existiu do mesmo jeito, só não gerou compra nova — sem isso o ranking
+    // ignora tudo que saiu de um lote já comprado (ex.: pilhas enviadas às
+    // unidades a partir do estoque). Fica só no ranking de propósito: contagem
+    // total, gasto e tendência do card continuam medindo COMPRA.
+    const baseRanking = porSolicitacao
+      ? Object.values(State.requests || {})
+          .filter(r => (r.status === 'Comprado' || r.status === 'Estoque') && doTipo(r))
+          .filter(r => { const d = App._purchaseDate(r); return d && d >= win.from && d <= win.to; })
+      : inCur;
 
     const qty = list => list.reduce((s, r) => s + App._qtyComprada(r), 0);
 
@@ -3548,7 +3687,7 @@ const App = {
     // equipamento marcado (sem "modelo" propriamente) ou nem isso — nesse caso
     // cai pro subgrupo (ex: "Impressora"), pra não sumir da métrica.
     const topMap = {};
-    inCur.forEach(r => {
+    baseRanking.forEach(r => {
       // Tinta "Kit 4 cores": conta 1 kit no balde "Kit 4 cores" (nº de kits
       // comprados, sem o ×4) E soma +1×kits em CADA cor (Preta/Azul/Amarela/
       // Vermelha), já que cada kit físico traz 1 de cada — assim dá pra ver
@@ -3570,14 +3709,24 @@ const App = {
       // guardado com outro nome de campo por ter vindo de outra tela.
       // Fallback pro equipamento/subgrupo é só do Conserto (às vezes só tem o
       // equipamento marcado, sem "modelo" — cai pro subgrupo, ex. "Impressora").
-      let key = (r[cfg.topField] || r[cfg.topField + 'es'] || r.batModel || r.produto || '').toString();
+      // r.product: Conserto cadastrado pelo fluxo ANTIGO (quando era subgrupo
+      // de "Outros") guarda o modelo aí em vez de em "modelo" — sem esse
+      // fallback essas solicitações caíam todas no balde do subgrupo
+      // ("Impressora") em vez de cada modelo Epson.
+      let key = (r[cfg.topField] || r[cfg.topField + 'es'] || r.batModel || r.produto || (kind === 'concerto' ? r.product : '') || '').toString();
       if (!key && kind === 'concerto') key = (r.equipamento || r.subgrupo || '').toString();
       if (!key) return;
       // Normaliza maiúscula/minúscula da cor da tinta — solicitações antigas
       // (ou sub-opção reconfigurada em outro momento) podem ter guardado
       // "azul" em vez de "Azul", virando um balde duplicado no gráfico.
       if (kind === 'ink') key = App._inkCanonColor(key);
-      topMap[key] = (topMap[key] || 0) + App._qtyComprada(r);
+      // Mesma normalização pro Modelo (Conserto/Pilhas): "EPSON L3250" e
+      // "Epson L3250" precisam cair no MESMO balde.
+      if (kind === 'concerto' || kind === 'bat') key = App._canonModelo(r.groupName, key);
+      // porSolicitacao (definido no topo): 1 por pedido — o que importa é qual
+      // item é mais PEDIDO, não quantas unidades vieram em cada pedido (ex.: 1
+      // pedido de 50 cabos não deve pesar mais que 50 pedidos de 1 item).
+      topMap[key] = (topMap[key] || 0) + (porSolicitacao ? 1 : App._qtyComprada(r));
     });
     let topSorted = Object.entries(topMap).sort((a, b) => b[1] - a[1]);
     const top = topSorted[0];
@@ -3660,16 +3809,27 @@ const App = {
       trendEl.textContent = s.trend.txt;
     }
 
-    // Breakdown (lista de cores/modelos)
+    // Breakdown (lista de cores/modelos) — Pilhas & Baterias ganha um toggle
+    // Quantidade/Solicitações (App.consBdMode.bat) pra escolher como o ranking
+    // "Por modelo" conta cada compra.
     const bd = document.getElementById(`${kind}-breakdown`);
     if (bd) {
+      const modeToggle = kind === 'bat' ? `
+        <div class="consumo-period-toggle consumo-bd-mode-toggle" style="float:right;">
+          <button class="cons-per-btn consumo-bd-mode-btn${App.consBdMode.bat === 'qtd' ? ' active' : ''}" data-kind="bat" data-mode="qtd" onclick="App.setConsumoBdMode('bat','qtd',this)">Quantidade</button>
+          <button class="cons-per-btn consumo-bd-mode-btn${App.consBdMode.bat === 'sol' ? ' active' : ''}" data-kind="bat" data-mode="sol" onclick="App.setConsumoBdMode('bat','sol',this)">Solicitações</button>
+        </div>` : '';
+      const bdTitulo = `<div class="consumo-bd-head">
+          <div class="consumo-bd-title" style="margin-bottom:0;">${cfg.breakdownTitle}${kind === 'bat' ? (App.consBdMode.bat === 'sol' ? ' (solicitações)' : ' (quantidade)') : ''}</div>
+          ${modeToggle}
+        </div>`;
       if (!s.topSorted.length) {
-        bd.innerHTML = `<div class="consumo-bd-empty">Nenhuma compra no período</div>`;
+        bd.innerHTML = bdTitulo + `<div class="consumo-bd-empty">Nenhuma compra no período</div>`;
       } else {
         const shown = s.topSorted.slice(0, 6);
         const total = s.topSorted.reduce((sum, [, n]) => sum + n, 0) || 1;
         const palette = ['#d9a520', '#2a68d4', '#1db87a', '#e8830a', '#7c52d4', '#d94040'];
-        bd.innerHTML = `<div class="consumo-bd-title">${cfg.breakdownTitle}</div>` +
+        bd.innerHTML = bdTitulo +
           shown.map(([name, n], i) => {
             const pct = Math.round(n / total * 100);
             const w = Math.max(pct, 14); // largura mínima p/ o texto caber
@@ -3789,7 +3949,7 @@ const App = {
     const hasMeta   = meta && metaTarget > 0;
     const refTarget = hasMeta ? metaTarget : prevSpend;
     const hasRef    = refTarget > 0;
-    const st        = hasRef ? App._metaStatus(projection, refTarget) : { key: 'none', color: '', icon: 'ℹ️' };
+    const st        = hasRef ? App._metaStatus(projection, refTarget) : { key: 'none', color: '', icon: App._metaStatusIcons.none };
     const ratio     = hasRef ? Math.min(curSpend / refTarget, 1) : 0;
 
     App._drawCmpGauge(ratio, st.key);
@@ -3805,8 +3965,10 @@ const App = {
     const metricsEl = $('cmp-status-metrics');
     if (!tagEl) return;
 
-    if (iconEl) iconEl.textContent = st.icon;
+    if (iconEl) iconEl.innerHTML = st.icon;
     tagEl.className = 'cmp-status-tag cmp-status-tag--' + st.key;
+    const rowEl = document.getElementById('cmp-status-row');
+    if (rowEl) rowEl.className = 'compare-status-row compare-status-row--' + st.key;
     if (tagTxtEl) tagTxtEl.textContent = !hasRef
       ? 'Sem dados para comparar'
       : st.key === 'ok'   ? (hasMeta ? 'Dentro da meta' : 'Abaixo do ano anterior')
@@ -3882,7 +4044,6 @@ const App = {
     const tbody = document.getElementById('kpi-list-tbody');
     const thead = document.getElementById('kpi-list-thead');
     const filters = App._getKpiFilters();
-    const { fUnit, fGroup, fFrom, fTo } = filters;
 
     let reqs = App._applyKpiFilters(Object.values(State.requests||{}), filters);
 
@@ -3891,9 +4052,9 @@ const App = {
     reqs.forEach(r=>{ byUnit[r.unitName||'?']=(byUnit[r.unitName||'?']||0)+1; });
     const sorted = Object.entries(byUnit).sort((a,b)=>b[1]-a[1]);
 
-    const rangeStr = (fFrom||fTo) ? ` · ${App._fmtDate(fFrom)} → ${App._fmtDate(fTo)}` : '';
-    const filterDesc = [fUnit||'Todas as unidades', fGroup||'Todos os grupos'].join(' · ') + rangeStr;
-    title.textContent = `Total Solicitado — ${filterDesc}`;
+    // Título simples — os filtros ativos (unidade/grupo/período) já estão
+    // visíveis na barra de filtro do dashboard, não precisa repetir aqui.
+    title.textContent = 'Solicitado';
 
     // Este modal é compartilhado com showKpiList('Comprado') — a barra de
     // filtro interna (calendário + grupo/subgrupo) é só de lá, então some aqui.
@@ -4131,23 +4292,27 @@ const App = {
     }).join('');
   },
 
-  // Filtro interno do pop-up (calendário + grupo/subgrupo) — só existe pra 'Comprado'.
+  // Filtro interno do pop-up (calendário + grupo/subgrupo/modelo) — existe
+  // pra 'Comprado' e 'Negado' (os 2 status com volume suficiente pra valer
+  // a pena recortar por período/grupo dentro do próprio pop-up).
   _kpiListStatus: null,
-  _kpiListInternal: { periodo: 'todos', grupo: '', subgrupo: '' },
+  _kpiListInternal: { periodo: 'todos', grupo: '', subgrupo: '', modelo: '' },
+  _kpiListUsaFiltro(status) { return status === 'Comprado' || status === 'Negado'; },
 
   showKpiList(status) {
     App._kpiListStatus = status;
-    App._kpiListInternal = { periodo: 'todos', grupo: '', subgrupo: '' };
+    App._kpiListInternal = { periodo: 'todos', grupo: '', subgrupo: '', modelo: '' };
     const toolbar = document.getElementById('kpi-list-toolbar');
     const totalBox = document.getElementById('kpi-list-total-box');
-    const isComprado = status === 'Comprado';
-    if (toolbar)  toolbar.style.display  = isComprado ? '' : 'none';
+    const usaFiltro = App._kpiListUsaFiltro(status);
+    if (toolbar)  toolbar.style.display  = usaFiltro ? '' : 'none';
     if (totalBox) totalBox.style.display = 'none';
-    if (isComprado) {
+    if (usaFiltro) {
       document.querySelectorAll('.kpi-list-per-btn').forEach(b => b.classList.toggle('active', b.dataset.per === 'todos'));
       App._showKpiListPicker('todos');
       App._populateKpiListGrupos();
       App._populateKpiListSubgrupos('');
+      App._populateKpiListModelo('');
     }
     App._renderKpiList();
     document.getElementById('kpi-list-modal').classList.remove('hidden');
@@ -4161,15 +4326,27 @@ const App = {
     const selAno = document.getElementById('kpi-list-ano-select');
     const inpMes = document.getElementById('kpi-list-mes-input');
     const inpDia = document.getElementById('kpi-list-dia-input');
-    [selAno, inpMes, inpDia].forEach(el => { if (el) el.style.display = 'none'; });
+    const wrapDia = document.getElementById('kpi-list-dia-wrap');
+    [selAno, inpMes, wrapDia].forEach(el => { if (el) el.style.display = 'none'; });
     if (per === 'ano') {
       App._populateKpiListAnos();
       if (selAno) { selAno.style.display = ''; if (!selAno.value) selAno.value = String(hoje.getFullYear()); }
     } else if (per === 'mes') {
       if (inpMes) { inpMes.style.display = ''; if (!inpMes.value) inpMes.value = hojeStr.substring(0, 7); }
     } else if (per === 'dia') {
-      if (inpDia) { inpDia.style.display = ''; if (!inpDia.value) inpDia.value = hojeStr; }
+      if (wrapDia) { wrapDia.style.display = ''; if (inpDia && !inpDia.value) inpDia.value = hojeStr; }
     }
+  },
+
+  // Dia: seta anterior/próximo, igual ao Extrato — parte do dia atualmente
+  // escolhido (padrão: hoje), pra dar pra passar dia por dia sem reabrir o calendário.
+  kpiListDiaMover(delta) {
+    const inp = document.getElementById('kpi-list-dia-input'); if (!inp) return;
+    const base = inp.value ? new Date(inp.value + 'T00:00:00') : new Date();
+    base.setDate(base.getDate() + delta);
+    const pad = n => String(n).padStart(2, '0');
+    inp.value = `${base.getFullYear()}-${pad(base.getMonth()+1)}-${pad(base.getDate())}`;
+    App._renderKpiList();
   },
 
   _populateKpiListAnos() {
@@ -4202,7 +4379,9 @@ const App = {
     const gname = document.getElementById('kpi-list-grupo-select')?.value || '';
     App._kpiListInternal.grupo = gname;
     App._kpiListInternal.subgrupo = '';
+    App._kpiListInternal.modelo = '';
     App._populateKpiListSubgrupos(gname);
+    App._populateKpiListModelo(gname);
     App._renderKpiList();
   },
 
@@ -4216,18 +4395,48 @@ const App = {
     list.forEach(sg => { const o=document.createElement('option'); o.value=o.textContent=sg; sel.appendChild(o); });
   },
 
+  // Cor (Tinta) ou Modelo (Pilhas/Baterias) — some pros demais grupos, que não
+  // têm sub-opções nesse formato. Aparece do lado do Subgrupo, independente
+  // de qual subgrupo tiver escolhido (a cor/modelo é do grupo todo).
+  _populateKpiListModelo(gname) {
+    const sel = document.getElementById('kpi-list-modelo-select'); if (!sel) return;
+    const g = (gname || '').toLowerCase();
+    const isInk = g.includes('tinta');
+    const isBat = g.includes('pilha') || g.includes('bateria');
+    sel.innerHTML = '';
+    if (!isInk && !isBat) { sel.style.display = 'none'; return; }
+    const gid = Object.entries(State.groups||{}).find(([,n]) => n === gname)?.[0];
+    const opts = gid ? (State.subOpts?.[gid] || {}) : {};
+    const list = isInk ? (opts.cores || []) : (opts.modelos || []);
+    const optTodos = document.createElement('option');
+    optTodos.value = ''; optTodos.textContent = (isInk ? 'Cor' : 'Modelo') + ': Todos';
+    sel.appendChild(optTodos);
+    list.forEach(v => { const o = document.createElement('option'); o.value = o.textContent = v; sel.appendChild(o); });
+    sel.style.display = list.length ? '' : 'none';
+  },
+
+  onKpiListModeloChange() {
+    App._kpiListInternal.modelo = document.getElementById('kpi-list-modelo-select')?.value || '';
+    App._renderKpiList();
+  },
+
   onKpiListSubgrupoChange() {
     App._kpiListInternal.subgrupo = document.getElementById('kpi-list-subgrupo-select')?.value || '';
     App._renderKpiList();
   },
 
-  // Aplica o filtro interno do pop-up (calendário + grupo/subgrupo) em cima do
-  // que já passou pelo filtro do dashboard (_applyKpiFilters).
+  // Aplica o filtro interno do pop-up (calendário + grupo/subgrupo/modelo) em
+  // cima do que já passou pelo filtro do dashboard (_applyKpiFilters).
   _applyKpiListInternalFilters(reqs) {
     const st = App._kpiListInternal || {};
     return reqs.filter(r => {
       if (st.grupo && r.groupName !== st.grupo) return false;
       if (st.subgrupo && r.subgrupo !== st.subgrupo) return false;
+      if (st.modelo) {
+        const isInk = (st.grupo || '').toLowerCase().includes('tinta');
+        const raw = (isInk ? (r.cor || r.cores || '') : (r.modelo || r.produto || r.batModel || '')).toString();
+        if (raw.toLowerCase().trim() !== st.modelo.toLowerCase().trim()) return false;
+      }
       if (st.periodo && st.periodo !== 'todos') {
         const ds = (r.createdAt||'').substring(0,10);
         if (!ds) return false;
@@ -4254,7 +4463,6 @@ const App = {
     const thead = document.getElementById('kpi-list-thead');
     const totalBox = document.getElementById('kpi-list-total-box');
     const filters = App._getKpiFilters();
-    const { fUnit, fGroup, fFrom, fTo } = filters;
     const fmt = v => v ? 'R$ '+parseFloat(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}) : '—';
 
     let reqs = App._applyKpiFilters(
@@ -4263,23 +4471,15 @@ const App = {
     );
 
     const isComprado = status === 'Comprado';
-    if (isComprado) reqs = App._applyKpiListInternalFilters(reqs);
+    const usaFiltro  = App._kpiListUsaFiltro(status);
+    if (usaFiltro) reqs = App._applyKpiListInternalFilters(reqs);
 
     reqs.sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
 
-    const rangeStr = (fFrom||fTo) ? ` · ${App._fmtDate(fFrom)} → ${App._fmtDate(fTo)}` : '';
-    let filterDesc = [fUnit||'Todas as unidades', fGroup||'Todos os grupos'].join(' · ') + rangeStr;
-    if (isComprado) {
-      const st = App._kpiListInternal;
-      const extra = [];
-      if (st.grupo) extra.push(st.grupo);
-      if (st.subgrupo) extra.push(st.subgrupo);
-      if (st.periodo === 'ano') { const v = document.getElementById('kpi-list-ano-select')?.value; if (v) extra.push(v); }
-      if (st.periodo === 'mes') { const v = document.getElementById('kpi-list-mes-input')?.value; if (v) { const [y,m]=v.split('-'); extra.push(`${m}/${y}`); } }
-      if (st.periodo === 'dia') { const v = document.getElementById('kpi-list-dia-input')?.value; if (v) extra.push(App._fmtDate(v)); }
-      if (extra.length) filterDesc += ' · ' + extra.join(' · ');
-    }
-    title.textContent = `${status} — ${filterDesc} (${reqs.length})`;
+    // Título simples — sem o resumo de filtros (a própria barra do pop-up já
+    // mostra o que está ativo, não precisa repetir tudo no cabeçalho).
+    const tituloSimples = { Comprado: 'Total Comprados', Negado: 'Total Negados' }[status] || status;
+    title.textContent = `${tituloSimples} (${reqs.length})`;
 
     tbody.innerHTML = '';
 
@@ -4330,17 +4530,28 @@ const App = {
       }
     }
 
-    // Caixa azul com o total (qtd + R$) referente ao filtro aplicado — só
-    // aparece quando algum filtro interno (calendário/grupo/subgrupo) está ativo.
-    if (isComprado && totalBox) {
+    // Caixa azul com o total (qtd + R$) referente ao filtro aplicado — fica
+    // fixa na base do pop-up (fora da área que rola) e só aparece quando
+    // algum filtro interno (calendário/grupo/subgrupo/modelo) está ativo.
+    if (usaFiltro && totalBox) {
       const st = App._kpiListInternal;
-      const hasFilter = (st.periodo && st.periodo !== 'todos') || st.grupo || st.subgrupo;
+      const hasFilter = (st.periodo && st.periodo !== 'todos') || st.grupo || st.subgrupo || st.modelo;
       if (hasFilter) {
-        const totalQtd = reqs.reduce((s,r) => s + App._qtyComprada(r), 0);
         const totalVal = reqs.reduce((s,r) => s + (parseFloat(r.valorTotal)||0), 0);
+        // Comprado conta ITENS (quantidade comprada — é o volume que entrou);
+        // Negado conta SOLICITAÇÕES (o pedido foi recusado inteiro, não faz
+        // sentido somar a quantidade de um item que nunca chegou).
+        let qtdTxt;
+        if (isComprado) {
+          const totalQtd = reqs.reduce((s,r) => s + App._qtyComprada(r), 0);
+          qtdTxt = `${totalQtd} ite${totalQtd===1?'m':'ns'} comprado${totalQtd===1?'':'s'}`;
+        } else {
+          const n = reqs.length;
+          qtdTxt = `${n} solicitaç${n===1?'ão':'ões'} negada${n===1?'':'s'}`;
+        }
         totalBox.style.display = '';
         totalBox.innerHTML = `
-          <div><span class="klt-label">Referente à pesquisa</span><div class="klt-qty">${totalQtd} ite${totalQtd===1?'m':'ns'} comprado${totalQtd===1?'':'s'}</div></div>
+          <div><span class="klt-label">Referente à pesquisa</span><div class="klt-qty">${qtdTxt}</div></div>
           <div class="klt-val">${fmt(totalVal)}</div>`;
       } else {
         totalBox.style.display = 'none';
@@ -5009,11 +5220,14 @@ const App = {
     }
   },
 
-  // Gastos por Período — colunas, com linha de Tendência e linha de Média
-  // sobrepostas (clica no nome delas na legenda pra mostrar/esconder, igual
-  // o Chart.js já faz nativamente com qualquer dataset). Os valores em si
-  // (o "data" recebido) continuam vindo de _buildSpendMap, sem mudar nada
-  // no cálculo — só troca o tipo de gráfico e soma 2 séries derivadas dele.
+  // Gastos por Período — linha, com Média e Meta (teto mensal) sobrepostas
+  // (clica no nome delas na legenda pra mostrar/esconder, igual o Chart.js já
+  // faz nativamente com qualquer dataset). Os valores em si (o "data"
+  // recebido) continuam vindo de _buildSpendMap, sem mudar nada no cálculo.
+  //
+  // A linha de Tendência (regressão linear) saiu — media a direção geral dos
+  // pontos, mas não dizia se um mês específico estourou ou não o orçamento,
+  // que é o que realmente importa aqui. No lugar entrou a linha de Meta.
   _drawLine(id, data, color) {
     const canvas = document.getElementById(id); if (!canvas) return;
     App._destroyChart(id);
@@ -5024,20 +5238,38 @@ const App = {
     const media = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0;
     const mediaLine = vals.map(() => media);
 
-    // Linha de Tendência: regressão linear simples (mínimos quadrados) sobre os pontos
-    let trendLine = vals.slice();
-    const n = vals.length;
-    if (n >= 2) {
-      const xs = vals.map((_, i) => i);
-      const sumX  = xs.reduce((a, b) => a + b, 0);
-      const sumY  = vals.reduce((a, b) => a + b, 0);
-      const sumXY = xs.reduce((s, x, i) => s + x * vals[i], 0);
-      const sumXX = xs.reduce((s, x) => s + x * x, 0);
-      const denom = (n * sumXX - sumX * sumX) || 1;
-      const slope = (n * sumXY - sumX * sumY) / denom;
-      const intercept = (sumY - slope * sumX) / n;
-      trendLine = xs.map(x => slope * x + intercept);
-    }
+    // Linha de Meta: teto mensal — só quando o gráfico está agrupado por mês
+    // (chave "AAAA-MM"; no recorte por dia não tem um teto diário configurado).
+    // Cada mês usa a Meta ANUAL cadastrada em Configurações → Meta pro ano
+    // dele (gasto do ano anterior × (1 − % de redução)) dividida por 12 — é
+    // quanto dá pra gastar POR MÊS sem estourar a meta anual. Ano sem meta
+    // cadastrada fica null naquele trecho (linha simplesmente não aparece ali).
+    const isMonthly = sorted.length > 0 && sorted.every(k => /^\d{4}-\d{2}$/.test(k));
+    const metaLine = isMonthly ? sorted.map(k => {
+      const year = parseInt(k.substring(0, 4));
+      const meta = State.metas?.[year];
+      if (!meta) return null;
+      const prevEff = App._prevYearEffective(year, meta);
+      const target = prevEff.value * (1 - (meta.reductionPct || 0) / 100);
+      return target > 0 ? target / 12 : null;
+    }) : null;
+    const temMeta = metaLine && metaLine.some(v => v != null);
+
+    // Cor por ALTA/QUEDA vs. o período anterior — mesmo esquema dos cards de
+    // consumo (Tintas/Pilhas/etc.): vermelho gastou mais que o mês passado,
+    // verde gastou menos. O ponto colore e o TRECHO da linha até ele também,
+    // então a subida/descida se lê direto no traçado.
+    let ultimoValido = null;
+    const pointColors = vals.map(v => {
+      let cor = color;
+      if (ultimoValido != null && ultimoValido > 0) cor = v > ultimoValido ? '#d94040' : v < ultimoValido ? '#1db87a' : color;
+      ultimoValido = v;
+      return cor;
+    });
+    const segColor = ctxSeg => {
+      const y0 = ctxSeg.p0.parsed.y, y1 = ctxSeg.p1.parsed.y;
+      return y1 > y0 ? '#d94040' : y1 < y0 ? '#1db87a' : color;
+    };
 
     const fmtR = v => 'R$ ' + (v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -5048,21 +5280,22 @@ const App = {
     gradient.addColorStop(0, color + '3d');
     gradient.addColorStop(1, color + '00');
 
-    State.charts[id] = new Chart(canvas, {
-      data: {
-        labels: sorted,
-        datasets: [
-          {
-            type: 'line', label: 'Gastos', data: vals,
-            borderColor: color, backgroundColor: gradient,
-            borderWidth: 2.5, tension: 0.45, fill: true, cubicInterpolationMode: 'monotone',
-            pointBackgroundColor: color, pointBorderColor: '#fff', pointBorderWidth: 2,
-            pointRadius: 3.5, pointHoverRadius: 6, order: 3
-          },
-          { type: 'line', label: 'Tendência', data: trendLine, borderColor: '#e8830a', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, fill: false, tension: 0, order: 1 },
-          { type: 'line', label: 'Média', data: mediaLine, borderColor: '#7c52d4', borderWidth: 2, borderDash: [2, 3], pointRadius: 0, fill: false, tension: 0, order: 2 }
-        ]
+    const datasets = [
+      {
+        type: 'line', label: 'Gastos', data: vals,
+        borderColor: color, backgroundColor: gradient, segment: { borderColor: segColor },
+        borderWidth: 2.5, tension: 0.45, fill: true, cubicInterpolationMode: 'monotone',
+        pointBackgroundColor: pointColors, pointBorderColor: '#fff', pointBorderWidth: 2,
+        pointRadius: 3.5, pointHoverRadius: 6, order: 3
       },
+      { type: 'line', label: 'Média', data: mediaLine, borderColor: '#7c52d4', borderWidth: 2, borderDash: [2, 3], pointRadius: 0, fill: false, tension: 0, order: 2 }
+    ];
+    if (temMeta) {
+      datasets.push({ type: 'line', label: 'Meta (teto mensal)', data: metaLine, borderColor: '#d94040', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, fill: false, tension: 0, spanGaps: true, order: 1 });
+    }
+
+    State.charts[id] = new Chart(canvas, {
+      data: { labels: sorted, datasets },
       plugins: [App._verticalGuidePlugin],
       options: {
         responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -5078,7 +5311,16 @@ const App = {
             bodyFont: { size: 11, weight: '600' }, bodyColor: 'rgba(255,255,255,.85)',
             callbacks: {
               title: items => App._fmtLineKey(items[0].label),
-              label: item => `${item.dataset.label}: ${fmtR(item.raw)}`
+              label: item => {
+                if (item.dataset.label !== 'Gastos') return `${item.dataset.label}: ${fmtR(item.raw)}`;
+                const i = item.dataIndex, prev = vals[i - 1];
+                let variacao = '';
+                if (i > 0 && prev > 0) {
+                  const diff = (vals[i] - prev) / prev * 100;
+                  variacao = ` (${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff).toFixed(0)}% vs anterior)`;
+                }
+                return `Gastos: ${fmtR(item.raw)}${variacao}`;
+              }
             }
           }
         },
@@ -5091,6 +5333,328 @@ const App = {
   },
 
   /* ── REQUESTS TABLE ───────────────────────── */
+  /* ══ STATUS EXIBIDO / NATUREZA ══
+     O banco continua gravando o status de sempre (Solicitado, Aguardando,
+     Comprado, Estoque, Negado). O que a lista e a Área do Cliente MOSTRAM é:
+       Solicitado · Aguardando · Negado
+       Autorizado → comprado/retirado do estoque, ainda sem data de envio
+       Enviado    → comprado/retirado do estoque E com data de envio
+       Recebido   → o solicitante confirmou o recebimento (recebidoAt)
+       Em estoque → entrada lançada pela aba Estoque (não é pedido de ninguém) */
+  _statusExib(r) {
+    if (!r) return '—';
+    if (r.origemEstoque) return 'Em estoque';
+    if (r.recebidoAt) return 'Recebido';
+    const st = r.status || 'Solicitado';
+    if (st === 'Comprado' || st === 'Estoque')
+      return (r.shippedStatus === 'Sim' && r.shippedAt) ? 'Enviado' : 'Autorizado';
+    return st;   // Solicitado / Aguardando / Negado
+  },
+  _STATUS_CLS: { 'Solicitado':'sol', 'Aguardando':'agu', 'Autorizado':'aut', 'Enviado':'env', 'Recebido':'rec', 'Negado':'neg', 'Em estoque':'est' },
+  _statusPill(r) {
+    const s = App._statusExib(r);
+    return `<span class="st-pill st-${App._STATUS_CLS[s] || 'sol'}" title="${App._esc(s)}">${App._esc(s)}</span>`;
+  },
+  // Natureza: de onde saiu o item (só existe depois de autorizado)
+  _naturezaExib(r) {
+    if (r.origemEstoque) return 'Entrada no estoque';
+    if (r.status === 'Estoque') return 'Retirado do estoque';
+    if (r.status === 'Comprado') return (parseFloat(r.estoqueComboQty) || 0) > 0 ? 'Comprado + estoque' : 'Comprado';
+    return '—';
+  },
+  _esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); },
+  // "2026-11-22" ou ISO → "22/11/2026" (sem fuso: lê a string)
+  _dataBR(s) {
+    if (!s) return '';
+    const [y, m, d] = String(s).substring(0, 10).split('-');
+    return d && m && y ? `${d}/${m}/${y}` : '';
+  },
+  // Data em cima, hora embaixo (planilha de Solicitações: economiza largura)
+  _dataHora2L(iso) {
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (isNaN(dt)) return App._esc(App._dataBR(iso));
+    return `<span class="pl-data">${dt.toLocaleDateString('pt-BR')}</span>` +
+           `<span class="pl-hora">${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`;
+  },
+  // ISO com hora → "22/11/2026 14:35" no horário local
+  _dataHoraBR(iso) {
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (isNaN(dt)) return App._dataBR(iso);
+    return dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  },
+
+  /* ══ ÁREA DO CLIENTE ══
+     Quem pede (nível Unidade, logado na casca) faz a solicitação e acompanha.
+     "Minhas solicitações" = as que esta conta criou (solicitanteUid). */
+  _clienteFiltroSel: 'todas',
+  clienteAba(aba, filtro) {
+    document.querySelectorAll('.ac-tabs button[data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === aba)));
+    const pn = document.getElementById('ac-p-nova'), pm = document.getElementById('ac-p-minhas');
+    if (pn) pn.hidden = aba !== 'nova';
+    if (pm) pm.hidden = aba !== 'minhas';
+    // Clicar na aba abre sempre em "Em andamento"; os cartões do topo escolhem o filtro deles
+    App._clienteFiltroSel = filtro || (aba === 'minhas' ? 'andamento' : App._clienteFiltroSel);
+    App._clientePag = 1;
+    if (aba === 'minhas') App.renderCliente();
+    if (aba === 'nova') App.clienteNovaInicio();
+  },
+
+  /* Nova solicitação, passo 1: setor solicitante (setores da unidade do
+     usuário, cadastrados em Configurações › Unidades). Com 0 ou 1 setor não há
+     o que escolher: segue direto para o pedido (tinta, pilha, outros...). */
+  _clienteSetor: null,   // setor escolhido; null = ainda não escolheu
+  clienteNovaInicio() {
+    const passo = document.getElementById('ac-setor-passo');
+    const form  = document.getElementById('ac-form-pedido');
+    if (!passo || !form) return;
+    const unit = State.currentUnit;
+    const setores = App._setoresDaUnidade(unit);
+    const chip = document.getElementById('ac-setor-chip');
+    const tag2 = document.getElementById('ac-passo2-tag');
+    if (setores.length <= 1) {
+      App._clienteSetor = setores[0]?.nome || '';
+      App._popularSelectSetor('req-setor', unit, App._clienteSetor);
+      passo.hidden = true; form.hidden = false;
+      if (chip) chip.hidden = true;
+      if (tag2) tag2.hidden = true;
+      return;
+    }
+    if (App._clienteSetor && setores.some(s => s.nome === App._clienteSetor)) {
+      App.clienteEscolherSetor(App._clienteSetor);
+      return;
+    }
+    const e = App._esc;
+    const box = document.getElementById('ac-setores');
+    if (box) box.innerHTML = setores.map(s => `
+      <button type="button" class="ac-setor-btn" data-setor="${e(s.nome)}" onclick="App.clienteEscolherSetor(this.dataset.setor)">
+        <span class="ac-setor-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg></span>
+        <span class="ac-setor-nm">${e(s.nome)}</span>
+        <svg class="ac-setor-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>`).join('');
+    passo.hidden = false; form.hidden = true;
+  },
+  clienteEscolherSetor(nome) {
+    App._clienteSetor = nome || '';
+    App._popularSelectSetor('req-setor', State.currentUnit, App._clienteSetor);
+    const passo = document.getElementById('ac-setor-passo');
+    const form  = document.getElementById('ac-form-pedido');
+    if (passo) passo.hidden = true;
+    if (form) form.hidden = false;
+    const chip = document.getElementById('ac-setor-chip');
+    if (chip) chip.hidden = !nome;
+    const tag2 = document.getElementById('ac-passo2-tag');
+    if (tag2) tag2.hidden = !nome;
+    const nm = document.getElementById('ac-setor-nome');
+    if (nm) nm.textContent = nome || '—';
+  },
+  clienteTrocarSetor() { App._clienteSetor = null; App.clienteNovaInicio(); },
+  clienteFiltro(f) { App._clienteFiltroSel = f; App._clientePag = 1; App.renderCliente(); },
+  // Paginação de "Minhas solicitações": 4 por página
+  _CLIENTE_POR_PAG: 4,
+  _clientePag: 1,
+  clientePagina(n) {
+    App._clientePag = n;
+    App.renderCliente();
+    document.getElementById('ac-p-minhas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+
+  // Todas as solicitações da UNIDADE do usuário (antigas e novas, de qualquer
+  // pessoa da unidade). Entradas lançadas pela aba Estoque não são pedidos: ficam de fora.
+  _minhasSolicitacoes() {
+    const unit = State.currentUnit;
+    if (!State.cliente || !unit) return [];
+    const nomeUnit = (State.units || {})[unit];
+    return Object.entries(State.requests || {})
+      .filter(([, r]) => r && !r.origemEstoque &&
+        (r.unitId ? r.unitId === unit : (nomeUnit && r.unitName === nomeUnit)))
+      .sort(([, a], [, b]) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  },
+
+  // Passos da linha do tempo de um pedido
+  _clientePassos(r) {
+    const s = App._statusExib(r);
+    const negado = s === 'Negado';
+    const ordem = ['Solicitado', 'Aguardando', 'Autorizado', 'Enviado', 'Recebido'];
+    // Autorizado direto (sem passar por gestor) também conta a etapa "Em autorização" como feita
+    const idx = negado ? 2 : Math.max(0, ordem.indexOf(s));
+    const quando = {
+      Solicitado: App._dataHoraBR(r.createdAt),
+      Aguardando: '',
+      Autorizado: App._dataBR(r.boughtAt) || App._dataBR(r.usuarioRespAt),
+      Enviado:    App._dataBR(r.shippedAt),
+      Recebido:   App._dataHoraBR(r.recebidoAt)
+    };
+    const rotulo = { Solicitado: 'Pedido feito', Aguardando: 'Em autorização', Autorizado: 'Autorizado', Enviado: 'Enviado', Recebido: 'Recebido' };
+    return ordem.map((p, i) => {
+      let est = i < idx ? 'feito' : i === idx ? 'atual' : 'futuro';
+      if (negado && i === 2) return { nome: 'Negado', est: 'negado', quando: '' };
+      if (negado && i > 2) est = 'cancelado';
+      if (s === 'Recebido' && i === idx) est = 'feito';
+      return { nome: rotulo[p], est, quando: est === 'feito' || est === 'atual' ? quando[p] : '' };
+    });
+  },
+
+  renderCliente() {
+    const lista = document.getElementById('ac-lista');
+    const todas = App._minhasSolicitacoes();
+    const exib = ([, r]) => App._statusExib(r);
+    const n = {
+      andamento: todas.filter(x => ['Solicitado', 'Aguardando', 'Autorizado'].includes(exib(x))).length,
+      enviadas:  todas.filter(x => exib(x) === 'Enviado').length,
+      recebidas: todas.filter(x => exib(x) === 'Recebido').length,
+      negadas:   todas.filter(x => exib(x) === 'Negado').length
+    };
+    const put = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    put('ac-k-neg', n.negadas); put('ac-k-and', n.andamento); put('ac-k-env', n.enviadas); put('ac-k-rec', n.recebidas);
+    put('ac-n-minhas', todas.length);
+    if (!lista) return;
+
+    const f = App._clienteFiltroSel;
+    document.querySelectorAll('#ac-chips button[data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === f)));
+    let itens = todas;
+    if (f === 'andamento') itens = itens.filter(x => ['Solicitado', 'Aguardando', 'Autorizado'].includes(exib(x)));
+    if (f === 'enviadas')  itens = itens.filter(x => exib(x) === 'Enviado');
+    if (f === 'recebidas') itens = itens.filter(x => exib(x) === 'Recebido');
+    if (f === 'negadas')   itens = itens.filter(x => exib(x) === 'Negado');
+    const q = (document.getElementById('ac-busca')?.value || '').toLowerCase().trim();
+    if (q) itens = itens.filter(([, r]) =>
+      [r.seq != null ? 'sl-' + r.seq : '', App.reqSummary(r), r.groupName, r.subgrupo, r.setor, r.unitName, exib(['', r])]
+        .filter(Boolean).join(' ').toLowerCase().includes(q));
+
+    const pager = document.getElementById('ac-pag');
+    if (pager) pager.innerHTML = '';
+    if (!State.cliente) {
+      lista.innerHTML = '<div class="ac-vazio"><b>Entre com a sua conta para acompanhar os pedidos.</b><span>Volte ao login e entre de novo.</span></div>';
+      return;
+    }
+    if (!itens.length) {
+      lista.innerHTML = todas.length
+        ? '<div class="ac-vazio"><b>Nenhum pedido nesta situação.</b><span>Troque o filtro acima para ver os outros.</span></div>'
+        : '<div class="ac-vazio"><b>Sua unidade ainda não tem pedidos.</b><span>Use a aba "Nova solicitação" para pedir algo ao TI.</span></div>';
+      return;
+    }
+
+    // Paginação: 4 pedidos por página (‹ 1 2 3 4 ›)
+    const POR_PAG = App._CLIENTE_POR_PAG;
+    const total = itens.length;
+    const nPags = Math.max(1, Math.ceil(total / POR_PAG));
+    App._clientePag = Math.min(Math.max(1, App._clientePag || 1), nPags);
+    const pag = App._clientePag;
+    itens = itens.slice((pag - 1) * POR_PAG, pag * POR_PAG);
+    if (pager && nPags > 1) {
+      // Mostra todas as páginas quando são poucas; com muitas, a 1ª, a última e as vizinhas da atual
+      const nums = [];
+      for (let i = 1; i <= nPags; i++) {
+        if (nPags <= 7 || i === 1 || i === nPags || Math.abs(i - pag) <= 1) nums.push(i);
+        else if (nums[nums.length - 1] !== '…') nums.push('…');
+      }
+      pager.innerHTML =
+        `<button type="button" class="ac-pag-btn" ${pag <= 1 ? 'disabled' : ''} onclick="App.clientePagina(${pag - 1})" aria-label="Página anterior">‹</button>` +
+        nums.map(n => n === '…'
+          ? '<span class="ac-pag-gap">…</span>'
+          : `<button type="button" class="ac-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.clientePagina(${n})">${n}</button>`).join('') +
+        `<button type="button" class="ac-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.clientePagina(${pag + 1})" aria-label="Próxima página">›</button>` +
+        `<span class="ac-pag-info">${(pag - 1) * POR_PAG + 1}–${Math.min(pag * POR_PAG, total)} de ${total}</span>`;
+    }
+
+    const e = App._esc;
+    lista.innerHTML = itens.map(([id, r]) => {
+      const s = exib(['', r]);
+      const passos = App._clientePassos(r).map(p => `
+        <li class="ac-passo ac-${p.est}">
+          <span class="ac-bola" aria-hidden="true"></span>
+          <span class="ac-passo-n">${e(p.nome)}</span>
+          ${p.quando ? `<span class="ac-passo-d">${e(p.quando)}</span>` : ''}
+        </li>`).join('');
+      const qtd = r.quantidade || r.qty || '';
+      const acao = s === 'Enviado'
+        ? `<button type="button" class="ac-btn-receber" onclick="App.confirmarRecebimento('${e(id)}')">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+             Confirmar recebimento</button>`
+        : s === 'Recebido'
+          ? `<span class="ac-recebido-ok">Recebido em ${e(App._dataHoraBR(r.recebidoAt))}</span>`
+          : '';
+      return `
+        <article class="ac-card ac-card-${App._STATUS_CLS[s] || 'sol'}">
+          <div class="ac-card-top">
+            <div class="ac-card-id">
+              ${r.seq != null ? `<span class="ac-sl">SL-${e(r.seq)}</span>` : ''}
+              <span class="ac-card-data">${e(App._dataHoraBR(r.createdAt))}</span>
+              ${r.urgent ? '<span class="ac-urg">Urgente</span>' : ''}
+            </div>
+            ${App._statusPill(r)}
+          </div>
+          <h3 class="ac-card-tit">${e(App.reqSummary(r))}</h3>
+          <div class="ac-card-meta">
+            <span>${e(App._displayGroupName(r.groupName))}${r.subgrupo ? ' · ' + e(r.subgrupo) : ''}</span>
+            ${qtd ? `<span>Qtd: <b>${e(qtd)}</b></span>` : ''}
+            ${r.setor ? `<span>Setor: ${e(r.setor)}</span>` : ''}
+            <span>${e(r.unitName || '')}</span>
+          </div>
+          <ol class="ac-linha">${passos}</ol>
+          ${acao ? `<div class="ac-card-acao">${acao}</div>` : ''}
+        </article>`;
+    }).join('');
+  },
+
+  // O solicitante confirma que recebeu: grava quem e quando. A lista do painel
+  // passa a mostrar "Recebido" com a data de recebimento.
+  confirmarRecebimento(id) {
+    const r = (State.requests || {})[id];
+    if (!r || !State.cliente) return;
+    if (App._statusExib(r) !== 'Enviado') { toast('Este pedido ainda não foi enviado.', 'error'); return; }
+    if (!confirm(`Confirmar que você recebeu o pedido ${r.seq != null ? 'SL-' + r.seq : ''}?\n\n${App.reqSummary(r)}`)) return;
+    const agora = new Date().toISOString();
+    DB.update(`requests/${id}`, {
+      recebidoAt: agora,
+      recebidoPor: State.cliente.nome || State.cliente.email || 'Solicitante',
+      recebidoPorUid: State.cliente.uid
+    }).then(() => {
+      toast('✓ Recebimento confirmado. Obrigado!');
+      App._logActivity('Solicitações', 'Recebimento confirmado pelo solicitante',
+        `${r.seq != null ? 'SL-' + r.seq + ' · ' : ''}${App.reqSummary(r)} · ${State.cliente.nome || ''}`);
+    }).catch(() => toast('Erro ao confirmar. Tente de novo.', 'error'));
+  },
+
+  // Quem está logado (Firebase Auth da casca) → nome/e-mail no topo da Área do Cliente
+  async _carregarCliente() {
+    const fb = window._fb;
+    if (!fb || !fb.auth) return null;
+    const user = await new Promise(res => { const off = fb.onAuthStateChanged(fb.auth, u => { off(); res(u); }); });
+    if (!user) return null;
+    let p = null;
+    try { p = await DB.get(`usuarios/${user.uid}`); } catch (e) {}
+    const c = { uid: user.uid, email: user.email || '', nome: (p && p.nome) || user.displayName || user.email || '' };
+    State.cliente = c;
+    // A unidade dos pedidos é a do cadastro do usuário (Configurações › Usuários)
+    if (p && p.unidade && p.unidade !== State.currentUnit) {
+      State.currentUnit = p.unidade;
+      LS.save('currentUnit', p.unidade);
+      const tn = document.getElementById('topbar-unit-name');
+      if (tn) tn.textContent = State.units?.[p.unidade] || '—';
+    }
+    App.clienteNovaInicio();
+    const nome = c.nome || 'Solicitante';
+    const put = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    put('ac-nome', nome); put('ac-email', c.email);
+    put('ac-av', (nome.trim()[0] || '?').toUpperCase());
+    put('ac-ola', `Olá, ${nome.split(' ')[0]}!`);
+    App.renderCliente();
+    return c;
+  },
+
+  // Paginação da planilha de Solicitações (15 por página)
+  _REQ_POR_PAG: 15,
+  _reqPag: 1,
+  _reqPagSig: null,
+  reqPagina(n) {
+    App._reqPag = n;
+    App.renderRequests();
+    document.querySelector('#tab-requests .table-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+
   renderRequests() {
     const tbody    = document.getElementById('requests-tbody');
     const fStatus  = document.getElementById('filter-status')?.value || '';
@@ -5104,11 +5668,20 @@ const App = {
     const fReqFrom = document.getElementById('req-date-from')?.value || '';
     const fReqTo   = document.getElementById('req-date-to')?.value   || '';
 
+    // Lido depois de _populateReqFilters(), que é quem monta/repovoa esse select
+    const fModelo = document.getElementById('req-filter-modelo')?.value || '';
+
     let reqs = Object.entries(State.requests||{});
     if (fStatus) reqs = reqs.filter(([,r]) => r.status===fStatus);
     if (fUnit)   reqs = reqs.filter(([,r]) => r.unitName===fUnit);
     if (fGroup)  reqs = reqs.filter(([,r]) => r.groupName===fGroup);
     if (fSubgroup) reqs = reqs.filter(([,r]) => r.subgrupo===fSubgroup);
+    // Modelo/Cor: compara sem diferenciar caixa/espaços — o mesmo modelo pode
+    // ter sido salvo como "EPSON L3250" numa solicitação e "Epson L3250" noutra.
+    if (fModelo) {
+      const alvo = fModelo.toLowerCase().trim();
+      reqs = reqs.filter(([,r]) => App._reqModeloValor(r).toLowerCase().trim() === alvo);
+    }
     if (fReqFrom || fReqTo) {
       reqs = reqs.filter(([,r]) => {
         const ds = (r.createdAt||'').substring(0,10);
@@ -5129,9 +5702,10 @@ const App = {
         return true;
       });
     }
-    // Filtro de status pelos chips (toggled off = oculto)
+    // Filtro de status pelos chips (toggled off = oculto) — status EXIBIDO
+    // (Solicitado/Aguardando/Autorizado/Enviado/Recebido/Negado/Em estoque)
     if (App.reqHiddenStatuses?.size) {
-      reqs = reqs.filter(([,r]) => !App.reqHiddenStatuses.has(r.status));
+      reqs = reqs.filter(([,r]) => !App.reqHiddenStatuses.has(App._statusExib(r)));
     }
     // Filtro de parcelamento/forma de pagamento
     const fParc = document.getElementById('filter-parcelado')?.value || '';
@@ -5146,8 +5720,9 @@ const App = {
     if (qLive) {
       reqs = reqs.filter(([, r]) => {
         const txt = [
-          r.seq != null ? 'SL-' + r.seq : '', r.unitName, r.groupName, r.subgrupo,
-          App.reqSummary(r), r.status, r.fornecedor, r.compraCodigo
+          r.seq != null ? 'SL-' + r.seq : '', r.unitName, r.setor, r.groupName, r.subgrupo,
+          App.reqSummary(r), r.status, App._statusExib(r), App._naturezaExib(r),
+          r.fornecedor, r.compraCodigo, r.usuarioResp, r.solicitanteNome, r.recebidoPor
         ].filter(Boolean).join(' ').toLowerCase();
         return txt.includes(qLive);
       });
@@ -5185,56 +5760,79 @@ const App = {
     }
     // Barra "De N pedidos" — reflete o conjunto já filtrado/pesquisado acima
     App._renderReqStats(reqs, 'dash-stats-bar', 'dash-negados-bar');
+    const pagerEl = document.getElementById('req-pag');
+    if (pagerEl) pagerEl.innerHTML = '';
     if (!reqs.length) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--gray-500);padding:32px">Nenhuma solicitação encontrada.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--gray-500);padding:32px">Nenhuma solicitação encontrada.</td></tr>';
       return;
     }
+
+    // Paginação: 15 por página. Volta pra página 1 quando muda filtro, busca
+    // ou ordenação; atualização em tempo real mantém a página atual.
+    const assinatura = [fStatus, fUnit, fGroup, fSubgroup, fModelo, fReqFrom, fReqTo, fSentFrom, fSentTo,
+      [...(App.reqHiddenStatuses || [])].sort().join(','), fParc, qLive, App.reqSortField, App.reqSortDir].join('|');
+    if (assinatura !== App._reqPagSig) { App._reqPagSig = assinatura; App._reqPag = 1; }
+    const POR_PAG = App._REQ_POR_PAG;
+    const totalReq = reqs.length;
+    const nPags = Math.max(1, Math.ceil(totalReq / POR_PAG));
+    App._reqPag = Math.min(Math.max(1, App._reqPag || 1), nPags);
+    const pag = App._reqPag;
+    if (pagerEl && nPags > 1) {
+      // Poucas páginas: mostra todas; muitas: 1ª, última e vizinhas da atual
+      const nums = [];
+      for (let i = 1; i <= nPags; i++) {
+        if (nPags <= 7 || i === 1 || i === nPags || Math.abs(i - pag) <= 1) nums.push(i);
+        else if (nums[nums.length - 1] !== '…') nums.push('…');
+      }
+      pagerEl.innerHTML =
+        `<button type="button" class="pl-pag-btn" ${pag <= 1 ? 'disabled' : ''} onclick="App.reqPagina(${pag - 1})" aria-label="Página anterior">‹</button>` +
+        nums.map(n => n === '…'
+          ? '<span class="pl-pag-gap">…</span>'
+          : `<button type="button" class="pl-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.reqPagina(${n})">${n}</button>`).join('') +
+        `<button type="button" class="pl-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.reqPagina(${pag + 1})" aria-label="Próxima página">›</button>` +
+        `<span class="pl-pag-info">${(pag - 1) * POR_PAG + 1}–${Math.min(pag * POR_PAG, totalReq)} de ${totalReq}</span>`;
+    }
+    reqs = reqs.slice((pag - 1) * POR_PAG, pag * POR_PAG);
+
+    // Lista em formato de planilha: uma linha por solicitação, colunas fixas
+    const e = App._esc;
+    const vazio = '<span class="pl-vazio">—</span>';
     reqs.forEach(([id,r]) => {
-      // Data da solicitação — parse direto para evitar timezone shift
-      let d = '—';
-      if (r.createdAt) {
-        const [cy, cm, cd] = r.createdAt.substring(0,10).split('-');
-        d = `${cd}/${cm}/${cy}`;
-      }
-      const seqTag = r.seq != null
-        ? `<span class="req-seq-badge">SL-${r.seq}</span>` : '';
-      const isOutros = !['tinta','pilha','bateria'].some(k=>(r.groupName||'').toLowerCase().includes(k));
-      const summary = App.reqSummary(r);
-      const comboTag = (parseFloat(r.estoqueComboQty) || 0) > 0
-        ? ' <span class="badge badge-est" style="margin-top:3px">Estoque</span>' : '';
-      const badge = App.statusBadge(r.status) + comboTag;
-      const subgrupoDisplay = r.subgrupo ? `<span style="font-size:.78rem;color:var(--gray-400)">${r.subgrupo}</span>` : '<span style="color:var(--gray-500)">—</span>';
-      // Data do envio — entradas vindas do Estoque não são enviadas a ninguém: sem info (—)
-      let envioDisplay;
-      if (r.origemEstoque) {
-        envioDisplay = '<span style="color:#c8d4e8;font-size:.78rem">—</span>';
-      } else if (r.shippedStatus === 'Sim' && r.shippedAt) {
-        // Parse date string directly to avoid UTC→local timezone shift
-        const [sy, sm, sd] = r.shippedAt.substring(0,10).split('-');
-        const envDate = `${sd}/${sm}/${sy}`;
-        envioDisplay = `<span style="color:#059669;font-size:.82rem;font-weight:600">✓ ${envDate}</span>`;
-      } else if (r.status === 'Comprado' || r.status === 'Estoque') {
-        envioDisplay = '<span style="color:#e8830a;font-size:.78rem">Pendente</span>';
-      } else {
-        envioDisplay = '<span style="color:#c8d4e8;font-size:.78rem">—</span>';
-      }
+      const st = App._statusExib(r);
+      const desc = App.reqSummary(r);   // já vem em MAIÚSCULO
+      const nat = App._naturezaExib(r);
+      // Data de envio: só para o que foi comprado/retirado; sem data ainda = Pendente
+      let envio = vazio;
+      if (!r.origemEstoque && r.shippedStatus === 'Sim' && r.shippedAt) envio = e(App._dataBR(r.shippedAt));
+      else if (!r.origemEstoque && (r.status === 'Comprado' || r.status === 'Estoque')) envio = '<span class="pl-pend">Pendente</span>';
+      const receb = r.recebidoAt
+        ? `<span title="Confirmado por ${e(r.recebidoPor || 'solicitante')}">${App._dataHora2L(r.recebidoAt)}</span>` : vazio;
+      // Usuário: primeiro + segundo nome (nome completo no balão) — economiza largura
+      const nomeCurto = n => String(n).trim().split(/\s+/).slice(0, 2).join(' ');
+      const usuario = (r.usuarioResp && r.usuarioResp !== '—') ? `<span title="${e(r.usuarioResp)}">${e(nomeCurto(r.usuarioResp))}</span>` : vazio;
+      const parcTag = r.parcelas && r.parcelas.length
+        ? (App._parcelaPaga(r.parcelas)
+            ? '<span class="mov-tag-pago" title="Todas as parcelas já venceram">✓ PAGO</span>'
+            : `<span class="pl-tag pl-tag-parc">${r.parcelas.length}× parcelas</span>`)
+        : '';
+      const cmpTag = r.compraCodigo ? `<span class="compra-codigo-tag" title="Compra combinada ${e(r.compraCodigo)}">${e(r.compraCodigo)}</span>` : '';
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><div style="display:flex;flex-direction:column;gap:2px">${seqTag}<span>${d}</span></div></td>
-        <td>${r.unitName||'—'}</td>
-        <td><span style="font-weight:500">${r.groupName||'—'}</span></td>
-        <td>${subgrupoDisplay}</td>
-        <td style="max-width:200px">
-          <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.84rem" title="${summary}">${summary}</div>
-          ${r.parcelas && r.parcelas.length ? (App._parcelaPaga(r.parcelas)
-            ? `<span class="mov-tag-pago" style="display:inline-block;margin-top:3px" title="Todas as parcelas já venceram">✓ PAGO</span>`
-            : `<span style="display:inline-block;margin-top:3px;font-size:.68rem;font-weight:700;color:#7c52d4;background:#f0ebfc;border:1px solid #ede9fe;border-radius:4px;padding:1px 7px">📦 ${r.parcelas.length}× parcelas · ${r.parcelas[0]?.valor ? 'R$ '+parseFloat(r.parcelas[0].valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'/mês' : ''}</span>`) : ''}
-          ${r.compraCodigo ? `<span class="compra-codigo-tag" title="Compra combinada ${r.compraCodigo}">${r.compraCodigo}</span>` : ''}
-        </td>
-        <td>${r.urgent?`<span class="badge-urgent-ico" title="Urgente">${App._svg('alert')}</span>`:'<span style="color:var(--gray-500)">—</span>'}</td>
-        <td>${envioDisplay}${(r.obs||(isOutros&&(r.product||r.reason))) ? `<span title="${[r.product,r.reason,r.obs].filter(Boolean).join(' | ')}" style=""</span>` : ''}</td>
-        <td>${badge}</td>
-        <td style="white-space:nowrap">${App._reqAcoes(id, r)}</td>`;
+        <td>${r.seq != null ? `<span class="req-seq-badge">SL-${e(r.seq)}</span>` : vazio}</td>
+        <td class="pl-nowrap">${r.createdAt ? App._dataHora2L(r.createdAt) : vazio}</td>
+        <td class="pl-quebra">${e(r.unitName || '—')}</td>
+        <td class="pl-quebra">${r.setor ? e(r.setor) : vazio}</td>
+        <td class="pl-forte pl-quebra">${e(App._displayGroupName(r.groupName) || '—')}</td>
+        <td class="pl-quebra">${r.subgrupo ? e(r.subgrupo) : vazio}</td>
+        <td class="pl-desc"><div class="pl-desc-tx" title="${e(desc)}">${e(desc)}</div>${parcTag || cmpTag ? `<div class="pl-tags">${parcTag}${cmpTag}</div>` : ''}</td>
+        <td class="pl-num" title="Quantidade solicitada — se alterada na compra, mostra a quantidade comprada">${e(r.quantidade || r.qty || '—')}</td>
+        <td class="pl-quebra">${nat === '—' ? vazio : `<span class="pl-nat pl-nat-${r.status === 'Estoque' ? 'est' : r.origemEstoque ? 'ent' : 'com'}">${e(nat)}</span>`}</td>
+        <td>${App._statusPill(r)}</td>
+        <td class="pl-nowrap">${envio}</td>
+        <td class="pl-nowrap">${receb}</td>
+        <td class="pl-quebra pl-usu">${usuario}</td>
+        <td class="pl-centro">${r.urgent ? `<span class="badge-urgent-ico" title="Urgente">${App._svg('alert')}</span>` : vazio}</td>
+        <td class="pl-nowrap">${App._reqAcoes(id, r)}</td>`;
       // Realce amarelo para entradas vindas da aba Estoque; lilás para compra combinada
       if (r.origemEstoque) {
         tr.classList.add('row-estoque-entrada');
@@ -5802,6 +6400,150 @@ const App = {
       .forEach(([id]) => DB.set(`requests/${id}/groupName`, 'Conserto'));
   },
 
+  // Correção pontual (idempotente, trava por sessão) de 4 solicitações de
+  // Conserto identificadas com nomenclatura errada: SL-98 foi cadastrada
+  // ANTES de "Conserto" virar grupo próprio (ficou em Outros/Concerto com o
+  // defeito descrito no campo de modelo); SL-125/126/127 (compra combinada
+  // CMP-0005) tinham o motivo salvo em caixa baixa (o pedido era caixa alta).
+  // Cada campo só é escrito se o valor atual ainda não bater com o valor
+  // final desejado — não mexe em valor, valorTotal nem parcelas.
+  _consertoPontualFixFeito: false,
+  _migrarSolicitacoesConsertoPontuais() {
+    if (App._consertoPontualFixFeito) return;
+    App._consertoPontualFixFeito = true;
+    const reqs = State.requests || {};
+    // Só escreve o que ainda está diferente do alvo (idempotente de verdade:
+    // compara com o valor FINAL, não com o valor "errado" de origem — assim
+    // continua funcionando mesmo depois de uma correção parcial).
+    const fix = (id, campo, alvo) => {
+      const r = reqs[id];
+      if (r && r[campo] !== alvo) DB.set(`requests/${id}/${campo}`, alvo);
+    };
+
+    const MOTIVO_RECOND = 'RECONDICIONAMENTO + TINTA PRETA + MANUTENÇÃO';
+    const alvos = {
+      '-OuC8oke59DdydlEDdd_': { seq: 98,  modelo: 'Epson L375',  reason: 'DEVIDO A UMA PANE, O TANQUE DE TINTA ESTOUROU BEM COMO O SENSOR APARENTA TER SIDO DANIFICADO' },
+      '-OxCp7C0Jc_DVET3IKbA': { seq: 125, modelo: 'Epson L3250', reason: MOTIVO_RECOND },
+      '-OxCp9XWgYJN2kReLSb3': { seq: 126, modelo: 'Epson L375',  reason: MOTIVO_RECOND },
+      '-OxCpDy6-nf6L4g0eFfE': { seq: 127, modelo: 'Epson L3250', reason: 'DESTRAVA E LIMPEZA DAS ALMOFADAS DE TINTA' }
+    };
+    Object.entries(alvos).forEach(([id, alvo]) => {
+      const r = reqs[id];
+      if (!r || r.seq !== alvo.seq) return;   // trava de segurança: só age no registro certo
+      fix(id, 'groupId',   '-OxB0wjCkXhd5_ZulAOb');
+      fix(id, 'groupName', 'Conserto');
+      fix(id, 'subgrupo',  'Impressora');
+      // modelo é o campo que o gráfico "Por modelo" lê; product fica como
+      // está (é o que a tela de Outros/WhatsApp/calendário ainda mostram).
+      fix(id, 'modelo',    alvo.modelo);
+      fix(id, 'reason',    alvo.reason);
+    });
+  },
+
+  // Solicitações de Conserto criadas pelo fluxo ANTIGO (quando Conserto ainda
+  // era um subgrupo de "Outros") guardam o modelo do equipamento em `product`,
+  // não em `modelo` — e o gráfico "Por modelo" do card Conserto lê `modelo`.
+  // Sem isso, essas solicitações caíam no fallback e apareciam todas juntas
+  // como "Impressora" (o subgrupo) em vez de cada modelo Epson. Copia
+  // product → modelo (mantendo product, que outras telas ainda usam).
+  // Idempotente: só escreve quem tem product e ainda não tem modelo.
+  _consertoModeloFixFeito: false,
+  _migrarModeloConserto() {
+    if (App._consertoModeloFixFeito) return;
+    App._consertoModeloFixFeito = true;
+    Object.entries(State.requests || {}).forEach(([id, r]) => {
+      if (!r || !App._isConserto((r.groupName || '').toLowerCase())) return;
+      if (r.modelo || !r.product) return;
+      DB.set(`requests/${id}/modelo`, r.product);
+    });
+  },
+
+  // ── Reparo pontual: lote de Pilha AA (SL-120) ────────────────────────────
+  // O bug de "editar entrada apaga o histórico" (corrigido em _removerEstoque
+  // AutoDoReq/_updateEstoqueComoCompra) destruiu o rastro deste lote:
+  //  · a compra era de 50 un. (valorTotal 50,00 a R$1,00) mas a solicitação
+  //    ficou com quantidade "42" (o saldo da época gravado como se fosse a
+  //    quantidade comprada);
+  //  · as 2 saídas por consumo real foram apagadas — SL-116 (6 un. p/ Unidade
+  //    16, 08/07) e SL-130 (2 un. p/ Unidade 97, 18/07);
+  //  · o item de estoque foi recriado com id novo, então as duas solicitações
+  //    ainda apontam pro id antigo (-OwT9GA9o9vfAfRjtgg1), que não existe mais.
+  // Confere: 50 − 6 − 2 = 42, exatamente o saldo atual do lote.
+  // Idempotente: cada parte só roda se ainda estiver faltando, e a trava de
+  // segurança exige que o lote esteja no estado exato descrito acima.
+  _pilhaAAFixFeito: false,
+  async _repararLotePilhaAA() {
+    if (App._pilhaAAFixFeito) return;
+
+    const EST_ID   = '-OzQqh_0ESQqGjWKmkSp';   // item de estoque atual (Pilha AA)
+    const REQ_COMPRA = '-OwT9G71jaY_pNNLlNUN'; // SL-120 (a compra)
+    // Os 3 nós são carregados por listeners diferentes, e 'requests' chega
+    // antes de 'estoque'/'estoqueMov'. Sem dados ainda, sai SEM marcar a trava
+    // — senão a primeira chamada (com o estoque vazio) queimaria a única
+    // tentativa da sessão. Quem chamar de novo depois é que executa.
+    if (!Object.keys(State.estoque || {}).length)    return;
+    if (!Object.keys(State.estoqueMov || {}).length) return;
+    if (!Object.keys(State.requests || {}).length)   return;
+
+    const item = (State.estoque || {})[EST_ID];
+    const rCompra = (State.requests || {})[REQ_COMPRA];
+    if (!item || !rCompra || rCompra.seq !== 120) { App._pilhaAAFixFeito = true; return; }  // não é o cenário esperado
+    if (String(item.produto || '').toLowerCase() !== 'pilha aa') { App._pilhaAAFixFeito = true; return; }
+    App._pilhaAAFixFeito = true;
+
+    const saidas = [
+      { reqId: '-Ovu_HlbXHBWUmitI5nj', seq: 116, qtd: 6, destino: 'Unidade 16', data: '2026-07-08', saldo: 44 },
+      { reqId: '-OxkNc4WPiTzA_7yJWqC', seq: 130, qtd: 2, destino: 'Unidade 97', data: '2026-07-18', saldo: 42 }
+    ];
+
+    const ops = [];
+
+    // Passo 1: quantidade COMPRADA volta a ser 50 (valor/valorTotal/parcelas intactos)
+    if (rCompra.quantidade !== '50') ops.push(DB.set(`requests/${REQ_COMPRA}/quantidade`, '50'));
+
+    // Passo 2: movimento de ENTRADA volta a refletir as 50 compradas
+    const entradaMov = Object.entries(State.estoqueMov || {})
+      .find(([, m]) => m.estoqueId === EST_ID && m.tipo === 'entrada');
+    if (entradaMov && (parseFloat(entradaMov[1].qtd) || 0) !== 50) {
+      ops.push(DB.update(`estoqueMov/${entradaMov[0]}`, { qtd: 50, saldo: 50 }));
+    }
+
+    // Passo 3: recria as saídas que sumiram e reaponta as solicitações pro item atual
+    for (const s of saidas) {
+      const r = (State.requests || {})[s.reqId];
+      if (!r || r.seq !== s.seq) continue;
+      const jaExiste = Object.values(State.estoqueMov || {}).some(m =>
+        m.estoqueId === EST_ID && m.tipo === 'saida' && m.reqId === s.reqId);
+      if (jaExiste) continue;
+
+      const movRef = DB.push('estoqueMov', {
+        tipo: 'saida',
+        produto: item.produto, grupo: item.grupo, subgrupo: item.subgrupo, unidade: 'un',
+        qtd: s.qtd, saldo: s.saldo,
+        origem: `Solicitação (estoque) · ${r.groupName || ''}`,
+        lote: item.lote || null,
+        destino: s.destino,
+        auto: false,
+        estoqueId: EST_ID,
+        reqId: s.reqId,
+        data: s.data + 'T00:00:00.000Z'
+      });
+      ops.push(movRef);
+      await movRef;
+      // Solicitação volta a apontar pro item/movimento que existem de fato
+      ops.push(DB.update(`requests/${s.reqId}`, { estoqueItemId: EST_ID, estoqueMovId: movRef.key }));
+    }
+
+    if (!ops.length) return;
+    try {
+      await Promise.all(ops);
+      App._logActivity?.('Estoque', 'Histórico do lote de Pilha AA restaurado', 'SL-120 · 50 un. · saídas SL-116 e SL-130');
+      App.renderEstoque?.();
+    } catch (e) {
+      console.error('[reparo Pilha AA] erro', e);
+    }
+  },
+
   // Puxa o gestor legado (número único antigo em config.gestorWhats) pra dentro
   // de config/gestores, virando um item normal e deletável no Config. Idempotente.
   _migrarGestorLegacy() {
@@ -5865,6 +6607,47 @@ const App = {
         const o=document.createElement('option'); o.value=o.textContent=sg; if(sg===cur)o.selected=true; fsg.appendChild(o);
       });
     }
+    App._populateReqFilterModelo();
+  },
+
+  // Modelo/Cor no filtro de Solicitações — só aparece quando o grupo escolhido
+  // tem sub-opções desse tipo (Tinta → cores, Pilhas/Conserto → modelos). Sem
+  // grupo escolhido, junta o que existir de todos os grupos, pra ainda dar pra
+  // buscar por um modelo específico sem precisar saber o grupo dele.
+  _populateReqFilterModelo() {
+    const sel  = document.getElementById('req-filter-modelo');
+    const wrap = document.getElementById('req-filter-modelo-wrap');
+    const lbl  = document.getElementById('req-filter-modelo-label');
+    if (!sel || !wrap) return;
+    const cur = sel.value;
+    const gSel = document.getElementById('filter-group-req')?.value || '';
+
+    const nomes = new Set();
+    let temCor = false, temModelo = false;
+    Object.entries(State.subOpts || {}).forEach(([gid, opts]) => {
+      const gname = State.groups?.[gid] || '';
+      if (gSel && gname !== gSel) return;
+      (opts?.cores   || []).forEach(v => { if (v) { nomes.add(v); temCor = true; } });
+      (opts?.modelos || []).forEach(v => { if (v) { nomes.add(v); temModelo = true; } });
+    });
+
+    if (!nomes.size) { wrap.style.display = 'none'; sel.value = ''; return; }
+    wrap.style.display = '';
+    if (lbl) lbl.textContent = (temCor && !temModelo) ? 'Cor' : (temModelo && !temCor) ? 'Modelo' : 'Modelo / Cor';
+    sel.innerHTML = '<option value="">Todos</option>';
+    [...nomes].sort((a, b) => a.localeCompare(b)).forEach(v => {
+      const o = document.createElement('option'); o.value = o.textContent = v;
+      if (v === cur) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (sel.value !== cur) sel.value = [...nomes].includes(cur) ? cur : '';
+  },
+
+  // Valor de modelo/cor de uma solicitação, olhando todos os campos onde isso
+  // pode ter sido salvo ao longo do tempo (cor/cores da tinta, modelo/batModel
+  // da pilha, product do Conserto antigo, produto de entrada pelo Estoque).
+  _reqModeloValor(r) {
+    return (r.modelo || r.batModel || r.cor || r.cores || r.product || r.produto || '').toString();
   },
 
   reqSummary(r) {
@@ -6127,13 +6910,31 @@ const App = {
 
   // Remove itens de estoque auto-gerados por uma compra + seus movimentos + a flag.
   // Usado ao reverter uma solicitação que era Comprado (senão sobra estoque órfão).
+  // Quantas unidades JÁ SAÍRAM de um lote por consumo real (envio a partir do
+  // estoque, feito por outra solicitação) — ou seja, saídas que NÃO foram
+  // geradas pela própria compra (essas vêm com auto:true). É o que não pode
+  // ser apagado quando a entrada é reconstruída.
+  _saidasExternasDoLote(estoqueId) {
+    if (!estoqueId) return { movs: [], total: 0 };
+    const movs = Object.entries(State.estoqueMov || {})
+      .filter(([, m]) => m.estoqueId === estoqueId && m.tipo === 'saida' && !m.auto)
+      .map(([mid, m]) => ({ mid, ...m }));
+    return { movs, total: movs.reduce((s, m) => s + (parseFloat(m.qtd) || 0), 0) };
+  },
+
+  // Remove o item de estoque + movimentos gerados AUTOMATICAMENTE por uma
+  // compra, pra ela poder ser reconstruída. Preserva as saídas de consumo
+  // real (sem auto) — antes elas eram apagadas junto, e editar uma entrada
+  // apagava o histórico de tudo que já tinha saído daquele lote.
   async _removerEstoqueAutoDoReq(reqId) {
     const ops = [];
     Object.entries(State.estoque || {}).forEach(([eid, it]) => {
       if (it.reqId !== reqId || !it.auto) return;
       ops.push(DB.remove(`estoque/${eid}`));
       Object.entries(State.estoqueMov || {}).forEach(([mid, m]) => {
-        if (m.estoqueId === eid) ops.push(DB.remove(`estoqueMov/${mid}`));
+        if (m.estoqueId !== eid) return;
+        if (m.tipo === 'saida' && !m.auto) return;   // consumo real: não apaga
+        ops.push(DB.remove(`estoqueMov/${mid}`));
       });
     });
     ops.push(DB.remove(`requests/${reqId}/estoqueProcessado`));
@@ -6378,6 +7179,9 @@ const App = {
     if (st !== 'Comprado' && st !== 'Estoque') {
       Object.assign(upd, { shippedStatus: 'Não', shippedAt: null, estoqueItemId: null, estoqueQtyUsed: null });
     }
+    // Sem envio, não há o que receber: desfaz a confirmação de recebimento do solicitante
+    const vaiEnviado = (st === 'Comprado' || st === 'Estoque') && document.getElementById('modal-shipped')?.value === 'Sim';
+    if (!vaiEnviado) Object.assign(upd, { recebidoAt: null, recebidoPor: null, recebidoPorUid: null });
     // Voltar para SOLICITADO reseta TUDO: dinheiro, tags de autorização e vínculo
     // de compra combinada — a solicitação recomeça do zero.
     if (st === 'Solicitado') {
@@ -6585,8 +7389,6 @@ const App = {
       // 1) Limpa import anterior: movimentos auto OU legados (origem Compra/Envio) + itens auto
       await App._limparImportInterno();
 
-      let loteSeq = 0;
-
       // 2) Processa cada compra sequencialmente — 1 item de estoque por compra (lote),
       //    com código próprio. NÃO mescla por nome.
       for (const [rid, r] of compras) {
@@ -6598,7 +7400,6 @@ const App = {
           const subgrupo = r.subgrupo || '';
           const produto  = (r.descricao || App.reqSummary(r) || grupo).trim();
           const dataMov  = (r.shippedAt || r.boughtAt || (r.createdAt||'').substring(0,10) || new Date().toISOString().substring(0,10)).substring(0,10) + 'T00:00:00.000Z';
-          loteSeq++;
           const lote = App._gerarLote(r);
 
           // 1 item por compra → push gera código único (EST-xxxxx)
@@ -6790,19 +7591,22 @@ const App = {
 
   // ── Código de lote determinístico ───────────
   // Aceita request (groupName/unitName/seq) OU item manual (grupo/unidade).
-  // Padrão: PREFIX-diaCompra+diaEnvio-unidade+seq
-  // Formato: PREFIXO-{dia solicitação}{dia envio}-{nº solicitação}
+  // Formato: PREFIXOdiaSolicitaçãodiaEnvioNÚMERO — só letras e números, sem
+  // hífen. O NÚMERO é sempre algo único no sistema todo, pra nunca repetir:
+  // o seq da solicitação (SL-nº) quando o lote veio de uma compra — já é
+  // único e permanente, nunca reaproveitado. Sem solicitação associada
+  // (entrada/reposição cadastrada direto no Estoque, sem passar por uma
+  // solicitação), cai num trecho do timestamp da criação (base-36) — nunca
+  // colide entre 2 cliques reais, ao contrário de um contador que dependia
+  // da quantidade de movimentações na hora (esse sim repetia).
   _gerarLote(d = {}) {
     const prefix   = App._grupoPrefix(d.groupName || d.grupo);
     const diaSolic = (d.createdAt || d.boughtAt || '').substring(8,10) || '00';
     const diaEnvio = (d.shippedAt || '').substring(8,10) || '00';
-    let num;
-    if (d.seq != null && d.seq !== '') {
-      num = parseInt(d.seq) || d.seq;
-    } else {
-      num = Object.values(State.estoqueMov || {}).filter(m => m.tipo === 'entrada').length + 1;
-    }
-    return `${prefix}-${diaSolic}${diaEnvio}-${num}`;
+    const num = (d.seq != null && d.seq !== '')
+      ? (parseInt(d.seq) || d.seq)
+      : Date.now().toString(36).toUpperCase().slice(-5);
+    return `${prefix}${diaSolic}${diaEnvio}${num}`;
   },
 
   // Lote p/ exibição: usa formato novo; se faltar ou for LOTE-000N antigo, recalcula
@@ -7868,23 +8672,28 @@ const App = {
       : (x.destino || '—');
 
     // Liga à solicitação (saída via pedido)
+    // Miolo (título + linhas) de cada bloco de contexto — gerado sem o card
+    // em volta, porque quando os dois existem eles entram no MESMO card,
+    // separados por uma linha divisória no meio.
+    const bloco = (titulo, linhas) => `
+      <div class="mov-detail-bloco">
+        <div class="mov-detail-sol-title">${titulo}</div>
+        <div class="mov-detail-grid">${linhas}</div>
+      </div>`;
+
+    // Solicitação ligada: reqId direto no movimento → item de estoque
+    // (_movReq) → varredura por destino/data (só saída, movimento legado).
+    const reqIdLegado = App._acharReqPorMov(x);
+    const r = App._movReq(x) || (reqIdLegado ? (State.requests || {})[reqIdLegado] : null);
     let solHtml = '';
-    const reqId = x.reqId || App._acharReqPorMov(x);
-    if (reqId) {
-      const r = State.requests[reqId];
-      if (r) {
-        solHtml = `
-          <div class="mov-detail-sol">
-            <div class="mov-detail-sol-title">Solicitação vinculada</div>
-            <div class="mov-detail-grid">
-              <div><span>Unidade</span><strong>${r.unitName || '—'}</strong></div>
-              <div><span>Status</span><strong>${r.status || '—'}</strong></div>
-              <div><span>Resumo</span><strong>${App.reqSummary(r)}</strong></div>
-              <div><span>Solicitado em</span><strong>${App._fmtDate(r.createdAt)}</strong></div>
-              <div><span>Enviado em</span><strong>${r.shippedAt ? App._fmtDate(r.shippedAt) : '—'}</strong></div>
-            </div>
-          </div>`;
-      }
+    if (r) {
+      solHtml = bloco('Solicitação vinculada', `
+        <div><span>Solicitação</span><strong>${r.seq != null ? `<span class="req-seq-badge">SL-${r.seq}</span>` : '—'}</strong></div>
+        <div><span>Unidade</span><strong>${r.unitName || '—'}</strong></div>
+        <div><span>Status</span><strong>${r.status || '—'}</strong></div>
+        <div><span>Resumo</span><strong>${App.reqSummary(r)}</strong></div>
+        <div><span>Solicitado em</span><strong>${App._fmtDate(r.createdAt)}</strong></div>
+        <div><span>Enviado em</span><strong>${r.shippedAt ? App._fmtDate(r.shippedAt) : '—'}</strong></div>`);
     }
 
     // Fonte do estoque (só saída) — de qual lote/compra o item saiu, p/ mapeamento
@@ -7892,33 +8701,73 @@ const App = {
     if (!isEnt) {
       const f = App._movFonteEstoque(x);
       if (f.lote || f.compra || f.entradaData) {
-        fonteHtml = `
-          <div class="mov-detail-sol">
-            <div class="mov-detail-sol-title">Origem no estoque</div>
-            <div class="mov-detail-grid">
-              <div><span>Lote</span><strong>${f.lote || '—'}</strong></div>
-              <div><span>Compra</span><strong>${f.compra || '—'}</strong></div>
-              <div><span>Entrada em</span><strong>${f.entradaData ? App._fmtDate(f.entradaData) : '—'}</strong></div>
-            </div>
-          </div>`;
+        fonteHtml = bloco('Origem no estoque', `
+          <div><span>Lote</span><strong>${f.lote || '—'}</strong></div>
+          <div><span>Compra</span><strong>${f.compra || '—'}</strong></div>
+          <div><span>Entrada em</span><strong>${f.entradaData ? App._fmtDate(f.entradaData) : '—'}</strong></div>`);
       }
     }
-    const mainHtml = (solHtml || fonteHtml)
-      ? `${solHtml}${fonteHtml}`
-      : `<div class="mov-detail-empty">Movimento manual — sem solicitação vinculada.</div>`;
+    // Histórico de Saídas deste mesmo lote — toda retirada já feita dele,
+    // indo subtraindo (data/hora, pra onde, quanto saiu, quanto restou), em
+    // cartões clicáveis com scroll próprio (a lista cresce a cada nova
+    // movimentação; o pop-up não pode crescer junto). Aparece tanto abrindo
+    // pela Entrada quanto por qualquer Saída do mesmo lote (mesmo estoqueId),
+    // e o cartão da saída que está aberta agora fica destacado.
+    const saidasDoItem = App._movSaidasDoItem(x.estoqueId);
+    let histHtml = '';
+    if (saidasDoItem.length) {
+      const totalSaiu = saidasDoItem.reduce((s, m) => s + (parseFloat(m.qtd) || 0), 0);
+      histHtml = `
+        <div class="mov-detail-sol mov-hist-saidas">
+          <div class="mov-detail-sol-title">
+            Histórico de Saídas deste Lote
+            <span class="mov-hist-saidas-total">${saidasDoItem.length} saída${saidasDoItem.length === 1 ? '' : 's'} · −${totalSaiu} un.</span>
+          </div>
+          <div class="mov-hist-saidas-list">
+            ${saidasDoItem.map(m => {
+              const hora = App._fmtHora(m.data);
+              const atual = m.mid && x.movId && m.mid === x.movId;
+              const idxNoCache = App._idxNoCachePorMovId('saida', m.mid);
+              const onClick = (idxNoCache != null && !atual) ? ` onclick="App.openMovDetail('saida', ${idxNoCache})"` : '';
+              return `<button type="button" class="mov-hist-saida-card${atual ? ' is-atual' : ''}"${onClick}${atual ? ' disabled' : ''} title="${atual ? 'Movimentação aberta agora' : 'Abrir o detalhe desta saída'}">
+                <span class="mov-hist-saida-topo">
+                  <span class="mov-hist-saida-data">${App._fmtDate(m.data)}${hora ? ' · ' + hora : ''}</span>
+                  <span class="mov-hist-saida-qtd">−${m.qtd} ${m.unidade || ''}</span>
+                </span>
+                <span class="mov-hist-saida-base">
+                  <span class="mov-hist-saida-dest">${m.destino || '—'}</span>
+                  <span class="mov-hist-saida-saldo">restou ${m.saldo != null ? m.saldo : '—'}</span>
+                </span>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }
 
-    // Datas de referência: entrada (verde) e saída (laranja) — sempre no final, full-width
-    const { dEnt, dSai } = App._movDatasRef(x);
-    const datasHtml = `
-      <div class="mov-detail-datas">
-        <div class="mov-data-ref entrada"><span>Data de entrada</span><strong>${dEnt ? App._fmtDate(dEnt) : '—'}</strong></div>
-        <div class="mov-data-ref saida"><span>Data de saída</span><strong>${dSai ? App._fmtDate(dSai) : '—'}</strong></div>
-      </div>`;
+    // Na SAÍDA os dois blocos de contexto (solicitação vinculada + origem no
+    // estoque) ficam dentro de UM ÚNICO card, lado a lado, com uma linha
+    // divisória no meio separando os dois — assim o histórico embaixo pega a
+    // largura inteira e cabe mais cartão sem rolar. Com um bloco só (ou na
+    // entrada, que não tem "origem no estoque") o card sai sem divisor.
+    const temTopo = !!(solHtml || fonteHtml);
+    const topoHtml = temTopo
+      ? `<div class="mov-detail-sol mov-detail-topo${(solHtml && fonteHtml) ? ' tem-2' : ''}">${solHtml}${fonteHtml}</div>`
+      : '';
 
+    const mainHtml = temTopo
+      ? `${topoHtml}${histHtml}`
+      : `${histHtml || '<div class="mov-detail-empty">Movimento manual — sem solicitação vinculada.</div>'}`;
+
+    // A data do movimento fica logo abaixo do rótulo ENTRADA/SAÍDA, dentro do
+    // painel escuro — os 2 cartões "Data de entrada / Data de saída" que
+    // ficavam numa faixa no rodapé saíram (repetiam informação e empurravam o
+    // histórico pra fora da área visível).
+    const horaMov = App._fmtHora(x.data);
     document.getElementById('mov-detail-body').innerHTML = `
       <div class="audit-grid">
         <div class="audit-side">
           <span class="audit-side-tag ${isEnt ? 'mov-ent' : 'mov-sai'}">${isEnt ? 'ENTRADA' : 'SAÍDA'}</span>
+          <div class="mov-side-data">${App._fmtDate(x.data)}${horaMov ? ' · ' + horaMov : ''}</div>
           <div class="audit-side-big">${isEnt ? '+' : '−'}${x.qtd} <small>${x.unidade || ''}</small></div>
           <div class="audit-side-lbl">Produto</div>
           <div class="audit-side-produto">${x.produto || '—'}</div>
@@ -7926,18 +8775,45 @@ const App = {
           <div class="audit-side-row"><span>Grupo</span><strong>${x.grupo || '—'}</strong></div>
           <div class="audit-side-row"><span>Subgrupo</span><strong>${x.subgrupo || '—'}</strong></div>
           <div class="audit-side-row"><span>Saldo após</span><strong>${x.saldo != null ? x.saldo : '—'}</strong></div>
-          <div class="audit-side-row"><span>Data</span><strong>${App._fmtDate(x.data)}</strong></div>
           <div class="audit-side-row"><span>${isEnt ? 'Lote' : 'Destino'}</span><strong>${loteOuDestino}</strong></div>
           <div class="audit-side-row"><span>Origem</span><strong>${x.origem || '—'}</strong></div>
         </div>
         <div class="audit-main">${mainHtml}</div>
-      </div>
-      ${datasHtml}`;
+      </div>`;
     document.getElementById('mov-detail-date-btn').style.display = x.movId ? '' : 'none';
     const delBtn = document.getElementById('mov-detail-del-btn');
     if (delBtn) delBtn.style.display = x.movId ? '' : 'none';
     document.getElementById('mov-detail-modal').classList.remove('hidden');
   },
+  // Índice de um movimento dentro do cache da aba (o mesmo _idx que os botões
+  // "Ver" usam) a partir do id dele — pra um cartão do histórico conseguir
+  // abrir o detalhe daquela saída. null quando o movimento não está no cache
+  // (filtro de grupo ativo, por exemplo): aí o cartão fica só informativo.
+  _idxNoCachePorMovId(tipo, movId) {
+    if (!movId) return null;
+    const lista = App._movCache[tipo] || [];
+    const achado = lista.find(m => m.movId === movId);
+    return achado && achado._idx != null ? achado._idx : null;
+  },
+
+  // Todas as saídas já feitas de um mesmo item de estoque (lote), mais
+  // antiga primeiro — a "vida" daquele lote sendo consumido aos poucos.
+  _movSaidasDoItem(estoqueId) {
+    if (!estoqueId) return [];
+    return Object.entries(State.estoqueMov || {})
+      .filter(([, m]) => m.tipo === 'saida' && m.estoqueId === estoqueId)
+      .map(([mid, m]) => ({ mid, ...m }))
+      .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  },
+
+  // Hora (HH:MM) de um ISO de movimento — vazio quando é só data (meia-noite
+  // exata, marcador de "sem hora real registrada"), pra não fingir precisão.
+  _fmtHora(iso) {
+    if (!iso || iso.length < 16) return '';
+    const hh = iso.substring(11, 16);
+    return hh && hh !== '00:00' ? hh : '';
+  },
+
   // Resolve datas de referência de um movimento: entrada (compra) e saída (envio)
   _movDatasRef(x) {
     let dEnt = null, dSai = null;
@@ -8103,7 +8979,31 @@ const App = {
       if (prodSelEd && !prodSelEd.classList.contains('hidden')) prodSelEd.value = item.produto || '';
       else document.getElementById('estoque-produto').value = item.produto || '';
       document.getElementById('estoque-fornecedor').value = item.fornecedor || '';
-      document.getElementById('estoque-qtd').value       = item.quantidade != null ? item.quantidade : '';
+      // Item que veio de "Novo Item": o campo é a quantidade COMPRADA (o que
+      // entrou no lote), não o saldo atual — se já saiu coisa dele, os dois
+      // números são diferentes e mostrar o saldo aqui fazia a próxima gravação
+      // regravar a compra com o valor errado (ex.: comprou 50, saíram 8, o
+      // form abria com 42 e ao salvar a compra virava "42"). Item manual
+      // (sem solicitação) continua editando o saldo direto, que é o certo lá.
+      document.getElementById('estoque-qtd').value = ehNovoItem
+        ? (reqLig.quantidade != null ? reqLig.quantidade : (item.quantidade != null ? item.quantidade : ''))
+        : (item.quantidade != null ? item.quantidade : '');
+      // Deixa explícito na tela o que aquele número significa e, se o lote já
+      // teve consumo, quanto saiu / quanto restou — assim ninguém "corrige"
+      // a compra achando que o campo era o saldo.
+      const qtdLbl  = document.getElementById('estoque-qtd-label');
+      const qtdHint = document.getElementById('estoque-qtd-hint');
+      const jaSaiuEd = App._saidasExternasDoLote(id).total;
+      if (qtdLbl) qtdLbl.textContent = ehNovoItem ? 'Quantidade comprada *' : 'Quantidade (saldo) *';
+      if (qtdHint) {
+        if (ehNovoItem && jaSaiuEd > 0) {
+          qtdHint.style.display = '';
+          qtdHint.textContent = `Já saíram ${jaSaiuEd} un. deste lote · saldo atual ${item.quantidade != null ? item.quantidade : 0}. Informe aqui o total COMPRADO — o saldo é recalculado sozinho.`;
+        } else {
+          qtdHint.style.display = 'none';
+          qtdHint.textContent = '';
+        }
+      }
       const dEl = document.getElementById('estoque-data');
 
       if (ehNovoItem) {
@@ -8128,6 +9028,10 @@ const App = {
        'estoque-unidade-destino','estoque-valor','estoque-valor-total','estoque-parcelas-n','estoque-solicitante',
        'estoque-brinde-grupo','estoque-brinde-subgrupo','estoque-brinde-produto','estoque-brinde-qtd']
         .forEach(fid => { const el = document.getElementById(fid); if (el) el.value = ''; });
+      const qtdLblNovo  = document.getElementById('estoque-qtd-label');
+      const qtdHintNovo = document.getElementById('estoque-qtd-hint');
+      if (qtdLblNovo)  qtdLblNovo.textContent = 'Quantidade *';
+      if (qtdHintNovo) { qtdHintNovo.style.display = 'none'; qtdHintNovo.textContent = ''; }
       document.getElementById('chk-estoque-parcelas').checked = false;
       document.getElementById('estoque-parcelas-wrap').style.display = 'none';
       document.getElementById('chk-estoque-brinde').checked = false;
@@ -8421,8 +9325,152 @@ const App = {
     return true;
   },
 
-  // Lote do brinde: mesmo número da compra + marca REF
-  _loteBrinde(lotePai) { return `${lotePai} REF`; },
+  // Brinde: mesmo código do lote que trouxe (a compra que gerou o brinde
+  // junto), com "REF" NA FRENTE — é a única situação em que 2 itens de
+  // estoque compartilham o mesmo código de propósito (o brinde referencia
+  // a compra-mãe, em vez de ganhar um código próprio).
+  _loteBrinde(lotePai) { return `REF${lotePai}`; },
+
+  // Um código de lote só está "no formato final" se for puro letra+número
+  // (sem hífen, espaço ou qualquer separador).
+  _loteFormatoOk(lote) { return !!lote && /^[A-Za-z0-9]+$/.test(lote); },
+
+  // Levanta tudo que precisa de ajuste no código de lote: itens fora do
+  // formato final (com hífen/espaço, no legado "LOTE-000N", ou SEM código
+  // nenhum — item criado por "Cadastro inicial" antigo) e grupos de 2+ itens
+  // NÃO-brinde com o mesmo código (duplicado de verdade). Brinde é
+  // identificado pela solicitação (r.brindeDeReqId), não pelo texto do lote —
+  // o formato antigo salvava "REF" como SUFIXO ("CODIGO REF"), o novo salva
+  // como PREFIXO ("REFCODIGO"), então checar só o prefixo deixaria passar
+  // brinde velho como se fosse duplicado.
+  _analisarLotes() {
+    const todos = Object.entries(State.estoque || {});
+    const comLote = todos.filter(([, it]) => it.lote);
+    const naoBrinde = comLote.filter(([, it]) => !App._isBrindeEstoque(it));
+    const porLote = {};
+    naoBrinde.forEach(([id, it]) => { (porLote[it.lote] = porLote[it.lote] || []).push([id, it]); });
+    const grupos = Object.values(porLote).filter(g => g.length > 1);
+    // Fora do padrão: com separador, no legado, ou sem código nenhum.
+    const foraPadrao = todos.filter(([, it]) => !App._loteFormatoOk(it.lote));
+    return { grupos, foraPadrao };
+  },
+
+  // Corrige os códigos de lote já existentes em 3 passos — Passo 1: duplicado
+  // NÃO-brinde — o mais antigo do grupo só perde o hífen (se tiver), os
+  // demais ganham código novo (a partir da própria solicitação, quando tem).
+  // Passo 2: o que sobrar com hífen (não duplicado) só perde o hífen.
+  // Passo 3: brinde é sempre realinhado com o código FINAL do item que o
+  // trouxe (já decidido nos passos anteriores), no formato novo, REF na
+  // frente. Atualiza também a movimentação de entrada ligada pelo mesmo
+  // estoqueId, pra não sobrar código velho espalhado. Não mexe em valor,
+  // quantidade nem em nenhuma outra movimentação.
+  async corrigirLotesDuplicados() {
+    const btn = document.getElementById('btn-corrigir-lotes');
+    const { grupos, foraPadrao } = App._analisarLotes();
+    if (!grupos.length && !foraPadrao.length) { toast('Todos os códigos de lote já estão no padrão e sem duplicata.'); return; }
+
+    const totalDup = grupos.reduce((s, g) => s + g.length - 1, 0);
+    const partes = [];
+    if (totalDup) partes.push(`${grupos.length} código(s) duplicado(s) (${totalDup} item(ns))`);
+    if (foraPadrao.length) partes.push(`${foraPadrao.length} item(ns) fora do padrão (com hífen ou sem código)`);
+    if (!confirm(`Encontrado: ${partes.join(' · ')}.\n\nCódigos ficam só letras/números; item sem código ganha um novo; duplicados ganham código novo (o mais antigo do grupo muda menos). Brindes são realinhados com o código atual da compra que os trouxe. Nenhum valor, quantidade ou movimentação é apagada — só o código do lote muda.\n\nCorrigir agora?`)) return;
+
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.innerHTML = 'Corrigindo…'; btn.disabled = true; }
+    try {
+      const estoque = State.estoque || {};
+      const ocupados = new Set(Object.values(estoque).map(it => it.lote).filter(Boolean));
+      const targets = {}; // id do item de estoque -> código final (só quem MUDA entra aqui)
+
+      const gerarUnico = base => {
+        let novo = App._gerarLote(base);
+        let tent = 0;
+        while (ocupados.has(novo) && tent < 9) { tent++; novo = App._gerarLote(base) + tent; }
+        ocupados.add(novo);
+        return novo;
+      };
+
+      // Data de referência p/ gerar código de item que não tem solicitação
+      // ligada: usa a data do movimento de ENTRADA dele (é a "data de compra"
+      // de fato), caindo pro updatedAt do próprio item se nem isso existir.
+      const dataEntradaDe = id => {
+        const mov = Object.values(State.estoqueMov || {}).find(m => m.estoqueId === id && m.tipo === 'entrada');
+        return (mov?.data || '').substring(0, 10) || (estoque[id]?.updatedAt || '').substring(0, 10) || '';
+      };
+      const baseDe = (id, it) => {
+        const req = it.reqId ? (State.requests || {})[it.reqId] : null;
+        if (req) return req;
+        return { grupo: it.grupo, boughtAt: it.boughtAt || dataEntradaDe(id), shippedAt: it.shippedAt };
+      };
+
+      // Passo 1: duplicados (não-brinde)
+      grupos.forEach(grupo => {
+        grupo.sort((a, b) => (a[1].updatedAt || '').localeCompare(b[1].updatedAt || ''));
+        const [idBase, itBase] = grupo[0];
+        // O mais antigo só normaliza o formato (não precisa de código novo:
+        // é ele quem "fica" com o código original do grupo).
+        if (!App._loteFormatoOk(itBase.lote)) {
+          const limpo = String(itBase.lote).replace(/[^A-Za-z0-9]/g, '');
+          if (limpo) { targets[idBase] = limpo; ocupados.add(limpo); }
+        }
+        grupo.slice(1).forEach(([id, it]) => { targets[id] = gerarUnico(baseDe(id, it)); });
+      });
+
+      // Passo 2: resto fora do padrão (não-brinde, ainda sem alvo). Quem tem
+      // código só normaliza (tirar separador não junta 2 códigos distintos —
+      // a posição dos campos é fixa); quem NÃO tem código nenhum (item antigo
+      // de "Cadastro inicial") ganha um novo, garantido único.
+      Object.entries(estoque).forEach(([id, it]) => {
+        if (targets[id] || App._isBrindeEstoque(it) || App._loteFormatoOk(it.lote)) return;
+        const limpo = String(it.lote || '').replace(/[^A-Za-z0-9]/g, '');
+        if (limpo && !ocupados.has(limpo)) { targets[id] = limpo; ocupados.add(limpo); }
+        else targets[id] = gerarUnico(baseDe(id, it));
+      });
+
+      // Passo 3: brindes — sempre realinhados com o código FINAL do item-pai
+      // (o que foi decidido acima, ou o atual, se o pai não mudou).
+      const porReqId = {};
+      Object.entries(estoque).forEach(([id, it]) => { if (it.reqId) porReqId[it.reqId] = id; });
+      Object.entries(estoque).forEach(([id, it]) => {
+        if (!App._isBrindeEstoque(it)) return;
+        const r = it.reqId ? (State.requests || {})[it.reqId] : null;
+        const parentEstId = r?.brindeDeReqId ? porReqId[r.brindeDeReqId] : null;
+        if (!parentEstId) return; // sem pai identificável — não mexe
+        const parentLoteFinal = targets[parentEstId] || (estoque[parentEstId] || {}).lote;
+        if (!parentLoteFinal) return;
+        const alvo = App._loteBrinde(parentLoteFinal);
+        if (it.lote !== alvo) targets[id] = alvo;
+      });
+
+      const ids = Object.keys(targets);
+      const ops = [];
+      ids.forEach(id => ops.push(DB.set(`estoque/${id}/lote`, targets[id])));
+
+      // Sincroniza a movimentação com o código FINAL do item de estoque dela
+      // — não só a dos itens que mudaram agora: movimento antigo podia ter
+      // ficado com um código velho (ex.: legado "LOTE-000N") mesmo com o item
+      // já certo. Só grava onde está realmente diferente.
+      let nMov = 0;
+      Object.entries(State.estoqueMov || {}).forEach(([mid, m]) => {
+        if (!m.estoqueId) return;
+        const loteFinal = targets[m.estoqueId] || (estoque[m.estoqueId] || {}).lote;
+        if (loteFinal && m.lote !== loteFinal) { ops.push(DB.set(`estoqueMov/${mid}/lote`, loteFinal)); nMov++; }
+      });
+
+      if (!ops.length) { toast('Nada pra corrigir.'); return; }
+      await Promise.all(ops);
+
+      toast(`✓ ${ids.length} lote(s) e ${nMov} movimentação(ões) corrigido(s).`);
+      App._logActivity?.('Estoque', 'Códigos de lote corrigidos', `${ids.length} item(ns) · ${nMov} movimentação(ões)`);
+      App.renderCodigosTab?.();
+      App.renderEstoque?.();
+    } catch (e) {
+      console.error('[lotes] erro ao corrigir', e);
+      toast('Erro ao corrigir lotes. Veja o console.', 'error');
+    } finally {
+      if (btn) { btn.innerHTML = orig; btn.disabled = false; }
+    }
+  },
 
   // Item de estoque que entrou como brinde de uma compra (badge de lote roxo)
   _isBrindeEstoque(item) {
@@ -8500,11 +9548,44 @@ const App = {
         // valor, valorTotal, parcelas, formaPagamento: NÃO tocados (dinheiro travado)
       };
       await DB.update(`requests/${reqId}`, reqUpd);
-      // Reconstrói o lote: remove estoque auto antigo + flag, recria com dados novos
-      await App._removerEstoqueAutoDoReq(reqId);
-      if (State.requests?.[reqId]) State.requests[reqId].estoqueProcessado = null;  // evita race do listener
-      const rFull = { ...(State.requests || {})[reqId], ...reqUpd, status: 'Comprado', origemEstoque: true };
-      await App._processarCompraEstoque(reqId, rFull);
+
+      // Se o lote JÁ TEVE consumo real (alguma solicitação enviou item a
+      // partir dele), não dá pra derrubar e recriar: o item de estoque
+      // ganharia um id novo e todas essas saídas ficariam órfãs (foi assim
+      // que um lote de 50 pilhas com 8 enviadas virou "entrada de 42, zero
+      // saídas"). Nesse caso atualiza o lote NO LUGAR, mantendo o mesmo id:
+      // o histórico continua ligado e o saldo é recalculado como
+      // comprado − já saiu.
+      const eidExistente = Object.entries(State.estoque || {})
+        .find(([, it]) => it.reqId === reqId && it.auto)?.[0] || null;
+      const { total: jaSaiu } = App._saidasExternasDoLote(eidExistente);
+
+      if (eidExistente && jaSaiu > 0) {
+        const comprada = parseFloat(qtd) || 0;
+        const saldo    = Math.max(0, comprada - jaSaiu);
+        await DB.update(`estoque/${eidExistente}`, {
+          grupo, subgrupo, produto, fornecedor, quantidade: saldo,
+          updatedAt: new Date().toISOString()
+        });
+        // Realinha o movimento de ENTRADA (quantidade comprada) sem tocar nas saídas
+        const entradaMov = Object.entries(State.estoqueMov || {})
+          .find(([, m]) => m.estoqueId === eidExistente && m.tipo === 'entrada');
+        if (entradaMov) {
+          await DB.update(`estoqueMov/${entradaMov[0]}`, {
+            qtd: comprada, saldo: comprada, produto, grupo, subgrupo,
+            data: data + 'T00:00:00.000Z'
+          });
+        }
+        if (jaSaiu > comprada) {
+          toast(`Atenção: já saíram ${jaSaiu} un. deste lote, mais que as ${comprada} informadas.`, 'error');
+        }
+      } else {
+        // Sem consumo: reconstrói do zero, como antes.
+        await App._removerEstoqueAutoDoReq(reqId);
+        if (State.requests?.[reqId]) State.requests[reqId].estoqueProcessado = null;  // evita race do listener
+        const rFull = { ...(State.requests || {})[reqId], ...reqUpd, status: 'Comprado', origemEstoque: true };
+        await App._processarCompraEstoque(reqId, rFull);
+      }
 
       toast('✓ Entrada de estoque atualizada.');
       App.closeEstoqueForm();
@@ -8851,7 +9932,7 @@ const App = {
       App.renderUnitsDropdown();
       // Unidade: no boot o topbar mostra o nome antes dos dados chegarem do Firebase
       // (mesma razão do comentário de 'groups' logo abaixo) — corrige assim que chegam.
-      if (!State.adminUser && State.currentUnit) {
+      if (State.currentUnit && document.getElementById('screen-request')?.classList.contains('active')) {
         const nome = document.getElementById('topbar-unit-name');
         if (nome) nome.textContent = State.units[State.currentUnit] || '—';
       }
@@ -8860,9 +9941,11 @@ const App = {
       State.unitSetores = v || {};
       // Mesma razão do listener de 'groups': no boot (unidade recarregando a página) o
       // formulário monta antes dos setores chegarem do Firebase — repopula quando chegam.
-      if (!State.adminUser && State.currentUnit && document.getElementById('screen-request')?.classList.contains('active')) {
+      if (State.currentUnit && document.getElementById('screen-request')?.classList.contains('active')) {
         const cur = document.getElementById('req-setor')?.value || '';
         App._popularSelectSetor('req-setor', State.currentUnit, cur);
+        // Área do Cliente: refaz o passo do setor com a lista que acabou de chegar
+        if (!document.getElementById('ac-p-nova')?.hidden) App.clienteNovaInicio?.();
       }
     });
     safeListener('groups',    v => {
@@ -8874,7 +9957,7 @@ const App = {
       // Firebase (listener é assíncrono), então o painel nasce vazio. Remonta
       // aqui quando os dados chegam — só se nada foi escolhido ainda, pra não
       // perder a seleção em andamento do usuário.
-      else if (!State.currentType) App.buildRequestPanel?.();
+      if (!State.currentType && document.getElementById('screen-request')?.classList.contains('active')) App.buildRequestPanel?.();
     });
     safeListener('groupMeta', v => {
       State.groupMeta = v||{};
@@ -8882,7 +9965,7 @@ const App = {
       // Mesma razão do listener de 'groups': o painel da unidade é montado no boot,
       // antes deste listener responder. Sem remontar aqui, grupo marcado como
       // "interno" (que só o admin pode solicitar) continua aparecendo pra unidade.
-      else if (!State.currentType) App.buildRequestPanel?.();
+      if (!State.currentType && document.getElementById('screen-request')?.classList.contains('active')) App.buildRequestPanel?.();
     });
     safeListener('subOpts',   v => { State.subOpts  =v||{}; });
     safeListener('subgroups', v => { State.subgroups=v||{}; if(State.adminUser) App.renderSubgroupsAdmin?.(); });
@@ -8891,7 +9974,12 @@ const App = {
     safeListener('config',    v => { State.config   =v||{}; App._migrarGestorLegacy?.(); App._syncGestorField?.(); });
     safeListener('requests',  v => {
       State.requests=v||{};
+      // Área do Cliente aberta: a linha do tempo acompanha em tempo real
+      if (document.getElementById('screen-request')?.classList.contains('active')) App.renderCliente?.();
       App._migrarNomeConsertoRequests?.();
+      App._migrarSolicitacoesConsertoPontuais?.();
+      App._migrarModeloConserto?.();
+      App._repararLotePilhaAA?.();
       App.updatePendingBadge();
       App.populateDashFilters();
       if (State.adminUser) {
@@ -8911,6 +9999,9 @@ const App = {
     });
     safeListener('estoqueMov', v => {
       State.estoqueMov = v || {};
+      // Último dos 3 nós que o reparo do lote de Pilha AA precisa (requests
+      // chega antes de estoque/estoqueMov) — daqui ele consegue rodar de fato.
+      App._repararLotePilhaAA?.();
       const tab = document.querySelector('.tab-panel.active');
       if (tab?.id === 'tab-estoque') App.renderEstoque();
       if (tab?.id === 'tab-settings') App.renderCodigosTab();
@@ -9107,7 +10198,9 @@ const App = {
   async seedDefaults() {
     const ue=await DB.get('units');    if (!ue) for (const u of DEFAULTS.units)  await DB.push('units',u);
     const ge=await DB.get('groups');   if (!ge) for (const g of DEFAULTS.groups) await DB.push('groups',g);
-    const ae=await DB.get('admins');   if (!ae) for (const [u,p] of Object.entries(DEFAULTS.admins)) await DB.set(`admins/${u}`,p);
+    // Sem semente de admin: o cadastro de usuários é da casca (index.html).
+    // Plantar o administrador padrão antigo aqui abriria uma conta de senha
+    // conhecida se o nó admins fosse esvaziado.
   },
 
   init() {
@@ -9128,7 +10221,7 @@ const App = {
     document.getElementById('edit-item-value').addEventListener('keydown',e=>{ if(e.key==='Enter') App.confirmEditItem(); });
 
     // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta ao Dashboard);
-    // passo 3, sem pop-up e já no Dashboard, volta para a UniLAMIC TI
+    // passo 3, sem pop-up e já no Dashboard, volta para a Home
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
 
@@ -9162,7 +10255,7 @@ const App = {
         return;
       }
 
-      // Já no Dashboard sem pop-up: sai do Financeiro e volta para a UniLAMIC TI
+      // Já no Dashboard sem pop-up: sai do Financeiro e volta para a Home
       App.backToCompras();
     });
 
@@ -9193,7 +10286,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const boot = () => {
     App.initListeners();
     App.seedDefaults();
-    if (State.adminUser) {
+    // Veio da "Tela de Unidade" da casca: mesmo com sessão de admin, quem
+    // pediu foi o formulário de solicitação daquela unidade — não o painel.
+    // Vai na URL de propósito: um flag salvo poderia sobrar no navegador e
+    // prender no formulário quem abre o Financeiro pelo caminho normal.
+    let modoUnidade = false;
+    try {
+      modoUnidade = new URLSearchParams(location.search).get('modo') === 'unidade'
+                    && !!State.currentUnit;
+    } catch (e) {}
+    if (State.adminUser && !modoUnidade) {
       App.goTo('screen-admin'); App.renderAdminPanels(); App._restoreAdminTab(); App.resetIdle();
     } else {
       // Unidade escolhida na casca: monta e abre o formulário direto
@@ -9203,6 +10305,8 @@ document.addEventListener('DOMContentLoaded', () => {
       App.buildRequestPanel?.();
       App.goTo('screen-request');
       App.restoreRequestForm?.();
+      // Área do Cliente: quem está logado (Firebase Auth) e os pedidos dele
+      App._carregarCliente?.();
     }
   };
   if (window._firebaseReady) boot();
@@ -9212,7 +10316,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Substitua a última linha do script.js por este ouvinte de mensagens seguro:
 window.addEventListener('message', function(event) {
-  if (event.data === 'fecharInventario' || event.data === 'fecharGeradorPDF') {
+  if (event.data === 'fecharInventario') {
     App.backToCompras();
   }
 });
@@ -9225,6 +10329,7 @@ window.App = App;
 
 /* ── Sidebar hambúrguer ──────────────────────── */
 App.toggleSidebar = function() {
+  App._sbAutoRecolhida = false;   // a pessoa mexeu na barra: respeita a escolha dela
   const sb   = document.getElementById('main-sidebar');
   const main = document.querySelector('.admin-main');
   if (!sb) return;
@@ -9247,77 +10352,4 @@ App.toggleSidebar = function() {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-})();
-
-/* ── Live search + mini-KPIs em Solicitações ─── */
-(function() {
-  /* Wrap renderRequests: chama o original e depois aplica busca e KPIs */
-  const _orig = App.renderRequests.bind(App);
-  App.renderRequests = function() {
-    _orig();   // já aplica a busca ao vivo (req-live-search) no próprio conjunto filtrado
-    _updateReqKpis();
-  };
-
-  function _updateReqKpis() {
-    const all = Object.values(State.requests || {});
-    if (!all.length) return;
-
-    /* Respeita filtro de data */
-    const from = document.getElementById('req-date-from')?.value || '';
-    const to   = document.getElementById('req-date-to')?.value   || '';
-    let reqs = all;
-    if (from) reqs = reqs.filter(r => (r.createdAt||'').substring(0,10) >= from);
-    if (to)   reqs = reqs.filter(r => (r.createdAt||'').substring(0,10) <= to);
-
-    /* Solicitações por unidade */
-    const byUnit = {};
-    reqs.forEach(r => { const u = r.unitName||'?'; byUnit[u] = (byUnit[u]||0)+1; });
-    const uArr = Object.entries(byUnit).sort((a,b) => b[1]-a[1]);
-    _s('rk-sol-max',   uArr[0]?.[0]     || '—');
-    _s('rk-sol-max-n', uArr[0]    ? uArr[0][1]    + ' solicitações' : '');
-    _s('rk-sol-min',   uArr.at(-1)?.[0] || '—');
-    _s('rk-sol-min-n', uArr.at(-1) ? uArr.at(-1)[1] + ' solicitação(ões)' : '');
-
-    /* Compras por unidade */
-    const bought = reqs.filter(r => r.status === 'Comprado');
-    const byBuy  = {};
-    bought.forEach(r => { const u = r.unitName||'?'; byBuy[u] = (byBuy[u]||0)+1; });
-    const bArr = Object.entries(byBuy).sort((a,b) => b[1]-a[1]);
-    _s('rk-buy-max',   bArr[0]?.[0]     || '—');
-    _s('rk-buy-max-n', bArr[0]    ? bArr[0][1]    + ' compras' : '');
-    _s('rk-buy-min',   bArr.at(-1)?.[0] || '—');
-    _s('rk-buy-min-n', bArr.at(-1) ? bArr.at(-1)[1] + ' compra(s)' : '');
-
-    /* Grupo mais solicitado */
-    const byGrp = {};
-    reqs.forEach(r => { const g = App._displayGroupName(r.groupName); byGrp[g] = (byGrp[g]||0)+1; });
-    const gArr = Object.entries(byGrp).sort((a,b) => b[1]-a[1]);
-    _s('rk-grp-top',   gArr[0]?.[0] || '—');
-    _s('rk-grp-top-n', gArr[0] ? gArr[0][1] + ' solicitações' : '');
-
-    /* Fornecedor com mais compras */
-    const bySup = {};
-    bought.forEach(r => {
-      const s = r.fornecedor || r.supplier || '—';
-      if (s && s !== '—') bySup[s] = (bySup[s]||0)+1;
-    });
-    const sArr = Object.entries(bySup).sort((a,b) => b[1]-a[1]);
-    _s('rk-sup-top',   sArr[0]?.[0] || '—');
-    _s('rk-sup-top-n', sArr[0] ? sArr[0][1] + ' compra(s)' : '');
-
-    /* Forma de pagamento mais/menos usada (compras). Sem valor salvo = Dinheiro (default). */
-    const lblPag = { dinheiro: 'Dinheiro', boleto: 'Boleto', cartao: 'Cartão' };
-    const byPag = {};
-    bought.forEach(r => { const p = r.formaPagamento || 'dinheiro'; byPag[p] = (byPag[p]||0)+1; });
-    const pArr = Object.entries(byPag).sort((a,b) => b[1]-a[1]);
-    _s('rk-pag-max',   pArr[0]    ? lblPag[pArr[0][0]]    || pArr[0][0]    : '—');
-    _s('rk-pag-max-n', pArr[0]    ? pArr[0][1]    + ' compra(s)' : '');
-    _s('rk-pag-min',   pArr.at(-1) ? lblPag[pArr.at(-1)[0]] || pArr.at(-1)[0] : '—');
-    _s('rk-pag-min-n', pArr.at(-1) ? pArr.at(-1)[1] + ' compra(s)' : '');
-  }
-
-  function _s(id, val) {
-    const el = document.getElementById(id);
-    if (el) el.textContent = val;
-  }
 })();

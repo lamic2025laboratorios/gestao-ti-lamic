@@ -1,0 +1,401 @@
+/* ══════════════════════════════════════════════════════════
+   Gestão TI — casca do sistema
+   O visual base (variáveis, tipografia, botões, telas de login,
+   sidebar) vem do finan_style.css, que é o design system do
+   projeto. Aqui ficam só os ajustes desta casca.
+   ══════════════════════════════════════════════════════════ */
+@import url('finan_style.css');
+
+/* ── Módulos em iframe ocupam a área toda, sem borda ── */
+.iframe-container {
+  width: 100%;
+  height: 100vh;
+  border: none;
+  display: block;
+}
+
+/* O painel de um módulo não tem o respiro dos painéis comuns:
+   quem cuida do espaçamento é a página de dentro. */
+#tab-financeiro, #tab-inventario {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Módulo aberto = tela cheia. Vale só para a aba ATIVA, senão um
+   painel escondido fica fixo por cima dos outros. */
+.admin-layout.hide-master-sidebar #tab-financeiro.active,
+.admin-layout.hide-master-sidebar #tab-inventario.active {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+}
+/* Painel não-ativo nunca aparece, mesmo com as regras acima */
+.admin-layout.hide-master-sidebar .tab-panel:not(.active) { display: none !important; }
+
+/* Com um módulo aberto, quem manda na navegação é a sidebar de dentro:
+   a da casca sai de cena para não aparecerem duas. O caminho de volta
+   é o "Voltar ao menu principal", no menu da conta de cada módulo. */
+.admin-layout.hide-master-sidebar > .sidebar,
+.admin-layout.hide-master-sidebar #main-sidebar { display: none !important; }
+.admin-layout.hide-master-sidebar .admin-main { margin-left: 0 !important; width: 100% !important; }
+
+/* ── Menu da conta: o item de voltar não é destrutivo ── */
+.sb-user-menu-item:not(.danger):hover {
+  background: var(--surf-2);
+  color: var(--blue-500);
+}
+
+
+/* MODULO HOME (Wiki) + CONFIGURACOES DA HOME - CSS
+   Cole no fim do style.css do repositorio. */
+#screen-home.active { display: flex; align-items: center; justify-content: center; }
+.logs-nav-mid { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.logs-nav-cal { border: 1px solid var(--surf-border); border-radius: 8px; padding: 6px 10px; font-size: .82rem; color: var(--ink-700, #1a3a6b); cursor: pointer; background: #fff; }
+.logs-modo-toggle { display: inline-flex; border: 1px solid var(--surf-border); border-radius: 999px; overflow: hidden; }
+.logs-modo-toggle button { border: none; background: #fff; color: var(--ink-500, #445570); padding: 6px 14px; font-size: .78rem; font-weight: 700; cursor: pointer; transition: all .15s var(--ease); }
+.logs-modo-toggle button.active { background: var(--blue-500); color: #fff; }
+#tab-inventario.active {
+  display: block !important;
+}
+.fin-only { display: none !important; }
+#nav-grp-financeiro.show-badge .nav-badge { display: inline-flex; }
+.nav-subgroup { display: none; flex-direction: column; }
+.nav-sub-item svg.ni-ico { width: 17px; }
+.perfil-voltar {
+  display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--surf-border);
+  background: #fff; color: var(--ink-700); border-radius: var(--r-sm); padding: 7px 13px;
+  font-size: .82rem; font-weight: 700; cursor: pointer; margin-bottom: 16px; transition: all .15s var(--ease);
+}
+.perfil-voltar:hover { background: var(--ink-900); color: #fff; border-color: var(--ink-900); }
+#tab-perfil .perfil-layout { display: flex; gap: 28px; align-items: flex-start; }
+.perfil-side { flex: 0 0 300px; display: flex; flex-direction: column; gap: 14px; }
+.perfil-card { background: var(--surf-2); border-radius: var(--r-xl); padding: 22px; }
+.perfil-avatar {
+  width: 82px; height: 82px; border-radius: 50%; margin-bottom: 14px;
+  background: linear-gradient(135deg, var(--blue-400), var(--blue-500)); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 2rem;
+}
+.perfil-nome { font-size: 1.15rem; font-weight: 800; color: var(--blue-500); }
+.perfil-user { font-size: .85rem; color: var(--ink-400); margin-bottom: 14px; }
+.perfil-stats { display: flex; flex-direction: column; gap: 4px; font-size: .84rem; color: var(--ink-700); }
+.perfil-stats span { color: var(--ink-500); }
+.perfil-stats b { color: var(--ink-900); }
+.perfil-nav { display: flex; flex-direction: column; gap: 8px; }
+.perfil-nav-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: 1px solid var(--surf-border); background: var(--surf-0); color: var(--ink-900);
+  border-radius: var(--r-lg); padding: 12px 16px; font-size: .9rem; font-weight: 600;
+  cursor: pointer; transition: all .15s var(--ease);
+}
+.perfil-nav-item:hover { border-color: var(--blue-400); }
+.perfil-nav-item.active { background: var(--surf-2); border-color: var(--surf-border); }
+.perfil-main { flex: 1; min-width: 0; }
+.perfil-h2 { font-family: 'Rajdhani', sans-serif; font-size: 1.9rem; font-weight: 700; color: var(--ink-900); margin: 0 0 14px; }
+.perfil-txt { font-size: .92rem; line-height: 1.6; color: var(--ink-700); }
+.perfil-txt.vazio { color: var(--ink-400); }
+.perfil-dados { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
+.perfil-linha { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--surf-border); font-size: .86rem; }
+.perfil-linha span { color: var(--ink-500); }
+.perfil-linha b { color: var(--ink-900); }
+.perfil-ativ { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--surf-border); }
+.perfil-ativ-ico {
+  flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+}
+.perfil-ativ-ico.acao { background: #fffbeb; color: #b45309; }
+.perfil-ativ-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.perfil-ativ-txt strong { font-size: .88rem; color: var(--ink-900); }
+.perfil-ativ-txt small { font-size: .76rem; color: var(--ink-400); }
+.perfil-ativ-data { color: var(--ink-300) !important; }
+  #tab-perfil .perfil-layout { flex-direction: column; }
+  .perfil-side { flex: none; width: 100%; }
+.perfil-main {
+  background: var(--surf-0); border: 1px solid var(--surf-border);
+  border-radius: var(--r-xl); padding: 26px 28px;
+}
+.perfil-card { background: var(--surf-0); border: 1px solid var(--surf-border); }
+.perfil-avatar { width: 96px; height: 96px; font-size: 2.3rem; }
+.perfil-nome { font-size: 1.3rem; }
+.perfil-user { font-size: .95rem; }
+.perfil-stats { font-size: .95rem; }
+.perfil-nav-item { font-size: 1rem; }
+.perfil-h2 { font-size: 2.05rem; }
+.perfil-txt, .perfil-linha { font-size: 1rem; }
+.perfil-ativ-txt strong, .perfil-link { font-size: .98rem; }
+.perfil-filtro {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--surf-border); background: var(--surf-0); color: var(--ink-500);
+  border-radius: 999px; padding: 7px 16px; font-size: .92rem; font-weight: 700; cursor: pointer;
+  transition: all .15s var(--ease);
+}
+.perfil-filtro:hover { border-color: var(--blue-400); color: var(--blue-500); }
+.perfil-filtro.active { background: var(--ink-900); border-color: var(--ink-900); color: #fff; }
+.perfil-filtro-n { background: var(--surf-2); color: var(--ink-500); border-radius: 999px; padding: 0 7px; font-size: .8rem; }
+.perfil-filtro.active .perfil-filtro-n { background: rgba(255,255,255,.22); color: #fff; }
+.perfil-lista-scroll {
+  max-height: 460px; overflow-y: auto; padding-right: 8px;
+  border: 1px solid var(--surf-border); border-radius: var(--r-md); padding: 4px 14px;
+}
+.rqs-neg .rqs-dot { background: var(--red); }
+.rqs-neg { color: var(--red); }
+
+/* ── Home > Configurações: Grupos+Subgrupos / Unidades+Setores num card só ── */
+.hc-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 6px; }
+.hc-2col-item { min-width: 0; }
+.hc-2col-item:first-child { padding-right: 28px; border-right: 1px solid var(--surf-border-soft); }
+.hc-2col-title { font-size: .8rem; font-weight: 700; color: var(--ink-500); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 8px; }
+@media (max-width: 900px) {
+  .hc-2col { grid-template-columns: 1fr; gap: 20px; }
+  .hc-2col-item:first-child { padding-right: 0; border-right: none; border-bottom: 1px solid var(--surf-border-soft); padding-bottom: 20px; }
+}
+
+/* nav-item escondido por falta de permissão */
+.nav-item.hidden { display: none !important; }
+
+/* ══════════════════════════════════════════════════════════
+   TELA DE UNIDADE — mesmo visual da seleção de unidade do
+   Contador de Pacientes v.2. Os dois projetos compartilham o
+   design system (finan_style.css), então aqui vêm só as regras
+   de layout daquela tela; as cores e raios saem das variáveis
+   que já existem.
+   ══════════════════════════════════════════════════════════ */
+#screen-unidade.active {
+  display: flex; align-items: center; justify-content: center;
+}
+.unit-screen {
+  position: relative; min-height: 100vh;
+  padding: 32px 20px; background: var(--navy-900); overflow: hidden;
+}
+.unit-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background: radial-gradient(ellipse at 20% 20%, #0d2040 0%, #060d1a 60%);
+}
+.unit-bg-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(42,104,212,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(42,104,212,.06) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+.unit-glow { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; }
+.unit-glow.g1 { width: 600px; height: 600px; top: -220px; left: -160px; background: rgba(26,91,191,.18); }
+.unit-glow.g2 { width: 500px; height: 500px; bottom: -170px; right: -110px; background: rgba(0,184,162,.10); }
+
+@keyframes uniCardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.unit-login-wrap {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; align-items: center;
+  width: 100%; max-width: 440px;
+}
+.uni-wrap { max-width: 760px; }
+.unit-login-logo {
+  width: 300px; max-width: 78vw; height: auto; margin-bottom: 20px;
+  animation: uniCardIn .35s var(--ease);
+}
+.unit-login-tagline {
+  font-size: .88rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--gray-400); margin-bottom: 32px; text-align: center;
+}
+.unit-login-footer { margin-top: 24px; font-size: .72rem; color: var(--gray-500); text-align: center; }
+
+/* Os dois cards de destino */
+.uni-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px; width: 100%;
+}
+/* Com um card só, o grid o esticaria por toda a largura da tela */
+.uni-cards-1 { max-width: 420px; margin: 0 auto; }
+.uni-card {
+  display: flex; align-items: center; gap: 16px; text-align: left;
+  padding: 24px 22px; cursor: pointer; font-family: inherit;
+  background: var(--surf-0); border: 1px solid rgba(255,255,255,.06);
+  border-radius: var(--r-2xl); box-shadow: var(--shadow-lg);
+  transition: transform .16s var(--ease), box-shadow .16s var(--ease), border-color .16s var(--ease);
+  animation: uniCardIn .35s var(--ease) .05s backwards;
+}
+.uni-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--blue-400);
+  box-shadow: 0 12px 30px var(--blue-glow);
+}
+.uni-card-ico {
+  flex: 0 0 52px; width: 52px; height: 52px; border-radius: var(--r-lg);
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, var(--navy-600), var(--navy-700)); color: #fff;
+}
+.uni-card-ico svg { width: 24px; height: 24px; }
+.uni-card-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.uni-card-txt strong {
+  font-family: 'Rajdhani', 'Inter', sans-serif;
+  font-size: 1.28rem; font-weight: 700; color: var(--ink-900); letter-spacing: .01em;
+}
+.uni-card-txt small { font-size: .84rem; color: var(--ink-500); }
+.uni-card-txt .uni-card-unidade { margin-top: 4px; font-weight: 700; color: var(--blue-500); }
+.uni-card-seta { width: 20px; height: 20px; flex-shrink: 0; color: var(--ink-300); transition: transform .16s var(--ease), color .16s var(--ease); }
+.uni-card:hover .uni-card-seta { color: var(--blue-500); transform: translateX(3px); }
+
+/* Botão de sair, no canto da tela */
+.uni-sair {
+  position: absolute; top: 20px; right: 22px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px; cursor: pointer; font-family: inherit;
+  font-size: .82rem; font-weight: 700; color: var(--gray-300);
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+  border-radius: var(--r-sm); transition: all .15s var(--ease);
+}
+.uni-sair:hover { background: rgba(255,255,255,.13); color: #fff; }
+
+@media (max-width: 620px) {
+  .uni-cards { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unit-login-logo, .uni-card { animation: none; }
+}
+
+/* ══════════════════════════════════════════════════════════
+   CABEÇALHO PADRÃO DE POP-UP — faixa azul em gradiente com a
+   borda navy embaixo. É o padrão de TODO pop-up novo do
+   sistema, salvo pedido em contrário.
+
+   As regras vivem aqui porque a casca carrega só style.css +
+   finan_style.css.
+   ══════════════════════════════════════════════════════════ */
+.modal-header-azul {
+  background: linear-gradient(135deg, #1e3a5f 0%, #2f5788 50%, #4a76ab 100%);
+  border-bottom: 4px solid #1e3a5f;
+  color: #fff;
+  padding: 16px 22px;
+}
+.modal-header-azul .modal-header-title {
+  font-size: 1rem; font-weight: 700; letter-spacing: .02em; color: #fff;
+}
+.modal-header-azul-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.modal-header-azul-sub { font-size: .78rem; color: #c7d7ea; margin-top: 1px; }
+.modal-header-azul-avatar {
+  width: 38px; height: 38px; border-radius: 9px; flex-shrink: 0;
+  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2);
+  display: flex; align-items: center; justify-content: center; color: #bcdcfb;
+}
+.modal-close-btn {
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; color: rgba(255,255,255,.7);
+  cursor: pointer; padding: 4px 8px; border-radius: 5px; line-height: 1;
+  font-family: inherit; transition: background .15s, color .15s;
+}
+.modal-close-btn svg { width: 16px; height: 16px; }
+.modal-close-btn:hover { background: rgba(255,255,255,.15); color: #fff; }
+
+/* ── Tela de carregamento do login ── */
+/* Acima do 9999 dos módulos em tela cheia — senão o iframe do Financeiro
+   ou do Inventário fica por cima da tela de carregamento. */
+.login-loading {
+  position: fixed; inset: 0; z-index: 10010;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(6, 13, 26, .82); backdrop-filter: blur(3px);
+}
+.login-loading-box { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.login-spinner {
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.18);
+  border-top-color: var(--blue-400);
+  animation: loginGira .7s linear infinite;
+}
+@keyframes loginGira { to { transform: rotate(360deg); } }
+.login-loading-txt { font-size: .9rem; font-weight: 600; color: #e6eefb; letter-spacing: .02em; }
+@media (prefers-reduced-motion: reduce) {
+  .login-spinner { animation-duration: 2s; }
+}
+
+/* Variante usada ao entrar num módulo, sair do sistema ou voltar ao menu:
+   azul cheio por cima de tudo, para não se ver a troca de tela por baixo. */
+.login-loading.mod {
+  background: linear-gradient(135deg, #0b1f3d 0%, #14315c 55%, #1d4478 100%);
+  backdrop-filter: blur(10px);
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   CONFIGURAÇÕES — mesmo visual de Configurações do Supervisão
+   (sistema-supervisao: painel.css + telas.css + supervisao.css).
+   As variáveis ficam presas ao #sx para não mudar o resto da casca.
+   ══════════════════════════════════════════════════════════ */
+#sx{
+  --navy:#0b2147; --navy-2:#13306a; --surface:#ffffff; --soft:#f6f8fc; --surface-low:#f1f5fd;
+  --ink:#0f1b33; --ink-2:#46546e; --muted:#6a7891; --line:#e3e8f1; --axis:#cfd7e4;
+  --brand:#1f5bd0; --brand-ink:#ffffff; --brand-50:#ecf2fd; --brand-100:#d5e2fa;
+  --good:#148841; --bad:#c23535;
+  --shadow-soft:0 1px 2px rgba(15,27,51,.04),0 6px 20px -8px rgba(15,27,51,.14);
+  --radius:16px; --radius-md:12px;
+  --f-display:"Sora","Inter",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow-soft); background:var(--surface);
+  color:var(--ink); font-family:var(--f-body); font-size:14px; line-height:1.5;
+}
+#sx h2,#sx h3{font-family:var(--f-display);margin:0;color:var(--navy)}
+.sx-in{padding:22px 24px 26px;display:grid;gap:16px}
+.sx-head{display:flex;justify-content:space-between;gap:16px;align-items:start}
+.sx-head h2{font-size:20px;display:inline-flex;align-items:center;gap:6px}
+.sx-head p,.sx-sub{color:var(--ink-2);margin:4px 0 0;font-size:13.5px}
+.sx-tabs{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:2px}
+.sx-tabs button{font:600 13.5px var(--f-body);color:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:#fff;cursor:pointer}
+.sx-tabs button:hover{color:var(--brand);border-color:var(--brand-100)}
+.sx-tabs button[aria-selected=true]{background:var(--navy-2);border-color:var(--navy-2);color:#fff}
+.sx-tabs button[hidden]{display:none}
+.sx-p{display:grid;gap:14px}
+.sx-p[hidden],.sx-box[hidden],#sx [hidden]{display:none}
+.sx-p h3{font-size:15px;margin-top:6px;display:flex;align-items:center;gap:6px}
+.sx-tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-md)}
+#sx table{border-collapse:collapse;width:100%;font-size:13px}
+#sx th,#sx td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+#sx th{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:#f1f4fa;color:#5b6884}
+#sx tr:last-child td{border-bottom:0}
+.sx-tbl button{font:600 12px var(--f-body);color:var(--brand);background:none;border:1px solid var(--line);border-radius:8px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+.sx-tbl select{font:500 12.5px var(--f-body);color:var(--ink);border:1px solid var(--axis);border-radius:8px;padding:4px 8px;background:var(--surface)}
+.sx-tbl .sx-danger{color:var(--bad);border-color:#f5c2c2}
+.sx-tbl .sx-nome{border:0;padding:0;font:600 13px var(--f-body);color:var(--ink);text-align:left}
+.sx-tbl .sx-nome:hover{color:var(--brand);text-decoration:underline}
+.sx-av{color:var(--bad);font-weight:600;margin:0}
+.sx-av:empty{display:none}
+.sx-okt{color:var(--good);font-weight:600}
+.flat{color:var(--muted)}
+.sx-form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.sx-form label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.sx-form input,.sx-form select,.sx-inp{font:500 14px var(--f-body);color:var(--ink);border:1px solid var(--axis);border-radius:10px;padding:8px 10px;background:var(--surface);width:100%}
+.sx-form input:focus,.sx-form select:focus,.sx-inp:focus{outline:2px solid var(--brand-100);border-color:var(--brand)}
+.sx-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sx-acts .sx-inp{flex:1;min-width:180px;width:auto}
+.sx-b,.sx-b2{font:600 13.5px var(--f-body);border-radius:10px;padding:9px 16px;cursor:pointer;display:inline-flex;align-items:center}
+.sx-b{background:var(--brand);color:var(--brand-ink);border:0}
+.sx-b:hover{filter:brightness(1.1)}
+.sx-b2{background:var(--surface);color:var(--brand);border:1px solid var(--line)}
+.sx-danger{color:var(--bad)}
+.sx-msg{font-size:13px;font-weight:600}
+.sx-box{border:1px solid var(--line);border-radius:var(--radius-md);padding:14px 16px;display:grid;gap:10px}
+.sx-box p{margin:0;color:var(--ink-2);font-size:13.5px}
+.sx-acs{white-space:nowrap}
+.sx-nivel{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--brand-50);color:var(--brand)}
+.sx-nivel.n-admin{background:#0b2147;color:#fff}.sx-nivel.n-bloqueado{background:#fde8e8;color:var(--bad)}.sx-nivel.n-pendente{background:#fff3cd;color:#8a6100}
+.sx-pend td{background:#fff8e6}
+.sx-bloq td{color:var(--muted)}
+.sx-perm td{white-space:normal}
+.sx-perm td:first-child{min-width:260px}
+.sx-perm td:first-child .sx-sub{display:block;margin:0;font-size:12px}
+.sx-perm th:not(:first-child),.sx-perm td:not(:first-child){text-align:center;width:120px}
+.sx-pg td{background:#eef2fa!important;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5b6884;text-align:left!important}
+.sx-sw2{display:inline-flex;cursor:pointer;position:relative}
+.sx-sw2 input{position:absolute;opacity:0;width:1px;height:1px}
+.sx-sw2 span{width:38px;height:22px;border-radius:999px;background:#cfd7e4;position:relative;transition:background-color .15s}
+.sx-sw2 span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+.sx-sw2 input:checked + span{background:var(--good)}
+.sx-sw2 input:checked + span::after{transform:translateX(16px)}
+.sx-sw2 input:focus-visible + span{outline:2px solid var(--brand);outline-offset:2px}
+/* Cargos e Unidades dentro do #sx: as listas antigas sem a borda dupla */
+#sx .hc-2col{margin-top:0;gap:16px}
+#sx .hc-2col-item:first-child{padding:14px 16px;border-right:1px solid var(--line)}
+#sx .settings-list-box{border-color:var(--line)}
+@media (max-width:640px){.sx-in{padding:16px}}
+.sx-tbl select.sx-sel-falta{border-color:#f0a3a3;background:#fff6f6;color:var(--bad)}

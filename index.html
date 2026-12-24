@@ -4,12 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gestão TI</title>
-  <link rel="stylesheet" href="style.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/login.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>document.documentElement.classList.add("carregando")</script>
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+             sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
+             browserSessionPersistence, updateProfile }
+      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     const firebaseConfig = {
       apiKey: "AIzaSyDH2gCOq5hbKTzaNVgaAZfKs0MvSTI2QkA",
       authDomain: "lamicdadosti.firebaseapp.com",
@@ -24,6 +30,15 @@
     window._db=db; window._ref=ref; window._set=set; window._push=push;
     window._onValue=onValue; window._update=update; window._remove=remove; window._get=get;
     window._runTransaction=runTransaction;
+    // Login (Firebase Authentication, e-mail e senha) — usado pelo login.js e usuarios.js
+    // Persistência explícita (localStorage / sessionStorage), a MESMA do financeiro.html.
+    // Com o getAuth() padrão o Firebase "move" a sessão pro IndexedDB quando outra
+    // página do sistema abre — a casca via a sessão sumir, deslogava e logava de novo.
+    const auth = initializeAuth(app, { persistence: [browserLocalPersistence, browserSessionPersistence] });
+    window._fb = { config: firebaseConfig, auth, initializeApp, deleteApp, getAuth,
+                   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+                   sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
+                   browserSessionPersistence, updateProfile };
     window._firebaseReady=true;
     document.dispatchEvent(new Event("firebaseReady"));
   </script>
@@ -32,156 +47,115 @@
 </head>
 <body>
 
+<!-- ══ LOGIN E CADASTRO (mesmo layout do Supervisão — login.css / login.js) ══ -->
+<div id="auth" class="au">
+  <div class="au-card">
+    <div class="au-esq">
+      <div class="au-marca"><span class="au-ico" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b>Gestão TI</b> <small>SISTEMA INTEGRADO</small></span></div>
+      <hr class="au-linha">
 
-<!-- ══ TELA 1 — HOME ══ -->
-<div id="screen-home" class="screen active">
-  <div class="home-bg">
-    <div class="home-grid"></div>
-    <div class="home-glow g1"></div>
-    <div class="home-glow g2"></div>
-  </div>
-  <div class="home-card">
-    <!-- METADE ESQUERDA: formulário -->
-    <div class="home-card-left">
-      <div class="home-brand">
-        <div class="brand-mark">
-          <svg viewBox="0 0 44 44" fill="none">
-            <rect width="44" height="44" rx="10" fill="#1a3a6b"/>
-            <rect x="8" y="8" width="12" height="12" rx="3" fill="#4a90d9"/>
-            <rect x="24" y="8" width="12" height="12" rx="3" fill="#4a90d9" opacity=".6"/>
-            <rect x="8" y="24" width="12" height="12" rx="3" fill="#4a90d9" opacity=".6"/>
-            <rect x="24" y="24" width="12" height="12" rx="3" fill="#fff" opacity=".9"/>
-          </svg>
-        </div>
-        <div class="brand-text">
-          <span class="brand-name">Gestão TI</span>
-          <span class="brand-sub">Sistema Integrado</span>
-        </div>
-      </div>
-      <div class="home-divider"></div>
-      <h1 class="home-title">Bem-vindo ao<br/><em>Portal do TI</em></h1>
-      <p class="home-desc">Selecione seu perfil de acesso para continuar</p>
-      <div class="home-btns">
-        <!-- Unidades abrem direto o módulo financeiro, onde vivem a escolha
-             de unidade e o formulário de solicitação -->
-        <button class="btn-portal units" onclick="App.goTo('screen-units-login')">
-          <div class="portal-icon">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 22V12h6v10" stroke="currentColor" stroke-width="2"/></svg>
-          </div>
-          <div class="portal-info">
-            <span class="portal-title">Unidades</span>
-            <span class="portal-desc">Fazer solicitação de compra</span>
-          </div>
-          <svg class="portal-arrow" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2"/></svg>
-        </button>
-        <button class="btn-portal admin" onclick="App.goTo('screen-admin-login')">
-          <div class="portal-icon">
-            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="currentColor" stroke-width="2"/></svg>
-          </div>
-          <div class="portal-info">
-            <span class="portal-title">Administrativo</span>
-            <span class="portal-desc">Gestão, controle e relatórios</span>
-          </div>
-          <svg class="portal-arrow" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2"/></svg>
-        </button>
-      </div>
-      <div class="home-footer">Sistema TI · v2.0</div>
-    </div>
-    <!-- METADE DIREITA: logos -->
-    <div class="home-card-right">
-      <img class="home-logo-main" src="img/LAMIC (VERTICAL).png" alt="LAMIC Laboratório" onerror="this.style.display='none'" />
-      <div class="home-logo-strip">
-        <img src="img/RÉGUA DE LOGOS.png"    alt="LAMIC" onerror="this.style.display='none'" />
-        <img src="assets/logo-lamic-aquamed.png" alt="LAMIC Aquamed" onerror="this.style.display='none'" />
-        <img src="assets/logo-lamic-kids.png"   alt="LAMIC Kids" onerror="this.style.display='none'" />
-        <img src="assets/logo-lamic-vital.png"  alt="LAMIC Vital" onerror="this.style.display='none'" />
-      </div>
-    </div>
-  </div>
-</div>
+      <section data-tela="entrar">
+        <h1 class="au-tit">Bem-vindo ao<br><span>Portal do TI</span></h1>
+        <p class="au-sub">Entre com seu e-mail e senha para continuar</p>
+        <form id="fEntrar" class="au-form" novalidate>
+          <label class="au-lbl" for="auEmail">E-mail</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input id="auEmail" name="email" type="email" autocomplete="username" placeholder="Seu e-mail" required></div>
+          <label class="au-lbl" for="auSenha">Senha</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="auSenha" name="senha" type="password" autocomplete="current-password" placeholder="Sua senha" required><button type="button" class="au-olho" aria-label="Mostrar senha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="au-linha2"><label class="au-sw"><input type="checkbox" id="auLembrar" checked><span class="au-tr" aria-hidden="true"></span>Lembrar de mim</label><a href="#" data-ir="esqueci">Esqueci a senha</a></div>
+          <p class="au-msg" role="alert"></p>
+          <button type="submit" class="au-btn">Entrar</button>
+        </form>
+        <p class="au-pe"><a href="#" data-ir="cadastro">Criar conta</a><span>Sistema TI · v2.0</span></p>
+      </section>
 
-<!-- ══ TELA 2 — LOGIN UNIDADES ══ -->
-<div id="screen-units-login" class="screen">
-  <div class="page-topbar">
-    <button class="back-btn" onclick="App.goTo('screen-home')">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2"/></svg>
-      Voltar
-    </button>
-    <div class="page-topbar-title">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2"/></svg>
-      Acesso — Unidades
-    </div>
-  </div>
-  <div class="units-login-wrap">
-    <div class="units-login-card">
-      <h2>Selecione sua Unidade</h2>
-      <p class="sub-desc">Escolha a unidade na lista abaixo para continuar</p>
-      <div class="form-group">
-        <label class="form-label">Unidade</label>
-        <select id="unit-select" class="input-field select-styled" onchange="App.onUnitSelectChange()">
-          <option value="">— Selecione uma unidade —</option>
-        </select>
-      </div>
-      <div id="unit-selected-info" class="unit-selected-info hidden">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2"/></svg>
-        <span id="unit-selected-name"></span>
-      </div>
-      <button class="btn-primary full-width mt16" id="btn-units-ok" onclick="App.selectUnit()" disabled>
-        Acessar Painel de Solicitação
-        <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2"/></svg>
-      </button>
-    </div>
-  </div>
-</div>
+      <section data-tela="cadastro" hidden>
+        <h1 class="au-tit">Criar conta no<br><span>Portal do TI</span></h1>
+        <p class="au-sub">Depois do cadastro, o administrador libera o seu acesso</p>
+        <form id="fCadastro" class="au-form" novalidate>
+          <label class="au-lbl" for="caNome">Nome completo</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input id="caNome" name="nome" autocomplete="name" placeholder="Seu nome" required></div>
+          <label class="au-lbl" for="caEmail">E-mail</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><input id="caEmail" name="email" type="email" autocomplete="email" placeholder="Seu e-mail" required></div>
+          <div class="au-2col">
+            <div><label class="au-lbl" for="caSenha">Senha</label><div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="caSenha" name="senha" type="password" autocomplete="new-password" placeholder="Mín. 6 caracteres" required></div></div>
+            <div><label class="au-lbl" for="caSenha2">Confirmar</label><div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="caSenha2" name="senha2" type="password" autocomplete="new-password" placeholder="Repita a senha" required></div></div>
+          </div>
+          <p class="au-msg" role="alert"></p>
+          <button type="submit" class="au-btn">Criar conta</button>
+        </form>
+        <p class="au-pe"><a href="#" data-ir="entrar">Já tenho conta · Entrar</a><span>Sistema TI · v2.0</span></p>
+      </section>
 
-<!-- ══ TELA 2 — LOGIN ADMINISTRATIVO ══ -->
-<div id="screen-admin-login" class="screen">
-  <div class="page-topbar">
-    <button class="back-btn" onclick="App.goTo('screen-home')">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2"/></svg>
-      Voltar
-    </button>
-    <div class="page-topbar-title">
-      <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke="currentColor" stroke-width="2"/></svg>
-      Acesso Administrativo
+      <section data-tela="esqueci" hidden>
+        <h1 class="au-tit">Esqueceu a<br><span>senha?</span></h1>
+        <p class="au-sub">Digite o seu e-mail e enviaremos um link para criar uma senha nova</p>
+        <form id="fEsqueci" class="au-form" novalidate>
+          <label class="au-lbl" for="esEmail">E-mail</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><input id="esEmail" name="email" type="email" autocomplete="email" placeholder="Seu e-mail" required></div>
+          <p class="au-msg" role="alert"></p>
+          <button type="submit" class="au-btn">Enviar link</button>
+        </form>
+        <p class="au-pe"><a href="#" data-ir="entrar">Voltar para o login</a><span>Sistema TI · v2.0</span></p>
+      </section>
+
+      <section data-tela="espera" hidden>
+        <h1 class="au-tit"><span id="auEsperaT">Cadastro recebido</span></h1>
+        <p class="au-sub" id="auEsperaP"></p>
+        <p class="au-msg" role="alert"></p>
+        <button type="button" class="au-btn" id="auSolicitar" hidden>Solicitar acesso</button>
+        <button type="button" class="au-btn au-btn2" id="auSairEspera">Sair</button>
+        <p class="au-pe"><span>Sistema TI · v2.0</span></p>
+      </section>
     </div>
-  </div>
-  <div class="login-form-wrap">
-    <div class="login-card">
-      <div class="login-card-header">
-        <div class="login-avatar">
-          <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" stroke-width="2.5"/><path d="M7 11V7a5 5 0 0110 0v4" stroke="currentColor" stroke-width="2.5"/></svg>
-        </div>
-        <h3>Painel Administrativo</h3>
-        <p>Insira suas credenciais para acessar</p>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Usuário</label>
-        <div class="input-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="currentColor" stroke-width="2"/></svg>
-          <input type="text" id="admin-user" class="input-field with-icon" placeholder="Seu usuário" />
-        </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Senha</label>
-        <div class="input-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke="currentColor" stroke-width="2"/></svg>
-          <input type="password" id="admin-pass" class="input-field with-icon" placeholder="Sua senha" onkeydown="if(event.key==='Enter') App.adminLogin()" />
-        </div>
-      </div>
-      <div id="login-error" class="error-msg hidden">
-        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M12 8v4M12 16h.01" stroke="currentColor" stroke-width="2"/></svg>
-        Usuário ou senha incorretos.
-      </div>
-      <button class="btn-primary full-width" onclick="App.adminLogin()">
-        Entrar
-        <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2"/></svg>
-      </button>
+    <div class="au-dir">
+      <img src="img/logo-lamic.png" alt="LAMIC Laboratório" class="au-logo">
+      <img src="img/marcas-grupo.png" alt="Grupo LAMIC: Laboratório, Vacinas, Kids e Viva+" class="au-marcas">
     </div>
   </div>
 </div>
 
 <!-- ══ TELA 3 — PAINEL PRINCIPAL ══ -->
+<!-- ══ TELA DE UNIDADE ══
+     Para quem tem a permissão "Tela de Unidade" marcada no cadastro: em vez
+     do painel de gestão, entra aqui. O visual é o da tela de seleção do
+     Contador de Pacientes v.2 (mesmo design system, mesmas variáveis).
+     Os dois cards levam ao mesmo seletor de unidade — o que muda é para
+     onde ele vai depois de escolhida (App._destinoUnidade). -->
+<div id="screen-unidade" class="screen unit-screen">
+  <div class="unit-bg">
+    <div class="unit-bg-grid"></div>
+    <div class="unit-glow g1"></div>
+    <div class="unit-glow g2"></div>
+  </div>
+
+  <button class="uni-sair" onclick="App.adminLogout()" title="Sair do sistema">
+    <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Sair
+  </button>
+
+  <div class="unit-login-wrap uni-wrap">
+    <img class="unit-login-logo" src="img/LAMIC BRANCA.png" alt="LAMIC" onerror="this.style.display='none'" />
+    <div class="unit-login-tagline">Sistema de Atendimento</div>
+
+    <div class="uni-cards uni-cards-1">
+      <button class="uni-card" onclick="App.abrirAreaCliente()">
+        <span class="uni-card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+        </span>
+        <span class="uni-card-txt">
+          <strong>Área do Cliente</strong>
+          <small>Peça ao TI e acompanhe autorização, envio e recebimento</small>
+          <small class="uni-card-unidade" id="uni-minha-unidade">—</small>
+        </span>
+        <svg class="uni-card-seta" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+
+    <div class="unit-login-footer">Laboratório LAMIC · Sistema de Atendimento</div>
+  </div>
+</div>
+
 <div id="screen-admin" class="screen">
   <div class="admin-layout">
     <aside class="sidebar" id="main-sidebar">
@@ -198,15 +172,10 @@
       <div class="sidebar-brand" style="display:none"></div>
       <nav class="sidebar-nav">
         <div class="nav-section-label sb-txt">Home</div>
-        <button class="nav-item" data-tab="tab-home-dashboard" onclick="App.abrirSecao(this)" data-tip="Dashboard">
+        <button class="nav-item active" data-tab="tab-home-dashboard" onclick="App.abrirSecao(this)" data-tip="Dashboard">
           <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="9" rx="1" stroke="currentColor" stroke-width="2"/><rect x="14" y="3" width="7" height="5" rx="1" stroke="currentColor" stroke-width="2"/><rect x="14" y="12" width="7" height="9" rx="1" stroke="currentColor" stroke-width="2"/><rect x="3" y="16" width="7" height="5" rx="1" stroke="currentColor" stroke-width="2"/></svg>
           <span class="ni-txt">Dashboard</span>
           <span class="ni-tip">Dashboard</span>
-        </button>
-        <button class="nav-item active" data-tab="tab-unilamic" onclick="App.abrirSecao(this)" data-tip="UniLAMIC TI">
-          <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span class="ni-txt">UniLAMIC TI</span>
-          <span class="ni-tip">UniLAMIC TI</span>
         </button>
         <button class="nav-item" data-tab="tab-home-config" onclick="App.abrirSecao(this)" data-tip="Configurações">
           <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="2"/></svg>
@@ -215,26 +184,16 @@
         </button>
 
         <div class="nav-section-label sb-txt">Gestão</div>
-        <button class="nav-item" data-tab="tab-financeiro" onclick="App.abrirSecao(this)" data-tip="Financeiro">
+        <button class="nav-item" data-tab="tab-financeiro" data-perm="financeiro" onclick="App.abrirSecao(this)" data-tip="Financeiro">
           <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="ni-txt">Financeiro</span>
           <span class="nav-badge" id="nav-badge-pending" style="display:none">0</span>
           <span class="ni-tip">Financeiro</span>
         </button>
-        <button class="nav-item" data-tab="tab-inventario" onclick="App.abrirSecao(this)" data-tip="Inventário TI">
+        <button class="nav-item" data-tab="tab-inventario" data-perm="inventario" onclick="App.abrirSecao(this)" data-tip="Inventário TI">
           <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" stroke="currentColor" stroke-width="2"/><polyline points="3.27 6.96 12 12.01 20.73 6.96" stroke="currentColor" stroke-width="2"/><line x1="12" y1="22.08" x2="12" y2="12" stroke="currentColor" stroke-width="2"/></svg>
           <span class="ni-txt">Inventário TI</span>
           <span class="ni-tip">Inventário TI</span>
-        </button>
-        <button class="nav-item" onclick="window.location.href='relatorios.html'" data-tip="Relatórios">
-          <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><line x1="18" y1="20" x2="18" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="20" x2="12" y2="4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="20" x2="6" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span class="ni-txt">Relatórios</span>
-          <span class="ni-tip">Relatórios</span>
-        </button>
-        <button class="nav-item" data-tab="tab-gerador-pdf" onclick="App.abrirSecao(this)" data-tip="Gerador de PDFs">
-          <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="currentColor" stroke-width="2"/><polyline points="14 2 14 8 20 8" stroke="currentColor" stroke-width="2"/><path d="M16 13H8M16 17H8M10 9H8" stroke="currentColor" stroke-width="2"/></svg>
-          <span class="ni-txt">Gerador de PDFs</span>
-          <span class="ni-tip">Gerador de PDFs</span>
         </button>
       </nav>
       <div class="sidebar-account">
@@ -258,7 +217,7 @@
 
     <main class="admin-main">
       <!-- ===== #tab-home-dashboard ===== -->
-      <div id="tab-home-dashboard" class="tab-panel">
+      <div id="tab-home-dashboard" class="tab-panel active">
         <div class="tab-header dash-topbar">
           <div><h2>Dashboard</h2></div>
         </div>
@@ -269,169 +228,11 @@
         </div>
       </div>
 
-      <!-- ===== #tab-unilamic ===== -->
-      <div id="tab-unilamic" class="tab-panel">
-        <div class="tab-header dash-topbar">
-          <div>
-            <h2>Home</h2>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center">
-            <div class="idle-chip" id="idle-chip" title="Tempo restante até o logout automático por inatividade">
-              <svg viewBox="0 0 24 24" fill="none" width="14" height="14"><circle cx="12" cy="13" r="8" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l2.5 1.5M9 2h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              <span id="idle-timer">60:00</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Duas seções: problemas recorrentes e guias de instalação -->
-        <div class="kb-secoes">
-          <button class="kb-secao active" data-sec="problema" onclick="App.kbSecao('problema',this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="19" height="19"><path d="M10.3 3.6L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.6a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
-            <span class="kb-secao-txt">Problemas<small>Falhas recorrentes e suas soluções</small></span>
-            <span class="kb-secao-n" id="kb-n-problema">0</span>
-          </button>
-          <button class="kb-secao" data-sec="instalacao" onclick="App.kbSecao('instalacao',this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="19" height="19"><path d="M14.7 6.3a4 4 0 01-5 5L4 17v3h3l5.7-5.7a4 4 0 015-5l2.3-2.3-2-2-2.3 2.3z"/></svg>
-            <span class="kb-secao-txt">Instalação<small>Tutoriais de instalação de equipamentos</small></span>
-            <span class="kb-secao-n" id="kb-n-instalacao">0</span>
-          </button>
-        </div>
-
-        <!-- Status geral + atalho de cadastro -->
-        <div class="kb-topo">
-          <div class="kb-status-box">
-            <div class="kb-status-item kb-st-aberto" onclick="App.kbSetStatus('aberto')">
-              <div class="kb-status-num" id="kb-num-aberto">0</div>
-              <div class="kb-status-lbl">Aberto</div>
-              <div class="kb-status-sub">sem solução registrada</div>
-            </div>
-            <div class="kb-status-sep"></div>
-            <div class="kb-status-item kb-st-fechado" onclick="App.kbSetStatus('fechado')">
-              <div class="kb-status-num" id="kb-num-fechado">0</div>
-              <div class="kb-status-lbl">Fechado</div>
-              <div class="kb-status-sub">com solução registrada</div>
-            </div>
-          </div>
-          <button class="kb-add-card" onclick="App.kbNovo()" title="Adicionar WIKI">
-            <svg viewBox="0 0 24 24" fill="none" width="34" height="34"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
-            <span>Adicionar<br>WIKI</span>
-          </button>
-        </div>
-
-        <!-- Busca + filtros -->
-        <div class="kb-toolbar">
-          <div class="req-search-wrap kb-busca">
-            <svg viewBox="0 0 24 24" fill="none" width="15" height="15"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4.35-4.35" stroke="currentColor" stroke-width="2"/></svg>
-            <input type="text" id="kb-search" class="req-search-input" placeholder="Buscar por código, nome, grupo..." oninput="App.kbRender()" />
-          </div>
-          <div class="filter-popover-wrap">
-            <button class="btn-filter-toggle" id="kb-btn-filtro" onclick="App.kbToggleFiltro(event)" title="Filtros">
-              <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span class="nav-badge" id="kb-filtro-badge" style="display:none">0</span>
-            </button>
-            <div class="filter-popover" id="kb-filtro-popover">
-              <div class="filter-popover-row">
-                <label class="form-label">Status</label>
-                <select id="kb-filter-status" class="filter-select" onchange="App.kbRender()">
-                  <option value="">Todos</option>
-                  <option value="aberto">Aberto</option>
-                  <option value="fechado">Fechado</option>
-                </select>
-              </div>
-              <div class="filter-popover-row">
-                <label class="form-label">Prioridade</label>
-                <select id="kb-filter-grav" class="filter-select" onchange="App.kbRender()">
-                  <option value="">Todas</option>
-                  <option value="simples">Simples</option>
-                  <option value="medio">Médio</option>
-                  <option value="grave">Grave</option>
-                  <option value="critico">Crítico</option>
-                </select>
-              </div>
-              <div class="filter-popover-row">
-                <label class="form-label">Grupo</label>
-                <select id="kb-filter-grupo" class="filter-select" onchange="App.kbRender()">
-                  <option value="">Todos</option>
-                </select>
-              </div>
-              <div class="filter-popover-row">
-                <label class="form-label">Subgrupo</label>
-                <select id="kb-filter-sub" class="filter-select" onchange="App.kbRender()">
-                  <option value="">Todos</option>
-                </select>
-              </div>
-              <div class="filter-popover-row">
-                <button class="btn-ghost" style="width:100%" onclick="App.kbLimparFiltros()">Limpar filtros</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="kb-table-wrap">
-          <table class="kb-table">
-            <thead>
-              <tr>
-                <th style="width:96px">ID</th>
-                <th id="kb-th-nome">Nome do problema</th>
-                <th style="width:110px">Prioridade</th>
-                <th style="width:150px">Grupo</th>
-                <th style="width:150px">Subgrupo</th>
-                <th style="width:110px">Status</th>
-                <th style="width:88px;text-align:right">Ações</th>
-              </tr>
-            </thead>
-            <tbody id="kb-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-
-<!-- ===== #tab-kb-detalhe ===== -->
-      <div id="tab-kb-detalhe" class="tab-panel">
-        <div class="kbd-layout">
-          <!-- Coluna lateral -->
-          <aside class="kbd-side">
-            <div class="kbd-side-top">
-              <div class="kbd-side-head">
-                <button class="kbd-voltar" onclick="App.kbdVoltar()" title="Voltar (ESC)">
-                  <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <button class="btn-ico" id="kbd-btn-editar" title="Editar dados do problema">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
-                </button>
-              </div>
-              <div class="kbd-user">
-                <div class="kbd-avatar" id="kbd-avatar">A</div>
-                <div>
-                  <div class="kbd-user-nome" id="kbd-user-nome">—</div>
-                  <div class="kbd-user-cargo" id="kbd-user-cargo">Administrador</div>
-                </div>
-              </div>
-              <div class="kbd-badges" id="kbd-badges"></div>
-            </div>
-            <div class="kbd-side-bottom" id="kbd-side-bottom"></div>
-          </aside>
-
-          <!-- Área principal -->
-          <section class="kbd-main">
-            <div class="kbd-topbar">
-              <div class="kbd-tabs">
-                <button class="kbd-tab active" data-aba="info"  onclick="App.kbdAba('info',this)">Informação <span class="kbd-badge" id="kbd-b-info">0</span></button>
-                <button class="kbd-tab" data-aba="resol" onclick="App.kbdAba('resol',this)">Resolução <span class="kbd-badge" id="kbd-b-resol">0</span></button>
-                <button class="kbd-tab" data-aba="coment" onclick="App.kbdAba('coment',this)">Comentários <span class="kbd-badge" id="kbd-b-coment">0</span></button>
-                <button class="kbd-tab" data-aba="links" onclick="App.kbdAba('links',this)">Links <span class="kbd-badge" id="kbd-b-links">0</span></button>
-              </div>
-            </div>
-            <div class="kbd-conteudo" id="kbd-conteudo"></div>
-          </section>
-
-        </div>
-      </div>
-
 <!-- ===== #tab-perfil ===== -->
       <div id="tab-perfil" class="tab-panel">
         <div class="tab-header dash-topbar">
           <div style="display:flex;align-items:center;gap:12px">
-            <button class="kbd-voltar" onclick="App.perfilVoltar()" title="Voltar">
+            <button class="perfil-voltar" onclick="App.perfilVoltar()" title="Voltar">
               <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <h2 id="perfil-titulo">Perfil</h2>
@@ -450,10 +251,6 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M14 9h4M14 13h4M5 16c.8-1.5 2-2 3-2s2.2.5 3 2"/></svg>
                 Sobre
               </button>
-              <button class="perfil-nav-item" data-aba="contrib" onclick="App.perfilAba('contrib',this)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="8" y="2" width="13" height="17" rx="2"/><path d="M16 22H5a2 2 0 01-2-2V6"/></svg>
-                Contribuições
-              </button>
               <button class="perfil-nav-item" data-aba="ativ" onclick="App.perfilAba('ativ',this)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
                 Atividade
@@ -464,7 +261,7 @@
         </div>
       </div>
 
-<!-- ===== #tab-home-config ===== -->
+<!-- ===== #tab-home-config — mesmo visual de Configurações do Supervisão (#sx, abas em pílula) ===== -->
       <div id="tab-home-config" class="tab-panel">
         <div class="tab-header dash-topbar">
           <div>
@@ -472,97 +269,67 @@
           </div>
         </div>
 
-        <!-- Grupos + Subgrupos da Home (um card só, ocupando a tela inteira) -->
-        <div class="cfg-card">
-          <div class="cfg-card-head">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Grupos e Subgrupos da Home</h3>
+        <div id="sx">
+        <div class="sx-in">
+          <div class="sx-head"><div><h2 id="sxT">Gerais</h2><p id="sxTp">Usuários, permissões e unidades do Gestão TI.</p></div></div>
+          <!-- Abas: cada uma aparece só para quem tem a função liberada (App.renderConfigAbas) -->
+          <div class="sx-tabs" role="tablist" id="cfg-tabs">
+            <button type="button" role="tab" data-sec="usuarios"   aria-selected="true"  onclick="App.cfgSecao('usuarios')" hidden>Usuários</button>
+            <button type="button" role="tab" data-sec="permissoes" aria-selected="false" onclick="App.cfgSecao('permissoes')" hidden>Permissões</button>
+            <button type="button" role="tab" data-sec="unidades"   aria-selected="false" onclick="App.cfgSecao('unidades')" hidden>Unidades</button>
           </div>
-          <div class="cfg-card-body">
-          <div class="hc-2col">
-            <div class="hc-2col-item">
-              <h4 class="hc-2col-title">Grupos</h4>
-              <p class="config-tools-desc">Cadastre aqui os grupos. Clique num grupo para ver e editar os subgrupos dele.</p>
-              <div class="settings-list-box"><div id="hc-list-grupos" class="settings-list"></div></div>
-              <div class="add-row" style="display:flex;gap:8px;margin-top:10px">
-                <input type="text" id="hc-novo-grupo" class="input-field" placeholder="Ex: Impressoras" style="flex:1"
-                       onkeydown="if(event.key==='Enter') App.hcAddGrupo()">
-                <button class="btn-add" onclick="App.hcAddGrupo()">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                  Adicionar
-                </button>
-              </div>
-            </div>
-            <div class="hc-2col-item">
-              <h4 class="hc-2col-title">Subgrupos</h4>
-              <p class="config-tools-desc" id="hc-sub-desc">Selecione um grupo ao lado para gerenciar os subgrupos dele.</p>
-              <div class="settings-list-box"><div id="hc-list-subs" class="settings-list"></div></div>
-              <div class="add-row" id="hc-add-sub-row" style="display:none;gap:8px;margin-top:10px">
-                <input type="text" id="hc-novo-sub" class="input-field" placeholder="Ex: Epson L3250" style="flex:1"
-                       onkeydown="if(event.key==='Enter') App.hcAddSub()">
-                <button class="btn-add" onclick="App.hcAddSub()">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                  Adicionar
-                </button>
-              </div>
-            </div>
-          </div>
-          </div>
-        </div>
+          <p class="sx-sub" id="cfg-sem-aba" hidden>O seu nível não tem nenhuma função liberada nesta área.</p>
 
-        <!-- Unidades + Setores (mesmo padrão, um card só ocupando a tela inteira) -->
-        <div class="cfg-card" style="margin-top:18px">
-          <div class="cfg-card-head">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2"/><path d="M9 22V12h6v10" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Unidades e Setores</h3>
-          </div>
-          <div class="cfg-card-body">
-          <div class="hc-2col">
-            <div class="hc-2col-item">
-              <h4 class="hc-2col-title">Unidades</h4>
-              <p class="config-tools-desc">Cadastre aqui as unidades. Clique numa unidade para ver e editar os setores dela.</p>
-              <div class="settings-list-box"><div id="hc-list-unidades" class="settings-list"></div></div>
-              <div class="add-row" style="display:flex;gap:8px;margin-top:10px">
-                <input type="text" id="hc-nova-unidade" class="input-field" placeholder="Ex: Filial Norte" style="flex:1"
-                       onkeydown="if(event.key==='Enter') App.hcAddUnidade()">
-                <button class="btn-add" onclick="App.hcAddUnidade()">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                  Adicionar
-                </button>
-              </div>
-            </div>
-            <div class="hc-2col-item">
-              <h4 class="hc-2col-title">Setores</h4>
-              <p class="config-tools-desc" id="hc-setor-desc">Selecione uma unidade ao lado para gerenciar os setores dela.</p>
-              <div class="settings-list-box"><div id="hc-list-setores" class="settings-list"></div></div>
-              <div class="add-row" id="hc-add-setor-row" style="display:none;gap:8px;margin-top:10px">
-                <input type="text" id="hc-novo-setor" class="input-field" placeholder="Ex: Recepção" style="flex:1"
-                       onkeydown="if(event.key==='Enter') App.hcAddSetor()">
-                <button class="btn-add" onclick="App.hcAddSetor()">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                  Adicionar
-                </button>
-              </div>
-            </div>
-          </div>
-          </div>
-        </div>
+          <!-- Usuários -->
+          <section class="sx-p" id="cfg-sec-usuarios" hidden>
+            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI: entra direto na Área do Cliente da unidade escolhida aqui). Quem se cadastra pela tela de login fica "Aguardando aprovação". A primeira conta criada no sistema já nasce Administrador.</p>
+            <p class="sx-av" id="sxPendTxt"></p>
+            <div class="sx-tbl" id="sxUsuarios"></div>
+            <div class="sx-box" id="sxNovoBox" hidden><h3>Cadastrar usuário</h3>
+              <form id="sxNovo" class="sx-form" autocomplete="off">
+                <label>Nome completo <input name="nome" required></label>
+                <label>E-mail <input name="email" type="email" required autocomplete="off"></label>
+                <label>Senha provisória (mín. 6) <input name="senha" type="text" minlength="6" required autocomplete="off"></label>
+                <label>Nível <select name="perfil" id="sxNovoNivel"></select></label>
+                <label id="sxNovoUnidadeLbl" hidden>Unidade <select name="unidade" id="sxNovoUnidade"></select></label>
+                <div class="sx-acts"><button type="submit" class="sx-b">Cadastrar</button><span id="sxNovoMsg" class="sx-msg"></span></div>
+              </form>
+              <p class="sx-sub">Passe o e-mail e a senha provisória para a pessoa. Ela pode trocar depois em "Esqueci a senha".</p></div>
+          </section>
 
-        <!-- Administradores -->
-        <div class="cfg-card" style="margin-top:18px">
-          <div class="cfg-card-head">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Administradores do Sistema</h3>
-          </div>
-          <div class="cfg-card-body">
-            <div id="admin-cards-grid-home" class="admin-cards-grid admin-cards-fixed"></div>
-            <div class="add-admin-bar" style="justify-content:flex-end">
-              <button class="btn-primary" onclick="App.abrirNovoUsuario()">
-                <svg viewBox="0 0 24 24" fill="none" style="width:15px;margin-right:5px"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8v6M22 11h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                Cadastrar novo usuário
-              </button>
+          <!-- Permissões (só administrador) -->
+          <section class="sx-p" id="cfg-sec-permissoes" hidden>
+            <p class="sx-sub">Marque o que cada nível pode fazer. O <b>Administrador</b> pode tudo, sempre. A mudança é gravada na hora e vale no próximo login de cada pessoa.</p>
+            <div class="sx-tbl" id="sxPerms"></div>
+            <div class="sx-acts"><button type="button" class="sx-b2" id="sxPermsPad">Voltar às permissões padrão</button><span id="sxPermsMsg" class="sx-msg"></span></div>
+          </section>
+
+          <!-- Unidades e Setores -->
+          <section class="sx-p" id="cfg-sec-unidades" hidden>
+            <p class="sx-sub">Cadastre aqui as unidades. Clique numa unidade para ver e editar os setores dela.</p>
+            <div class="hc-2col">
+              <div class="sx-box hc-2col-item">
+                <h3>Unidades</h3>
+                <div class="settings-list-box"><div id="hc-list-unidades" class="settings-list"></div></div>
+                <div class="sx-acts">
+                  <input type="text" id="hc-nova-unidade" class="sx-inp" placeholder="Ex: Filial Norte"
+                         onkeydown="if(event.key==='Enter') App.hcAddUnidade()">
+                  <button type="button" class="sx-b" onclick="App.hcAddUnidade()">Adicionar</button>
+                </div>
+              </div>
+              <div class="sx-box hc-2col-item">
+                <h3>Setores</h3>
+                <p class="sx-sub" id="hc-setor-desc">Selecione uma unidade ao lado para gerenciar os setores dela.</p>
+                <div class="settings-list-box"><div id="hc-list-setores" class="settings-list"></div></div>
+                <div class="sx-acts" id="hc-add-setor-row" style="display:none">
+                  <input type="text" id="hc-novo-setor" class="sx-inp" placeholder="Ex: Recepção"
+                         onkeydown="if(event.key==='Enter') App.hcAddSetor()">
+                  <button type="button" class="sx-b" onclick="App.hcAddSetor()">Adicionar</button>
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
+        </div>
         </div>
       </div>
 
@@ -573,370 +340,22 @@
       <div id="tab-inventario" class="tab-panel">
         <iframe data-src="inventario.html" class="iframe-container" id="if-inventario"></iframe>
       </div>
-      <div id="tab-gerador-pdf" class="tab-panel">
-        <iframe data-src="Geradorpdf.html" class="iframe-container" id="if-gerador"></iframe>
-      </div>
     </main>
   </div>
 </div>
 
-<!-- ===== #kb-form-modal ===== -->
-<div id="kb-form-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:640px">
-    <div class="modal-header">
-      <h3 id="kb-form-title">Adicionar WIKI</h3>
-      <button class="modal-close" onclick="App.kbFecharForm()">X</button>
-    </div>
-    <div class="modal-body" style="max-height:74vh;overflow-y:auto">
-      <input type="hidden" id="kb-id">
-      <div class="form-group">
-        <label class="form-label">Seção *</label>
-        <div class="kb-grav-pick" id="kb-tipo-pick">
-          <button type="button" class="kb-chip kb-tipo-chip active" data-t="problema"   onclick="App.kbPickTipo('problema')">Problema</button>
-          <button type="button" class="kb-chip kb-tipo-chip"        data-t="instalacao" onclick="App.kbPickTipo('instalacao')">Instalação</button>
-        </div>
-        <input type="hidden" id="kb-tipo" value="problema">
-      </div>
-      <div class="form-group" style="margin-top:14px">
-        <label class="form-label" id="kb-lbl-titulo">Nome do problema *</label>
-        <input type="text" id="kb-titulo" class="input-field" placeholder="Ex: Spooler de impressao travado" oninput="this.value=this.value.toUpperCase()">
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Grupo *</label>
-          <select id="kb-grupo" class="input-field select-styled" onchange="App.kbSyncSubList()">
-            <option value="">- Selecione -</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Subgrupo</label>
-          <select id="kb-subgrupo" class="input-field select-styled">
-            <option value="">- Selecione -</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-group" style="margin-top:14px">
-        <label class="form-label">Prioridade *</label>
-        <div class="kb-grav-pick" id="kb-grav-pick">
-          <button type="button" class="kb-chip kb-g-simples" data-g="simples" onclick="App.kbPickGravidade('simples')">Simples</button>
-          <button type="button" class="kb-chip kb-g-medio"   data-g="medio"   onclick="App.kbPickGravidade('medio')">Medio</button>
-          <button type="button" class="kb-chip kb-g-grave"   data-g="grave"   onclick="App.kbPickGravidade('grave')">Grave</button>
-          <button type="button" class="kb-chip kb-g-critico" data-g="critico" onclick="App.kbPickGravidade('critico')">Critico</button>
-        </div>
-        <input type="hidden" id="kb-gravidade" value="simples">
-      </div>
-      <div class="form-group" style="margin-top:14px">
-        <label class="form-label">Status</label>
-        <select id="kb-status" class="input-field select-styled">
-          <option value="aberto">Aberto</option>
-          <option value="fechado">Fechado</option>
-        </select>
-      </div>
-      <div class="form-group" style="margin-top:14px">
-        <label class="form-label">Introdução</label>
-        <div id="kb-intro-wrap"></div>
-      </div>
-      <div class="form-group" style="margin-top:14px">
-        <label class="form-label">Imagem</label>
-        <div class="kb-img-row">
-          <input type="text" id="kb-link" class="input-field" placeholder="Cole o link da imagem (ou envie um arquivo)" oninput="App.kbPreviewImg()">
-          <button type="button" class="btn-ghost" onclick="document.getElementById('kb-file').click()">Enviar foto</button>
-          <input type="file" id="kb-file" accept="image/*" style="display:none" onchange="App.kbiUpload(this,'wiki')">
-        </div>
-        <div id="kb-preview" class="kb-img-prev"></div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-delete" id="kb-btn-excluir" onclick="App.kbExcluir()" style="display:none">Excluir</button>
-      <button class="btn-ghost" onclick="App.kbFecharForm()">Cancelar</button>
-      <button class="btn-primary" onclick="App.kbSalvar()">Salvar</button>
-    </div>
-  </div>
-</div>
 
-
-<!-- ===== #usr-modal ===== -->
-<div id="usr-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:620px">
-    <div class="modal-header">
-      <h3 id="usr-modal-title">Cadastrar novo usuário</h3>
-      <button class="modal-close" onclick="document.getElementById('usr-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body" style="max-height:72vh;overflow-y:auto">
-      <input type="hidden" id="usr-edit-login">
-      <div class="form-group">
-        <label class="form-label">Nome completo *</label>
-        <input type="text" id="usr-nome" class="input-field" placeholder="Ex: Felipe Souza">
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Telefone</label>
-          <input type="text" id="usr-tel" class="input-field" placeholder="(xx) x xxxx-xxxx" maxlength="16" oninput="App.mascaraTel(this)">
-        </div>
-        <div class="form-group">
-          <label class="form-label">E-mail</label>
-          <input type="text" id="usr-email" class="input-field" placeholder="nome@empresa.com">
-        </div>
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Usuário (login) *</label>
-          <input type="text" id="usr-login" class="input-field" placeholder="felipe">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Senha *</label>
-          <div class="campo-senha">
-            <input type="password" id="usr-pass" class="input-field" placeholder="Senha de acesso">
-            <button type="button" class="btn-olho" id="usr-pass-olho" onclick="App.verSenha('usr-pass', this)" title="Mostrar senha">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-        </div>
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Sobre</label>
-        <textarea id="usr-sobre" class="input-field" rows="3" placeholder="Cargo, área, o que essa pessoa faz..."></textarea>
-      </div>
-    </div>
-    <div class="modal-footer" style="justify-content:space-between">
-      <button class="btn-ghost" onclick="document.getElementById('usr-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-delete" id="usr-btn-excluir" onclick="App.excluirUsuario()" style="display:none">Excluir usuário</button>
-      <button class="btn-primary" onclick="App.salvarUsuario()">Salvar</button>
-    </div>
+<!-- Tela de carregamento do login: fica no ar enquanto os dados chegam -->
+<div id="login-loading" class="login-loading hidden">
+  <div class="login-loading-box">
+    <div class="login-spinner"></div>
+    <div class="login-loading-txt" id="login-loading-txt">Entrando...</div>
   </div>
-</div>
-
-<!-- ===== #kbd-bloco-modal ===== -->
-<div id="kbd-bloco-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:860px">
-    <div class="modal-header">
-      <h3 id="kbd-bloco-title">Novo bloco</h3>
-      <button class="modal-close" onclick="document.getElementById('kbd-bloco-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body" style="max-height:74vh;overflow-y:auto">
-      <div class="form-group" style="margin-bottom:12px">
-        <label class="form-label">Título do passo (opcional)</label>
-        <input type="text" id="kbd-bloco-titulo" class="input-field" placeholder="Ex: Remover a tampa">
-      </div>
-      <p style="font-size:.78rem;color:var(--ink-500);margin:0 0 14px">
-        Cada item vira uma imagem na galeria com a explicação ao lado.
-      </p>
-      <div id="kbd-itens"></div>
-      <button type="button" class="kbd-add-bloco" style="margin-top:6px" onclick="App.kbdAddItem()">+ Adicionar item (imagem + texto)</button>
-      <input type="file" id="kbd-bloco-file" accept="image/*" style="display:none" onchange="App.kbdUploadImg(this)">
-    </div>
-    <div class="modal-footer">
-      <button class="btn-ghost" onclick="document.getElementById('kbd-bloco-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-primary" onclick="App.kbdSalvarBloco()">Salvar bloco</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #kbd-link-modal ===== -->
-<div id="kbd-link-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:560px">
-    <div class="modal-header">
-      <h3 id="kbd-link-title">Novo link</h3>
-      <button class="modal-close" onclick="document.getElementById('kbd-link-modal').classList.add('hidden')">X</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label class="form-label">Titulo *</label>
-        <input type="text" id="kbd-link-titulo" class="input-field" placeholder="Ex: Manual da Epson L3250">
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Descricao</label>
-        <textarea id="kbd-link-desc" class="input-field" rows="2" placeholder="Para que serve"></textarea>
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">URL *</label>
-        <input type="text" id="kbd-link-url" class="input-field" placeholder="https://...">
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Tipo</label>
-        <select id="kbd-link-tipo" class="input-field select-styled">
-          <option value="Tutorial">Tutorial</option>
-          <option value="Download">Download</option>
-          <option value="Documentacao">Documentacao</option>
-          <option value="Video">Video</option>
-          <option value="Outro">Outro</option>
-        </select>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-ghost" onclick="document.getElementById('kbd-link-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-primary" onclick="App.kbdSalvarLink()">Salvar link</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #kbi-modal ===== -->
-<div id="kbi-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:760px">
-    <div class="modal-header">
-      <h3 id="kbi-modal-title">Informação</h3>
-      <button class="modal-close" onclick="document.getElementById('kbi-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body" style="max-height:74vh;overflow-y:auto">
-      <div class="form-group">
-        <label class="form-label" id="kbi-lbl-titulo">Título</label>
-        <input type="text" id="kbi-campo-titulo" class="input-field" placeholder="Ex: Especificações">
-      </div>
-      <div class="form-group" id="kbi-img-row" style="margin-top:12px">
-        <label class="form-label">Imagem</label>
-        <input type="text" id="kbi-link" class="input-field" placeholder="Link (Drive ou .jpg/.png)" oninput="App.kbiPreview()">
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-          <button type="button" class="btn-secondary" onclick="document.getElementById('kbi-file').click()">Enviar arquivo</button>
-          <span style="font-size:.76rem;color:var(--ink-500)">Comprime automaticamente antes de salvar.</span>
-        </div>
-        <input type="file" id="kbi-file" accept="image/*" style="display:none" onchange="App.kbiUpload(this,'info')">
-        <div id="kbi-preview" class="kbd-pv"></div>
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Texto</label>
-        <div id="kbi-editor-wrap"></div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-ghost" onclick="document.getElementById('kbi-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-primary" onclick="App.kbdSalvarInfo()">Salvar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #kbf-modal ===== -->
-<div id="kbf-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:520px">
-    <div class="modal-header">
-      <h3 id="kbf-modal-title">Nova ferramenta</h3>
-      <button class="modal-close" onclick="document.getElementById('kbf-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label class="form-label">Nome da ferramenta *</label>
-        <input type="text" id="kbf-nome" class="input-field" placeholder="Ex: Kit de chaves de precisão">
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Link (opcional)</label>
-        <input type="text" id="kbf-url" class="input-field" placeholder="https://... (botão Visualizar)">
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Foto da ferramenta</label>
-        <input type="text" id="kbf-link" class="input-field" placeholder="Link da imagem (Drive ou .jpg/.png)" oninput="App.kbfPreview()">
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-          <button type="button" class="btn-secondary" onclick="document.getElementById('kbf-file').click()">Enviar arquivo</button>
-        </div>
-        <input type="file" id="kbf-file" accept="image/*" style="display:none" onchange="App.kbiUpload(this,'ferr')">
-        <div id="kbf-preview" class="kbd-pv"></div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-ghost" onclick="document.getElementById('kbf-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-primary" onclick="App.kbdSalvarFerramenta()">Salvar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #kbg-modal ===== -->
-<div id="kbg-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:720px">
-    <div class="modal-header">
-      <h3 id="kbg-modal-title">Novo guia</h3>
-      <button class="modal-close" onclick="document.getElementById('kbg-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body" style="max-height:74vh;overflow-y:auto">
-      <div class="form-row-2">
-        <div class="form-group">
-          <label class="form-label">Nome do guia *</label>
-          <input type="text" id="kbg-nome" class="input-field" placeholder="Ex: Trocar o cartucho">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Tempo médio</label>
-          <div style="display:flex;gap:8px">
-            <input type="text" id="kbg-tempo" class="input-field" placeholder="Ex: 10 - 15" style="flex:1;min-width:0">
-            <select id="kbg-tempo-un" class="input-field select-styled" style="max-width:120px">
-              <option value="minutos">minutos</option>
-              <option value="horas">horas</option>
-              <option value="dias">dias</option>
-            </select>
-          </div>
-        </div>
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Foto do guia</label>
-        <input type="text" id="kbg-link" class="input-field" placeholder="Link (Drive ou .jpg/.png)" oninput="App.kbgPreview()">
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-          <button type="button" class="btn-secondary" onclick="document.getElementById('kbg-file').click()">Enviar arquivo</button>
-        </div>
-        <input type="file" id="kbg-file" accept="image/*" style="display:none" onchange="App.kbiUpload(this,'guia')">
-        <div id="kbg-preview" class="kbd-pv"></div>
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Introdução</label>
-        <div id="kbg-editor-wrap"></div>
-      </div>
-    </div>
-    <div class="modal-footer" style="justify-content:space-between">
-      <button class="btn-ghost" onclick="document.getElementById('kbg-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-delete" id="kbg-btn-excluir" onclick="App.kbdExcluirGuiaAtual()" style="display:none">Excluir guia</button>
-      <button class="btn-primary" onclick="App.kbdSalvarGuia()">Salvar guia</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #kbgm-modal ===== -->
-<div id="kbgm-modal" class="modal-overlay hidden">
-  <div class="modal-card" style="max-width:620px">
-    <div class="modal-header">
-      <h3>Gerenciar guias</h3>
-      <button class="modal-close" onclick="document.getElementById('kbgm-modal').classList.add('hidden')">
-        <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body" style="max-height:66vh;overflow-y:auto">
-      <p style="font-size:.8rem;color:var(--ink-500);margin-bottom:12px">
-        Cada guia é um caminho de solução do problema.
-      </p>
-      <div id="kbgm-lista"></div>
-    </div>
-    <div class="modal-footer" style="justify-content:space-between">
-      <button class="btn-ghost" onclick="document.getElementById('kbgm-modal').classList.add('hidden')">Fechar</button>
-      <button class="btn-primary" onclick="App.kbdNovoGuia(true)">+ Novo guia</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #kbd-zoom ===== -->
-<div id="kbd-zoom" class="kbd-zoom hidden" onclick="App.kbdFecharZoom(event)">
-  <div class="kbd-zoom-bar">
-    <button class="kbd-zoom-btn" onclick="event.stopPropagation();App.kbdZoom(-0.25)" title="Diminuir">
-      <svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    </button>
-    <span class="kbd-zoom-pct" id="kbd-zoom-pct">100%</span>
-    <button class="kbd-zoom-btn" onclick="event.stopPropagation();App.kbdZoom(0.25)" title="Aumentar">
-      <svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    </button>
-    <button class="kbd-zoom-btn" onclick="event.stopPropagation();App.kbdZoomReset()" title="Tamanho original">
-      <svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-    <button class="kbd-zoom-btn" onclick="App.kbdFecharZoom()" title="Fechar">
-      <svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-  <img id="kbd-zoom-img" src="" alt="">
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<script src="script.js"></script>
+<script src="js/login.js"></script>
+<script src="js/usuarios.js"></script>
+<script src="js/script.js"></script>
 </body>
 </html>

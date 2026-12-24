@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inventário TI</title>
-    <link rel="stylesheet" href="inv_style.css">
+    <link rel="stylesheet" href="css/inv_style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script type="module">
       import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-      import { getDatabase, ref, set, get, onValue, remove }
+      import { getDatabase, ref, set, get, onValue, remove, update, runTransaction }
         from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
       const firebaseConfig = {
@@ -33,6 +33,8 @@
       window._get           = get;
       window._onValue       = onValue;
       window._remove        = remove;
+      window._update        = update;
+      window._runTransaction = runTransaction;
       window._firebaseReady = true;
 
       document.dispatchEvent(new Event("firebaseReady"));
@@ -41,80 +43,100 @@
 <body>
 
 <!-- ========== SIDEBAR ========== -->
-<aside class="sidebar" id="main-sidebar">
-      <!-- Hambúrguer: fora do brand, sempre visível mesmo colapsado -->
-      <div class="sb-hamburger-row">
+<!-- Padrão visual dos sistemas LAMIC. Estilos em css/inv_style.css (BARRA LATERAL);
+     comportamento: App.toggleSidebar (js/inv_script.js) e o script da barra no fim deste arquivo. -->
+<aside class="sidebar" id="main-sidebar" aria-label="Menu lateral">
+    <!-- Linha do topo: logo + hambúrguer (o hambúrguer nunca some, nem recolhida) -->
+    <div class="sb-hamburger-row">
         <div class="sb-brand-inline">
-          <img class="sb-logo-svg" src="img/LAMIC BRANCA.png" alt="LAMIC enter" onerror="this.style.display='none'" />
+            <img class="sb-logo-svg" src="img/LAMIC BRANCA.png" alt="LAMIC Laboratório" onerror="this.style.display='none'" />
         </div>
-        <button class="sidebar-hamburger" onclick="App.toggleSidebar()" title="Recolher/expandir menu">
-          <svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <button type="button" class="sidebar-hamburger" id="sb-toggle" onclick="App.toggleSidebar()" aria-label="Recolher menu" aria-expanded="true" aria-controls="main-sidebar">
+            <svg viewBox="0 0 24 24" fill="none" width="18" height="18" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
-      </div>
-    
-    <nav class="sidebar-nav">
-      <div class="nav-section-label sb-txt">Navegação</div>
-      
+    </div>
 
+    <nav class="sidebar-nav" aria-label="Navegação do inventário">
+        <div class="nav-section-label">Navegação</div>
 
-      <button class="nav-item active" id="btn-nav-units" onclick="showUnitsView(); deativarNavs(this)">
-        <i class="ph ph-squares-four ni-ico"></i>
-        <span class="ni-txt">Dashboard</span>
-      </button>
-      
-      <button class="nav-item" id="btn-nav-accesses" onclick="showAccessesView(); deativarNavs(this)">
-        <i class="ph ph-key ni-ico"></i>
-        <span class="ni-txt">Acessos</span>
-      </button>
+        <button type="button" class="nav-item active" id="btn-nav-units" onclick="invAba(this, showUnitsView, 'Dashboard')">
+            <svg class="ni-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span class="ni-txt">Dashboard</span>
+        </button>
 
-      <button class="nav-item" id="btn-nav-equip" onclick="showEquipamentosView(); deativarNavs(this)">
-        <i class="ph ph-desktop-tower ni-ico"></i>
-        <span class="ni-txt">Equipamentos</span>
-      </button>
+        <button type="button" class="nav-item" id="btn-nav-accesses" onclick="invAba(this, showAccessesView, 'Acessos')">
+            <svg class="ni-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M11.4 11.6L21 2M15.5 7.5l3 3M18.5 4.5l2 2"/></svg>
+            <span class="ni-txt">Acessos</span>
+        </button>
 
-      <button class="nav-item" id="btn-nav-estoque" onclick="showEstoqueView(); deativarNavs(this)">
-        <i class="ph ph-package ni-ico"></i>
-        <span class="ni-txt">Estoque</span>
-      </button>
+        <button type="button" class="nav-item" id="btn-nav-equip" onclick="invAba(this, showEquipamentosView, 'Equipamentos')">
+            <svg class="ni-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            <span class="ni-txt">Equipamentos</span>
+        </button>
 
-      <button class="nav-item" id="btn-nav-settings" onclick="openSettings(); deativarNavs(this)">
-        <i class="ph ph-gear ni-ico"></i>
-        <span class="ni-txt">Configurações</span>
-      </button>
+        <button type="button" class="nav-item" id="btn-nav-estoque" onclick="invAba(this, showEstoqueView, 'Estoque')">
+            <svg class="ni-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>
+            <span class="ni-txt">Estoque</span>
+        </button>
+
+        <button type="button" class="nav-item" id="btn-nav-settings" onclick="invAba(this, openSettings, 'Configurações')">
+            <svg class="ni-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            <span class="ni-txt">Configurações</span>
+        </button>
     </nav>
 
+    <!-- Card de conta na base: abre o menu (voltar ao menu principal / sair) -->
     <div class="sidebar-account">
-      <div class="sb-user-menu hidden" id="sb-user-menu">
-        <button class="sb-user-menu-item" onclick="invBackToMenu()">
-          <i class="ph ph-arrow-u-up-left"></i>
-          Voltar ao menu principal
-        </button>
-        <button class="sb-user-menu-item danger" onclick="invLogout()">
-          <i class="ph ph-sign-out"></i>
-          Sair do sistema
-        </button>
-      </div>
-      <div class="sidebar-user" onclick="toggleInvUserMenu(event)" data-tip="Conta">
-        <div class="sad-avatar" id="inv-sad-avatar"><i class="ph ph-hard-drives" style="font-size:1.05rem;color:#fff"></i></div>
-        <div class="sb-user-info">
-          <div class="sad-name" id="inv-sad-name">Inventário TI</div>
-          <div class="sad-role" id="inv-sad-role">Painel de Controle</div>
+        <div class="sb-user-menu hidden" id="sb-user-menu" role="menu" aria-label="Conta">
+            <button type="button" class="sb-user-menu-item" role="menuitem" onclick="invBackToMenu()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 00-4-4H4"/></svg>
+                Voltar ao menu principal
+            </button>
+            <button type="button" class="sb-user-menu-item danger" role="menuitem" onclick="invLogout()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+                Sair do sistema
+            </button>
         </div>
-        <i class="ph ph-caret-up sb-user-caret"></i>
-        <span class="ni-tip">Conta</span>
-      </div>
+        <!-- spans (e não divs) porque ficam dentro de um <button>; os ids são lidos por sincronizarUsuarioLogado() -->
+        <button type="button" class="sidebar-user" id="sb-user-btn" onclick="toggleInvUserMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-controls="sb-user-menu">
+            <span class="sad-avatar" id="inv-sad-avatar"><i class="ph ph-hard-drives" style="font-size:1.05rem;color:#fff" aria-hidden="true"></i></span>
+            <span class="sb-user-info">
+                <span class="sad-name" id="inv-sad-name">Inventário TI</span>
+                <span class="sad-role" id="inv-sad-role">Painel de Controle</span>
+            </span>
+            <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
     </div>
 </aside>
 
+<!-- Celular (até 768px): fundo escuro atrás da gaveta + hambúrguer no topo da página -->
+<div class="sb-overlay" id="sb-overlay" onclick="invMenuCelular(false)"></div>
+<button type="button" class="sb-mob-btn" id="sb-mob-btn" onclick="invMenuCelular(true)" aria-label="Abrir menu" aria-expanded="false" aria-controls="main-sidebar">
+    <svg viewBox="0 0 24 24" fill="none" width="20" height="20" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</button>
+
 <!-- ========== MAIN ========== -->
 <main id="app">
+<script>
+  // Restaura a barra recolhida ANTES da primeira pintura: sem piscar e sem animar.
+  // (A classe sb-sem-anim sai no 'load', no script da barra no fim do arquivo.)
+  (function () {
+    try {
+      if (localStorage.getItem('inv_sidebar_recolhida') === '1') {
+        document.documentElement.classList.add('sb-sem-anim');
+        document.getElementById('main-sidebar').classList.add('sb-collapsed');
+        document.getElementById('app').classList.add('main-expanded');
+      }
+    } catch (_) {}
+  })();
+</script>
 
     <!-- ===== UNITS VIEW ===== -->
     <section id="units-view" class="view active">
         <div class="view-header">
             <div class="view-title">
-                <i class="ph ph-buildings"></i>
                 <h2>Unidades Operacionais</h2>
+                <p class="view-sub">Unidades, guichês e resumo dos equipamentos</p>
             </div>
             <div class="header-controls">
                 <div class="sort-controls">
@@ -126,35 +148,50 @@
                 </button>
             </div>
         </div>
+        <!-- Resumo no topo (indicadores, como nos painéis de gestão de TI) e as
+             unidades logo abaixo. Os ids são os mesmos: renderDashboardCards()
+             preenche #main-dashboard e renderUnits() preenche #units-grid. -->
         <div class="main-layout-wrapper">
-            <div id="units-grid" class="grid-container units-scroll-area"></div>
-            <aside class="dash-sidebar" id="main-dashboard"></aside>
+            <section class="dash-resumo" id="main-dashboard" aria-label="Resumo do inventário"></section>
+            <section class="dash-unidades" aria-labelledby="dash-unidades-tit">
+                <div class="dash-secao-head">
+                    <h3 class="dash-secao-tit" id="dash-unidades-tit">Unidades</h3>
+                    <p class="dash-secao-sub" id="dash-unidades-sub"></p>
+                </div>
+                <div id="units-grid" class="units-scroll-area"></div>
+            </section>
         </div>
     </section>
 
     <!-- ===== COMPUTERS VIEW ===== -->
     <section id="computers-view" class="view hidden">
+        <!-- Sem botão Voltar: para sair da unidade é o "Dashboard" do menu lateral -->
         <div class="view-header">
             <div class="breadcrumbs">
-                <button class="btn-back" onclick="showUnitsView()">
-                    <i class="ph ph-arrow-left"></i> Voltar
-                </button>
-                <h2 id="current-unit-title">Nome da Unidade</h2>
-            </div>
-            <div class="header-controls">
-                <div class="search-wrap">
-                    <i class="ph ph-magnifying-glass search-icon"></i>
-                    <input type="text" id="unit-search-input" placeholder="Buscar na unidade..." oninput="filterUnitItems()" class="search-input">
+                <div class="view-title">
+                    <h2 id="current-unit-title">Nome da Unidade</h2>
+                    <p class="view-sub">Guichês, equipamentos e convênios da unidade</p>
                 </div>
-                <button class="btn-wifi" onclick="openWifiInfoModal()">
-                    <i class="ph ph-wifi-high"></i> Wi-Fi
-                </button>
-                <button class="btn-primary" onclick="openComputerModal()">
-                    <i class="ph ph-plus"></i> Novo Guichê
-                </button>
             </div>
+            <!-- Status da unidade (Ativa / Inativa / Fechada temporariamente): canto superior direito do topo -->
+            <div class="uv-status-wrap" id="uv-status-wrap"></div>
         </div>
 
+        <!-- ══ NOVO LAYOUT DA UNIDADE ══
+             Montado por _uvRender() (inv_script.js) a partir dos mesmos dados
+             das tabelas antigas. As tabelas continuam logo abaixo, ocultas: as
+             funções de sempre seguem preenchendo-as, nada da lógica mudou. -->
+        <div id="uv-root" class="uv-root">
+            <!-- Barra lilás da unidade (mesmo desenho da barra das Configurações): Dashboard + guichês -->
+            <div class="uv-guiches uv-segbar" id="uv-guiches"></div>
+            <div id="uv-guiche-area"></div>
+        </div>
+
+        <div id="unit-legacy" class="hidden">
+        <!-- Busca antiga: saiu do topo, mas o campo continua existindo porque
+             showComputersView/filterUnitItems leem ele. Novo guichê: botão
+             "+ Novo" na faixa de guichês. -->
+        <input type="text" id="unit-search-input" oninput="filterUnitItems()">
         <!-- Hardware & Periféricos -->
         <div class="section-collapsible">
             <div class="collapsible-header" onclick="toggleSection('wrap-hardware', this)">
@@ -258,97 +295,141 @@
                 </div>
             </div>
         </div>
-
-        <!-- Ar-Condicionados -->
-        <div class="section-collapsible">
-            <div class="collapsible-header" onclick="toggleSection('wrap-ac', this)">
-                <h3><i class="ph ph-thermometer"></i> Ar-Condicionados</h3>
-                <div style="display:flex;gap:10px;align-items:center;">
-                    <button class="btn-primary btn-mini" onclick="openAcModal(); event.stopPropagation()"><i class="ph ph-plus"></i> Novo AC</button>
-                    <i class="ph ph-caret-up toggle-icon"></i>
-                </div>
-            </div>
-            <div id="wrap-ac" class="collapsible-body">
-                <div class="table-container">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th style="width:22%">Marca / Modelo</th>
-                                <th style="width:10%">BTU</th>
-                                <th style="width:18%">Localização</th>
-                                <th style="width:12%">Nº Série</th>
-                                <th style="width:11%">Instalação</th>
-                                <th style="width:12%">Últ. Manutenção</th>
-                                <th style="width:8%">Status</th>
-                                <th style="width:7%">Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody id="list-ac"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+        </div><!-- /unit-legacy -->
     </section>
 
-    <!-- ===== ACCESSES VIEW ===== -->
+    <!-- ===== ACCESSES VIEW =====
+         Os acessos ficam dentro dos grupos (js/inv_grupos.js). Grupo = o antigo
+         Setor/Categoria (itCategoriasAcesso); cada acesso continua em itAccesses
+         e aponta pro grupo pelo nome (acc.categoria) — nenhum dado foi movido. -->
     <section id="accesses-view" class="view hidden">
         <div class="view-header">
             <div class="view-title">
-                <i class="ph ph-shield-check"></i>
                 <h2>Gestão de Acessos Corporativos</h2>
+                <p class="view-sub">Grupos e acessos corporativos</p>
             </div>
             <div class="header-controls">
-                <div class="sort-controls">
-                    <button class="btn-small" onclick="sortAccesses('asc')" title="A-Z"><i class="ph ph-sort-ascending"></i></button>
-                    <button class="btn-small" onclick="sortAccesses('desc')" title="Z-A"><i class="ph ph-sort-descending"></i></button>
-                </div>
                 <div class="search-wrap">
                     <i class="ph ph-magnifying-glass search-icon"></i>
-                    <input type="text" id="access-search-input" placeholder="Buscar acessos..." oninput="filterAccesses()" class="search-input">
+                    <input type="text" id="gp-busca-input" placeholder="Buscar acesso em todos os grupos..." oninput="gpBuscar(this.value)" class="search-input" aria-label="Buscar acesso em todos os grupos">
                 </div>
-                <button class="btn-filter-toggle" id="btn-access-filter" onclick="toggleFilterPanel('access-filter-panel', this)" title="Filtros">
-                    <i class="ph ph-faders"></i>
-                </button>
-                <button class="btn-primary" onclick="openAccessModal()">
+                <button class="btn-primary" onclick="gpNovoAcesso()">
                     <i class="ph ph-plus"></i> Novo Acesso
                 </button>
             </div>
         </div>
 
-        <!-- Painel de filtros — Acessos -->
-        <div id="access-filter-panel" class="filter-panel hidden">
-            <div class="filter-panel-inner">
-                <div class="filter-chip-group">
-                    <span class="filter-chip-label">Assinatura</span>
-                    <button class="filter-chip active" data-filter="access" data-key="assinatura" data-val="" onclick="toggleAccessFilterChip(this)">Todos</button>
-                    <button class="filter-chip" data-filter="access" data-key="assinatura" data-val="com" onclick="toggleAccessFilterChip(this)"><i class="ph ph-check-circle"></i> Com assinatura</button>
-                    <button class="filter-chip" data-filter="access" data-key="assinatura" data-val="sem" onclick="toggleAccessFilterChip(this)"><i class="ph ph-x-circle"></i> Sem assinatura</button>
-                </div>
-                <div class="filter-chip-group">
-                    <span class="filter-chip-label">2FA</span>
-                    <button class="filter-chip active" data-filter="access" data-key="2fa" data-val="" onclick="toggleAccessFilterChip(this)">Todos</button>
-                    <button class="filter-chip" data-filter="access" data-key="2fa" data-val="com" onclick="toggleAccessFilterChip(this)"><i class="ph ph-shield-check"></i> Com 2FA</button>
-                    <button class="filter-chip" data-filter="access" data-key="2fa" data-val="sem" onclick="toggleAccessFilterChip(this)"><i class="ph ph-shield-slash"></i> Sem 2FA</button>
-                </div>
-                <div class="filter-chip-group">
-                    <span class="filter-chip-label">Link Drive</span>
-                    <button class="filter-chip active" data-filter="access" data-key="drive" data-val="" onclick="toggleAccessFilterChip(this)">Todos</button>
-                    <button class="filter-chip" data-filter="access" data-key="drive" data-val="com" onclick="toggleAccessFilterChip(this)"><i class="ph ph-google-drive"></i> Com link</button>
-                    <button class="filter-chip" data-filter="access" data-key="drive" data-val="sem" onclick="toggleAccessFilterChip(this)"><i class="ph ph-link-break"></i> Sem link</button>
-                </div>
-                <button class="filter-clear-btn" onclick="clearAccessFilters()"><i class="ph ph-arrow-counter-clockwise"></i> Limpar filtros</button>
-            </div>
-        </div>
+        <!-- Painel "Grupos corporativos": mesmo layout do painel de Configurações
+             (cf-panel + barra lilás cf-segbar). Grupos | Avulso trocam o conteúdo;
+             a busca e o grupo aberto também aparecem aqui dentro (gpRender). -->
+        <section id="gp-painel" class="cf-panel gp-painel" aria-labelledby="gp-painel-tit">
+            <!-- Título + barra lilás: somem dentro do grupo (gpRender) -->
+            <div id="gp-painel-topo">
+            <h2 class="cf-titulo" id="gp-painel-tit">Grupos corporativos</h2>
+            <p class="cf-sub">Todos os e-mails institucionais e responsáveis</p>
 
-        <div id="access-categories-container"></div>
+            <div class="cf-segbar">
+                <span class="cf-seg-rotulo" id="gp-seg-rotulo">Acessos</span>
+                <nav class="cf-seg" aria-labelledby="gp-seg-rotulo">
+                    <button type="button" class="cf-seg-opt" data-gp-aba="grupos" aria-current="page" onclick="gpAba('grupos')">Grupos</button>
+                    <button type="button" class="cf-seg-opt" data-gp-aba="sites" onclick="gpAba('sites')">Sites</button>
+                    <button type="button" class="cf-seg-opt" data-gp-aba="avulso" onclick="gpAba('avulso')">Avulso</button>
+                </nav>
+                <span class="cf-seg-dica" id="gp-seg-dica">E-mails organizados por grupo.</span>
+            </div>
+            </div>
+
+            <!-- Grupos -->
+            <div id="gp-lista" class="gp-bloco">
+                <div class="gp-bloco-head">
+                    <div><div class="cf-card-tit">Grupos</div><p class="cf-card-dica" id="gp-lista-sub">Mostrando todos os grupos</p></div>
+                    <div class="gp-bloco-acoes">
+                        <div class="gp-filtros" data-gp-filtros-de="gp-tab-grupos"></div>
+                        <button type="button" class="cf-btn cf-btn-primary" onclick="abrirCategoriaAcesso(null)"><i class="ph ph-plus"></i> Criar grupo</button>
+                    </div>
+                </div>
+                <div id="gp-tab-grupos"></div>
+            </div>
+
+            <!-- Sites: os grupos com layout de link ("Links" e "Atendimento UNILAB") -->
+            <div id="gp-sites" class="gp-bloco hidden">
+                <div class="gp-bloco-head">
+                    <div><div class="cf-card-tit">Sites</div><p class="cf-card-dica" id="gp-sites-sub">—</p></div>
+                    <div class="gp-bloco-acoes">
+                        <div class="gp-filtros" data-gp-filtros-de="gp-tab-sites"></div>
+                    </div>
+                </div>
+                <div id="gp-tab-sites"></div>
+            </div>
+
+            <!-- Avulso: e-mails que não pertencem a nenhum grupo -->
+            <div id="gp-avulso" class="gp-bloco hidden">
+                <div class="gp-bloco-head">
+                    <div><div class="cf-card-tit">Avulso</div><p class="cf-card-dica" id="gp-avulso-sub">—</p></div>
+                    <div class="gp-bloco-acoes">
+                        <div class="gp-filtros" data-gp-filtros-de="gp-tab-avulso"></div>
+                    </div>
+                </div>
+                <div id="gp-tab-avulso"></div>
+            </div>
+
+            <!-- Resultado da busca (todos os grupos) -->
+            <div id="gp-busca" class="gp-bloco hidden">
+                <div class="gp-bloco-head">
+                    <div><div class="cf-card-tit">Busca</div><p class="cf-card-dica" id="gp-busca-sub">—</p></div>
+                    <div class="gp-bloco-acoes">
+                        <div class="gp-filtros" data-gp-filtros-de="gp-tab-busca"></div>
+                        <button type="button" class="cf-btn cf-btn-secondary" onclick="gpLimparBusca()"><i class="ph ph-x"></i> Limpar busca</button>
+                    </div>
+                </div>
+                <div id="gp-tab-busca"></div>
+            </div>
+
+            <!-- Grupo aberto -->
+            <div id="gp-detalhe" class="hidden">
+                <nav class="gp-crumbs" aria-label="Caminho">
+                    <button type="button" class="gp-crumb-link" id="gp-crumb-raiz" onclick="gpVoltarLista()">Grupos</button>
+                    <i class="ph ph-caret-right" aria-hidden="true"></i>
+                    <span id="gp-crumb-nome" aria-current="page">—</span>
+                </nav>
+                <div class="gp-det-grid">
+                    <aside class="gp-side-card">
+                        <div class="gp-side-head">
+                            <div class="eqd-header-icon-box"><i class="ph ph-users-three"></i></div>
+                            <div class="gp-side-ident">
+                                <div class="gp-side-nome" id="gp-det-nome">—</div>
+                                <div class="gp-side-email" id="gp-det-email">—</div>
+                            </div>
+                        </div>
+                        <p class="gp-side-desc hidden" id="gp-det-desc"></p>
+                        <div class="gp-side-resumo" id="gp-det-resumo"></div>
+                        <nav class="gp-side-acoes">
+                            <button onclick="gpNovoAcesso()"><i class="ph ph-plus-circle"></i> Adicionar acesso</button>
+                            <button onclick="gpEditarGrupo()"><i class="ph ph-pencil-simple"></i> Editar grupo</button>
+                            <button class="danger" id="gp-det-excluir" onclick="gpExcluirGrupo()"><i class="ph ph-trash"></i> Excluir grupo</button>
+                        </nav>
+                    </aside>
+
+                    <section class="gp-bloco">
+                        <div class="gp-bloco-head">
+                            <div><div class="cf-card-tit">Acessos</div><p class="cf-card-dica" id="gp-acc-sub">—</p></div>
+                            <div class="gp-bloco-acoes">
+                                <div class="gp-filtros" data-gp-filtros-de="gp-tab-acessos"></div>
+                            </div>
+                        </div>
+                        <div id="gp-tab-acessos"></div>
+                    </section>
+                </div>
+            </div>
+        </section>
     </section>
 
     <!-- ===== EQUIPAMENTOS VIEW ===== -->
     <section id="equip-view" class="view hidden">
         <div class="view-header">
             <div class="view-title">
-                <i class="ph ph-desktop-tower" style="font-size:1.5rem;color:var(--blue);"></i>
                 <h2>Equipamentos</h2>
+                <p class="view-sub">Equipamentos dos setores, documentos e atividades</p>
             </div>
             <div class="header-controls">
                 <div class="filter-popover-wrap">
@@ -418,8 +499,8 @@
     <section id="estoque-view" class="view hidden">
         <div class="view-header">
             <div class="view-title">
-                <i class="ph ph-package"></i>
                 <h2>Estoque de Hardware</h2>
+                <p class="view-sub">Peças, licenças e equipamentos por unidade</p>
             </div>
             <div class="header-controls">
                 <div class="filter-popover-wrap">
@@ -439,13 +520,16 @@
                                 <button class="filter-chip chip-tipo-peca hidden" data-key="tipo" data-val="disk" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-hard-drives"></i> Armazenamento</button>
                                 <button class="filter-chip chip-tipo-peca hidden" data-key="tipo" data-val="gpu" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-cube"></i> Placa de Vídeo</button>
                                 <button class="filter-chip chip-tipo-peca hidden" data-key="tipo" data-val="monitor" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-monitor"></i> Monitor</button>
+                                <button class="filter-chip chip-tipo-peca hidden" data-key="tipo" data-val="nic" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-network"></i> Placa de Rede</button>
+                                <button class="filter-chip chip-tipo-peca hidden" data-key="tipo" data-val="pci" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-cards"></i> Placa PCI</button>
                                 <button class="filter-chip" data-key="tipo" data-val="printer" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-printer"></i> Impressoras</button>
                                 <button class="filter-chip" data-key="tipo" data-val="label" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-tag"></i> Etiquetadoras</button>
                                 <button class="filter-chip" data-key="tipo" data-val="thermal" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-scroll"></i> Imp. Térmicas</button>
                                 <button class="filter-chip" data-key="tipo" data-val="webcam" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-camera"></i> Webcams</button>
+                                <button class="filter-chip" data-key="tipo" data-val="bio" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-fingerprint"></i> Leitores</button>
+                                <button class="filter-chip" data-key="tipo" data-val="card" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-credit-card"></i> Leitores de Cartão</button>
                                 <button class="filter-chip" data-key="tipo" data-val="tv" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-television"></i> TVs</button>
                                 <button class="filter-chip" data-key="tipo" data-val="mobile" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-device-mobile"></i> Celulares</button>
-                                <button class="filter-chip" data-key="tipo" data-val="ac" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-snowflake"></i> Ar-Condicionados</button>
                                 <button class="filter-chip" data-key="tipo" data-val="licenca" onclick="toggleEstoqueFilterChip(this)"><i class="ph ph-certificate"></i> Licenças</button>
                             </div>
                         </div>
@@ -511,13 +595,16 @@
 
 <!-- Unit Modal -->
 <div id="unit-modal" class="modal hidden">
-    <div class="modal-content small-modal">
-        <div class="modal-header-row">
-            <h3 id="unit-modal-title">Nova Unidade</h3>
-            <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-p" role="dialog" aria-modal="true" aria-labelledby="unit-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="unit-modal-title">Nova Unidade</h2></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="unit-id">
         <div class="form-group"><label>Nome da Unidade</label><input type="text" id="unit-name" placeholder="Ex: Unidade Centro"></div>
+        <div class="form-group"><label>WhatsApp da Unidade <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(aparece em todos os guichês)</span></label><input type="text" id="unit-whatsapp" placeholder="(88) 9 9999-9999" maxlength="16" oninput="_mascaraTelefone(this)"></div>
+        </div>
         <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" onclick="saveUnit()">Salvar</button></div>
     </div>
 </div>
@@ -526,105 +613,185 @@
      do Estoque via seletor; os campos originais continuam existindo (ocultos)
      porque saveComputer() e o restante do app já leem esses IDs. -->
 <div id="computer-modal" class="modal hidden">
-    <div class="modal-content large-modal">
-        <div class="modal-header-row">
-            <h3 id="comp-modal-title">Novo Guichê</h3>
-            <div style="display:flex;gap:8px;">
-                <button class="btn-icon btn-delete hidden" id="btn-delete-guiche" onclick="deleteGuicheDoModal()" title="Apagar guichê (apaga com os dados dentro — desvincule antes se quiser salvar os equipamentos)"><i class="ph ph-trash"></i></button>
-                <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
+    <div class="modal-content jan jan-xl" role="dialog" aria-modal="true" aria-labelledby="comp-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="comp-modal-title">Novo Guichê</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-acao jan-acao-del hidden" id="btn-delete-guiche" onclick="deleteGuicheDoModal()" title="Apagar guichê (apaga com os dados dentro — desvincule antes se quiser salvar os equipamentos)" aria-label="Apagar guichê"><i class="ph ph-trash"></i></button>
             </div>
-        </div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="comp-id">
         <input type="hidden" id="hw-preset-idx">
         <input type="hidden" id="picked-printer-id">
         <input type="hidden" id="picked-label-id">
         <input type="hidden" id="picked-thermal-id">
         <input type="hidden" id="picked-webcam-id">
+        <input type="hidden" id="picked-bio-id">
+        <input type="hidden" id="picked-card-id">
         <input type="hidden" id="picked-tv-id">
 
-        <div class="form-section">
-            <h4>Identificação</h4>
-            <div class="grid-3-col">
-                <div class="form-group"><label>Nome / Guichê</label><input type="text" id="comp-name"></div>
-                <div class="form-group"><label>Status do Equipamento</label>
-                    <select id="comp-status">
-                        <option value="ativo">Ativo</option>
-                        <option value="inativo">Inativo</option>
-                        <option value="manutencao">Em Manutenção</option>
-                    </select>
+        <!-- Barra lilás de seções do guichê (mesmo desenho da barra das
+             Configurações). Só troca o que aparece: todos os campos continuam
+             no formulário e o Salvar grava tudo de uma vez, como antes. -->
+        <div class="cf-segbar comp-segbar">
+            <span class="cf-seg-rotulo" id="comp-seg-rotulo">Guichê</span>
+            <nav class="cf-seg" aria-labelledby="comp-seg-rotulo">
+                <button type="button" class="cf-seg-opt" data-comp-aba="geral" aria-current="page" onclick="compAba('geral')">Info geral</button>
+                <button type="button" class="cf-seg-opt" data-comp-aba="printer" onclick="compAba('printer')">Impressora</button>
+                <button type="button" class="cf-seg-opt" data-comp-aba="label" onclick="compAba('label')">Etiquetadora</button>
+                <button type="button" class="cf-seg-opt" data-comp-aba="thermal" onclick="compAba('thermal')">Térmica</button>
+                <button type="button" class="cf-seg-opt" data-comp-aba="webcam" onclick="compAba('webcam')">Webcam</button>
+                <button type="button" class="cf-seg-opt" data-comp-aba="tv" onclick="compAba('tv')">TV</button>
+                <button type="button" class="cf-seg-opt" data-comp-aba="leitores" onclick="compAba('leitores')">Leitores</button>
+            </nav>
+            <span class="cf-seg-dica" id="comp-seg-dica">Identificação, hardware, acessos e software.</span>
+        </div>
+
+        <!-- ── Info geral: identificação + hardware, acessos e software ── -->
+        <div class="comp-aba" data-comp-view="geral">
+            <div class="form-section">
+                <h4>Identificação</h4>
+                <div class="grid-3-col">
+                    <div class="form-group"><label>Nome / Guichê</label><input type="text" id="comp-name"></div>
+                    <div class="form-group"><label>Status do Equipamento</label>
+                        <select id="comp-status">
+                            <option value="ativo">Ativo</option>
+                            <option value="inativo">Inativo</option>
+                            <option value="manutencao">Em Manutenção</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:15px;">
+                    <label>Autorizações <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(convênios que este guichê atende — cadastro no Dashboard da unidade ou em Configurações › Convênios)</span></label>
+                    <!-- Montado por _montarChecksConvenios() a partir do cadastro
+                         de convênios (itConvenios): convênio novo aparece aqui
+                         sozinho, sem mexer no HTML. -->
+                    <div class="checkbox-group" id="plan-checks"></div>
                 </div>
             </div>
-            <div class="form-group" style="margin-top:15px;">
-                <label>Autorizações</label>
-                <div class="checkbox-group">
-                    <label class="chk-item"><input type="checkbox" id="plan-unimed"> Unimed</label>
-                    <label class="chk-item"><input type="checkbox" id="plan-issec"> Issec</label>
-                    <label class="chk-item"><input type="checkbox" id="plan-hapvida"> Hapvida</label>
+
+            <div class="form-section">
+                <div class="hw-section-head">
+                    <h4>Hardware, Acessos e Software</h4>
+                    <!-- Só aparece quando o guichê já tem equipamento (sem nenhum, o
+                         "Adicionar do estoque" fica no meio do quadro) -->
+                    <button type="button" class="btn-secondary hidden" id="btn-hw-estoque" onclick="abrirSeletorHardware()"><i class="ph ph-arrows-clockwise"></i> Trocar</button>
+                </div>
+                <div id="hw-preview-box" class="hw-preview-box"><span class="hw-preview-empty">Nenhum hardware selecionado ainda.</span></div>
+                <!-- Campos originais — ocultos, preenchidos pelo seletor (Licença SO e
+                     Tipo vêm do Template: o Tipo sai do Modelo da Máquina escolhido) -->
+                <div class="hidden">
+                    <select id="comp-type"><option value="desktop">Desktop</option><option value="notebook">Notebook</option><option value="aio">All In One</option></select>
+                    <select id="comp-license"><option value="original">Original</option><option value="pirata">Não Genuíno</option></select>
+                    <input type="text" id="hw-model"><input type="text" id="hw-cpu"><input type="text" id="hw-mobo">
+                    <input type="text" id="hw-ram"><input type="text" id="hw-disk"><input type="text" id="hw-gpu"><input type="text" id="hw-monitor">
+                    <select id="comp-os"><option value="Windows 11">Windows 11</option><option value="Windows 10">Windows 10</option><option value="Windows 7">Windows 7</option></select>
+                    <select id="comp-arch"><option value="x64">x64</option><option value="x86">x86</option></select>
+                    <input type="text" id="acc-pc-pass"><input type="text" id="acc-any-id"><input type="text" id="acc-any-pass">
+                    <input type="text" id="acc-rdp-user"><input type="text" id="acc-rdp-pass">
                 </div>
             </div>
         </div>
 
-        <div class="form-section">
-            <div class="hw-section-head">
-                <h4>Hardware, Acessos & Software</h4>
-                <button type="button" class="btn-secondary" onclick="abrirSeletorHardware()"><i class="ph ph-list-magnifying-glass"></i> Selecionar do Estoque</button>
-            </div>
-            <div id="hw-preview-box" class="hw-preview-box"><span class="hw-preview-empty">Nenhum hardware selecionado ainda.</span></div>
-            <!-- Campos originais — ocultos, preenchidos pelo seletor (Licença SO e
-                 Tipo vêm do Template: o Tipo sai do Modelo da Máquina escolhido) -->
-            <div class="hidden">
-                <select id="comp-type"><option value="desktop">Desktop</option><option value="notebook">Notebook</option><option value="aio">All In One</option></select>
-                <select id="comp-license"><option value="original">Original</option><option value="pirata">Não Genuíno</option></select>
-                <input type="text" id="hw-model"><input type="text" id="hw-cpu"><input type="text" id="hw-mobo">
-                <input type="text" id="hw-ram"><input type="text" id="hw-disk"><input type="text" id="hw-gpu"><input type="text" id="hw-monitor">
-                <select id="comp-os"><option value="Windows 11">Windows 11</option><option value="Windows 10">Windows 10</option><option value="Windows 7">Windows 7</option></select>
-                <select id="comp-arch"><option value="x64">x64</option><option value="x86">x86</option></select>
-                <input type="text" id="acc-pc-pass"><input type="text" id="acc-any-id"><input type="text" id="acc-any-pass">
-                <input type="text" id="acc-rdp-user"><input type="text" id="acc-rdp-pass">
-            </div>
-        </div>
-
-        <div class="form-section">
-            <h4>Periféricos</h4>
-            <div class="grid-peripherals" id="periph-preview-grid">
-                <div class="periph-preview-item"><label>Impressora</label><div class="periph-preview-box" id="periph-preview-printer"><span class="hw-preview-empty">Nenhuma</span></div>
+        <!-- ── Periféricos: uma aba por tipo (Leitores junta biométrico e cartão) ── -->
+        <div class="comp-aba hidden" data-comp-view="printer">
+            <div class="form-section">
+                <h4>Impressora</h4>
+                <div class="periph-preview-item">
+                    <div class="periph-preview-box" id="periph-preview-printer"><span class="hw-preview-empty">Nenhuma impressora</span></div>
                     <div class="periph-conn-row" id="periph-conn-printer"><select id="per-printer-type" class="conn-select" onchange="_onConnChange('printer')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-printer" class="ip-input hidden" placeholder="IP"><select id="host-printer" class="host-select hidden" onchange="_onHostCompartilhadoChange('printer')"></select></div>
-                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('printer')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
-                <div class="periph-preview-item"><label>Etiquetadora</label><div class="periph-preview-box" id="periph-preview-label"><span class="hw-preview-empty">Nenhuma</span></div>
-                    <div class="periph-conn-row" id="periph-conn-label"><select id="per-label-type" class="conn-select" onchange="_onConnChange('label')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-label" class="ip-input hidden" placeholder="IP"><select id="host-label" class="host-select hidden" onchange="_onHostCompartilhadoChange('label')"></select></div>
-                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('label')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
-                <div class="periph-preview-item"><label>Térmica</label><div class="periph-preview-box" id="periph-preview-thermal"><span class="hw-preview-empty">Nenhuma</span></div>
-                    <div class="periph-conn-row" id="periph-conn-thermal"><select id="per-thermal-type" class="conn-select" onchange="_onConnChange('thermal')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-thermal" class="ip-input hidden" placeholder="IP"><select id="host-thermal" class="host-select hidden" onchange="_onHostCompartilhadoChange('thermal')"></select></div>
-                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('thermal')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
-                <div class="periph-preview-item"><label>Webcam</label><div class="periph-preview-box" id="periph-preview-webcam"><span class="hw-preview-empty">Nenhuma</span></div>
-                    <div class="periph-conn-row" id="periph-conn-webcam"><select id="per-webcam-type" class="conn-select" onchange="_onConnChange('webcam')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-webcam" class="ip-input hidden" placeholder="IP"><select id="host-webcam" class="host-select hidden" onchange="_onHostCompartilhadoChange('webcam')"></select></div>
-                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('webcam')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
-                <div class="periph-preview-item"><label>TV</label><div class="periph-preview-box" id="periph-preview-tv"><span class="hw-preview-empty">Nenhuma</span></div>
-                    <div class="periph-conn-row" id="periph-conn-tv"><select id="per-tv-type" class="conn-select" onchange="_onConnChange('tv')"><option value="hdmi">HDMI</option><option value="vga">VGA</option><option value="chromecast">Chromecast</option><option value="network">Smart</option></select><input type="text" id="ip-tv" class="ip-input hidden" placeholder="IP"><select id="host-tv" class="host-select hidden" onchange="_onHostCompartilhadoChange('tv')"></select></div>
-                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('tv')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
-            </div>
-            <!-- Campos originais — ocultos, preenchidos pelo seletor (inputs
-                 pra aceitar qualquer modelo vindo do estoque) -->
-            <div class="hidden">
-                <input type="text" id="per-printer">
-                <input type="text" id="per-label">
-                <input type="text" id="per-thermal">
-                <input type="text" id="per-webcam">
-                <input type="text" id="per-tv">
+                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('printer')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                </div>
             </div>
         </div>
+        <div class="comp-aba hidden" data-comp-view="label">
+            <div class="form-section">
+                <h4>Etiquetadora</h4>
+                <div class="periph-preview-item">
+                    <div class="periph-preview-box" id="periph-preview-label"><span class="hw-preview-empty">Nenhuma etiquetadora</span></div>
+                    <div class="periph-conn-row" id="periph-conn-label"><select id="per-label-type" class="conn-select" onchange="_onConnChange('label')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-label" class="ip-input hidden" placeholder="IP"><select id="host-label" class="host-select hidden" onchange="_onHostCompartilhadoChange('label')"></select></div>
+                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('label')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                </div>
+            </div>
+        </div>
+        <div class="comp-aba hidden" data-comp-view="thermal">
+            <div class="form-section">
+                <h4>Impressora térmica</h4>
+                <div class="periph-preview-item">
+                    <div class="periph-preview-box" id="periph-preview-thermal"><span class="hw-preview-empty">Nenhuma térmica</span></div>
+                    <div class="periph-conn-row" id="periph-conn-thermal"><select id="per-thermal-type" class="conn-select" onchange="_onConnChange('thermal')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-thermal" class="ip-input hidden" placeholder="IP"><select id="host-thermal" class="host-select hidden" onchange="_onHostCompartilhadoChange('thermal')"></select></div>
+                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('thermal')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                </div>
+            </div>
+        </div>
+        <div class="comp-aba hidden" data-comp-view="webcam">
+            <div class="form-section">
+                <h4>Webcam</h4>
+                <div class="periph-preview-item">
+                    <div class="periph-preview-box" id="periph-preview-webcam"><span class="hw-preview-empty">Nenhuma webcam</span></div>
+                    <div class="periph-conn-row" id="periph-conn-webcam"><select id="per-webcam-type" class="conn-select" onchange="_onConnChange('webcam')"><option value="usb">Local (USB)</option><option value="network">Rede</option><option value="shared">Compartilhada</option></select><input type="text" id="ip-webcam" class="ip-input hidden" placeholder="IP"><select id="host-webcam" class="host-select hidden" onchange="_onHostCompartilhadoChange('webcam')"></select></div>
+                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('webcam')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                </div>
+            </div>
+        </div>
+        <div class="comp-aba hidden" data-comp-view="tv">
+            <div class="form-section">
+                <h4>TV</h4>
+                <div class="periph-preview-item">
+                    <div class="periph-preview-box" id="periph-preview-tv"><span class="hw-preview-empty">Nenhuma TV</span></div>
+                    <div class="periph-conn-row" id="periph-conn-tv"><select id="per-tv-type" class="conn-select" onchange="_onConnChange('tv')"><option value="hdmi">HDMI</option><option value="vga">VGA</option><option value="chromecast">Chromecast</option><option value="network">Smart</option></select><input type="text" id="ip-tv" class="ip-input hidden" placeholder="IP"><select id="host-tv" class="host-select hidden" onchange="_onHostCompartilhadoChange('tv')"></select></div>
+                    <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('tv')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                </div>
+            </div>
+        </div>
+        <div class="comp-aba hidden" data-comp-view="leitores">
+            <!-- Leitor biométrico e leitor de cartão: periféricos do GUICHÊ, vêm do Estoque igual à webcam -->
+            <div class="comp-leitores">
+                <div class="form-section">
+                    <h4>Leitor biométrico</h4>
+                    <div class="periph-preview-item">
+                        <div class="periph-preview-box" id="periph-preview-bio"><span class="hw-preview-empty">Nenhum leitor biométrico</span></div>
+                        <div class="periph-conn-row" id="periph-conn-bio"><select id="per-bio-type" class="conn-select" onchange="_onConnChange('bio')"><option value="usb">Local (USB)</option></select><input type="text" id="ip-bio" class="ip-input hidden" placeholder="IP"><select id="host-bio" class="host-select hidden" onchange="_onHostCompartilhadoChange('bio')"></select></div>
+                        <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('bio')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                    </div>
+                </div>
+                <div class="form-section">
+                    <h4>Leitor de cartão</h4>
+                    <div class="periph-preview-item">
+                        <div class="periph-preview-box" id="periph-preview-card"><span class="hw-preview-empty">Nenhum leitor de cartão</span></div>
+                        <div class="periph-conn-row" id="periph-conn-card"><select id="per-card-type" class="conn-select" onchange="_onConnChange('card')"><option value="usb">Local (USB)</option></select><input type="text" id="ip-card" class="ip-input hidden" placeholder="IP"><select id="host-card" class="host-select hidden" onchange="_onHostCompartilhadoChange('card')"></select></div>
+                        <button type="button" class="btn-secondary" onclick="abrirSeletorPeriferico('card')"><i class="ph ph-list-magnifying-glass"></i> Selecionar do estoque</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Campos originais — ocultos, preenchidos pelo seletor (inputs
+             pra aceitar qualquer modelo vindo do estoque) -->
+        <div class="hidden">
+            <input type="text" id="per-printer">
+            <input type="text" id="per-label">
+            <input type="text" id="per-thermal">
+            <input type="text" id="per-webcam">
+            <input type="text" id="per-bio">
+            <input type="text" id="per-card">
+            <input type="text" id="per-tv">
+        </div>
 
+        </div>
         <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" onclick="saveComputer()">Salvar</button></div>
     </div>
 </div>
 
 <!-- Modal: Selecionar Hardware do Estoque -->
 <div id="hw-picker-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3><i class="ph ph-desktop-tower"></i> Selecionar Hardware do Estoque</h3>
-            <button class="btn-icon" onclick="document.getElementById('hw-picker-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="hw-picker-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="hw-picker-titulo">Selecionar Hardware do Estoque</h2></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('hw-picker-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="hw-picker-toolbar">
             <div class="estoque-mode-toggle estoque-mode-toggle-sm">
                 <button type="button" class="estoque-mode-btn active" id="hw-picker-mode-disp" onclick="_setHwPickerMode('disp')"><i class="ph ph-package"></i> Disponíveis</button>
@@ -633,36 +800,35 @@
             <button type="button" class="filter-clear-btn" onclick="_limparHardwareSelecionado()"><i class="ph ph-x-circle"></i> Remover seleção</button>
         </div>
         <div id="hw-picker-list" class="picker-list"></div>
+        </div>
     </div>
 </div>
 
 <!-- Modal: Selecionar Periférico do Estoque (reaproveitado pros 5 tipos) -->
 <div id="periph-picker-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="periph-picker-title"><i class="ph ph-printer"></i> Selecionar do Estoque</h3>
-            <button class="btn-icon" onclick="document.getElementById('periph-picker-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="periph-picker-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="periph-picker-title">Selecionar do Estoque</h2></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('periph-picker-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <button type="button" class="filter-clear-btn" onclick="_limparPerifericoSelecionado()"><i class="ph ph-x-circle"></i> Remover seleção</button>
         <div id="periph-picker-list" class="picker-list"></div>
+        </div>
     </div>
 </div>
 
 <!-- Mobile Modal -->
 <div id="mobile-modal" class="modal hidden">
-    <div class="modal-content medium-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-device-mobile"></i></div>
-                <div class="eqd-header-name" id="mob-modal-title">Novo Celular</div>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="mob-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="mob-modal-title">Novo Celular</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-acao hidden" id="mob-edit-btn" onclick="_editarMobileModal()" title="Editar" aria-label="Editar"><i class="ph ph-pencil-simple"></i></button>
             </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn hidden" id="mob-edit-btn" onclick="_editarMobileModal()" title="Editar"><i class="ph ph-pencil-simple"></i></button>
-                <button class="eqd-icon-btn" onclick="closeModals()" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="mob-id">
         <div class="form-group preset-bar" id="mob-preset-bar">
             <label>Modelo Pré-Cadastrado <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(gerenciados em Configurações)</span></label>
@@ -696,37 +862,37 @@
         <div class="form-group hidden" id="mob-motivo-group"><label>Motivo (dano / manutenção)</label><textarea id="mob-motivo" rows="2" placeholder="Descreva o que aconteceu com o aparelho..." style="width:100%;font-family:inherit;font-size:.85rem;padding:8px;border:1px solid var(--border);border-radius:var(--r);"></textarea></div>
         <button type="button" class="btn-consertado hidden" id="mob-consertado-btn" onclick="_consertarMobile()" style="margin-bottom:10px;"><i class="ph ph-wrench"></i> Consertado — volta pra Em Uso / Disponível</button>
         <p class="tpl-link-box" id="mob-loc-info" style="display:none;"></p>
-        </div><!-- /form-modal-scroll -->
+        </div><!-- /jan-corpo -->
         <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" id="mob-save-btn" onclick="saveMobile()">Salvar</button></div>
     </div>
 </div>
 
 <!-- Wi-Fi Modal -->
 <div id="wifi-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-       <div class="modal-header-row">
-    <h3>Configurar Redes Wi-Fi</h3>
-    <button class="btn-primary" onclick="addWifiRow()">
-        <i class="ph ph-plus"></i> Adicionar Rede
-    </button>
-</div>
-        <div id="wifi-list-container" style="max-height:400px;overflow-y:auto;padding-right:5px;"></div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="wifi-modal-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="wifi-modal-titulo">Configurar Redes Wi-Fi</h2></div>
+            <div class="jan-topo"><button type="button" class="jan-link" onclick="addWifiRow()"><i class="ph ph-plus"></i> Adicionar Rede</button></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
+        <div id="wifi-list-container"></div>
+        </div>
         <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" onclick="saveWifi()">Salvar</button></div>
     </div>
 </div>
 
 <!-- Wi-Fi Info Modal -->
 <div id="wifi-info-modal" class="modal hidden">
-    <div class="modal-content small-modal">
-        <div class="modal-header-row">
-            <h3><i class="ph ph-wifi-high"></i> Informações do Wi-Fi</h3>
-                <div style="display:flex;gap:10px;">
-    <button class="btn-icon" onclick="document.getElementById('wifi-info-modal').classList.add('hidden'); openWifiModal();" title="Configurar Redes Wi-Fi">
-        <i class="ph ph-gear"></i>
-    </button>
-    <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-</div>
-        </div>
+    <div class="modal-content jan jan-p" role="dialog" aria-modal="true" aria-labelledby="wifi-info-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="wifi-info-titulo">Informações do Wi-Fi</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-acao" onclick="document.getElementById('wifi-info-modal').classList.add('hidden'); openWifiModal();" title="Configurar Redes Wi-Fi" aria-label="Configurar Redes Wi-Fi"><i class="ph ph-gear"></i></button>
+            </div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="wifi-footer-section" style="margin:0;">
             <div class="wifi-display-card" style="max-width:100%;padding:15px;">
                 <div class="wifi-info-area">
@@ -734,16 +900,18 @@
                 </div>
             </div>
         </div>
+        </div>
     </div>
 </div>
 
 <!-- License Modal -->
 <div id="license-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="lic-modal-title">Nova Licença de Software</h3>
-            <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="lic-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="lic-modal-title">Nova Licença de Software</h2></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="lic-id">
         <div class="grid-2-col">
             <div class="form-group"><label>Software</label><input type="text" id="lic-software" placeholder="Ex: Microsoft Office 365"></div>
@@ -765,70 +933,19 @@
             <div class="form-group"><label>PC Atribuído</label><select id="lic-computer"><option value="">Unidade (Geral)</option></select></div>
         </div>
         <div class="form-group"><label>Observações</label><input type="text" id="lic-notes" placeholder="Ex: Renovar em dezembro..."></div>
+        </div>
         <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" onclick="saveLicense()">Salvar</button></div>
-    </div>
-</div>
-
-<!-- AC Modal -->
-<div id="ac-modal" class="modal hidden">
-    <div class="modal-content medium-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-snowflake"></i></div>
-                <div class="eqd-header-name" id="ac-modal-title">Novo Ar-Condicionado</div>
-            </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn hidden" id="ac-edit-btn" onclick="_editarAcModal()" title="Editar"><i class="ph ph-pencil-simple"></i></button>
-                <button class="eqd-icon-btn" onclick="closeModals()" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
-        <input type="hidden" id="ac-id">
-        <div class="form-group preset-bar" id="ac-preset-bar">
-            <label>Modelo Pré-Cadastrado <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(gerenciados em Configurações)</span></label>
-            <select id="ac-preset-select" onchange="fillAcFromPreset()" style="width:100%;"><option value="">Preencher manualmente...</option></select>
-        </div>
-        <div class="grid-2-col">
-            <div class="form-group"><label>Marca</label><input type="text" id="ac-brand" placeholder="Ex: Daikin, Springer, LG"></div>
-            <div class="form-group"><label>Modelo</label><input type="text" id="ac-model" placeholder="Ex: Split Inverter"></div>
-        </div>
-        <div class="grid-3-col">
-            <div class="form-group"><label>Capacidade (BTU)</label>
-                <div class="input-group">
-                    <select id="ac-btu" style="flex:1;"></select>
-                    <button type="button" class="btn-add-model" id="ac-btu-add" onclick="addAcBtu()" title="Adicionar nova capacidade">+</button>
-                    <button type="button" class="btn-add-model" id="ac-btu-del" onclick="delAcBtu()" title="Excluir a capacidade selecionada">−</button>
-                </div>
-            </div>
-            <div class="form-group"><label>Nº de Série</label><input type="text" id="ac-serial" placeholder="Número de série"></div>
-            <div class="form-group"><label>Status</label>
-                <select id="ac-status" onchange="_acToggleLocation(); _toggleMotivoAc()">
-                    <option value="disponivel">Disponível</option>
-                    <option value="ativo">Em Uso</option>
-                    <option value="manutencao">Manutenção</option>
-                    <option value="danificado">Danificado</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-group hidden" id="ac-motivo-group"><label>Motivo (dano / manutenção)</label><textarea id="ac-motivo" rows="2" placeholder="Descreva o que aconteceu com o equipamento..." style="width:100%;font-family:inherit;font-size:.85rem;padding:8px;border:1px solid var(--border);border-radius:var(--r);"></textarea></div>
-        <button type="button" class="btn-consertado hidden" id="ac-consertado-btn" onclick="_consertarAc()" style="margin-bottom:10px;"><i class="ph ph-wrench"></i> Consertado — volta pra Em Uso / Disponível</button>
-        <div class="form-group" id="ac-location-group"><label>Localização</label><input type="text" id="ac-location" placeholder="Ex: Sala de Espera, Recepção..."></div>
-        <div class="form-group"><label>Observações</label><input type="text" id="ac-notes" placeholder="Ex: Filtro higienizado jun/2024..."></div>
-        <input type="hidden" id="ac-install-date"><input type="hidden" id="ac-last-maint">
-        <p class="tpl-link-box" id="ac-loc-info" style="display:none;"></p>
-        </div><!-- /form-modal-scroll -->
-        <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" id="ac-save-btn" onclick="saveAc()">Salvar</button></div>
     </div>
 </div>
 
 <!-- Report Modal -->
 <div id="report-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="report-title">Relatório</h3>
-            <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="report-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="report-title">Relatório</h2></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="report-summary"><span class="report-big-number" id="report-total">0</span><span>Total</span></div>
         <div class="report-list-container">
             <table class="report-table">
@@ -836,199 +953,245 @@
                 <tbody id="report-body"></tbody>
             </table>
         </div>
+        </div>
     </div>
 </div>
 
 <!-- Settings — seção inline (não popup) -->
+<!-- ========== CONFIGURAÇÕES (página) ==========
+     Visual padrão dos sistemas LAMIC (css/inv_style.css › CONFIGURAÇÕES — visual).
+     Seções e sub-abas só trocam a visibilidade: cfSecao() / cfDados() e
+     selectModelType() em js/inv_script.js. Ids das listas e funções são os mesmos de antes. -->
 <div id="settings-modal" class="modal hidden settings-page-mode">
-    <div class="modal-content">
-        <div class="config-page-header">
-            <div class="view-title">
-                <i class="ph ph-gear"></i>
-                <h2>Configurações</h2>
-            </div>
-        </div>
+    <div class="modal-content cf-page">
+        <header class="cf-head">
+            <h1>Configurações</h1>
+            <p>Modelos, equipamentos, acessos e dados do inventário</p>
+        </header>
 
-        <div class="cfg-two-col">
-        <!-- Modelos e Templates -->
-        <div class="config-section">
-            <div class="config-section-header">
-                <i class="ph ph-package"></i>
-                <h4>Modelos e Templates</h4>
-                <button class="cfg-md-fab-header" onclick="addSelectedModel()" title="Adicionar">
-                    <i class="ph ph-plus"></i>
-                </button>
+        <div class="cf-body">
+        <section class="cf-panel" aria-labelledby="cf-titulo">
+            <h2 class="cf-titulo" id="cf-titulo">Modelos e Templates</h2>
+            <p class="cf-sub" id="cf-sub">Os modelos que aparecem nos cadastros dos guichês.</p>
+
+            <!-- Barra de seções -->
+            <div class="cf-segbar">
+                <span class="cf-seg-rotulo" id="cf-seg-rotulo">Configurações</span>
+                <nav class="cf-seg" aria-labelledby="cf-seg-rotulo">
+                    <button type="button" class="cf-seg-opt" data-cf-secao="modelos" aria-current="page" onclick="cfSecao('modelos')">Modelos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="equipamentos" onclick="cfSecao('equipamentos')">Equipamentos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="acessos" onclick="cfSecao('acessos')">Acessos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="convenios" onclick="cfSecao('convenios')">Convênios</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="dados" onclick="cfSecao('dados')">Dados</button>
+                </nav>
+                <span class="cf-seg-dica" id="cf-seg-dica">Periféricos, TVs e celulares.</span>
             </div>
-            <div id="settings-main-view">
-                <div class="cfg-md-layout">
-                    <div class="cfg-md-master">
-                        <button class="cfg-md-tab active" data-mt="printer"    onclick="selectModelType('printer',this)"><i class="ph ph-printer"></i> Impressoras</button>
-                        <button class="cfg-md-tab"        data-mt="label"      onclick="selectModelType('label',this)"><i class="ph ph-tag"></i> Etiquetadoras</button>
-                        <button class="cfg-md-tab"        data-mt="thermal"    onclick="selectModelType('thermal',this)"><i class="ph ph-scroll"></i> Térmicas</button>
-                        <button class="cfg-md-tab"        data-mt="webcam"     onclick="selectModelType('webcam',this)"><i class="ph ph-camera"></i> Webcams</button>
-                        <button class="cfg-md-tab"        data-mt="tv"         onclick="selectModelType('tv',this)"><i class="ph ph-television"></i> TVs</button>
-                        <button class="cfg-md-tab"        data-mt="mobile"     onclick="selectModelType('mobile',this)"><i class="ph ph-device-mobile"></i> Celulares</button>
-                        <button class="cfg-md-tab"        data-mt="ac"         onclick="selectModelType('ac',this)"><i class="ph ph-snowflake"></i> Ar-Condicionados</button>
-                    </div>
-                    <div class="cfg-md-detail">
-                        <div class="cfg-md-detail-head">
-                            <span id="md-detail-title">Impressoras</span>
+
+            <!-- ── Modelos e Templates ── -->
+            <div class="cf-view" data-cf-view="modelos">
+                <nav class="cf-subtabs" aria-label="Tipos de modelo">
+                    <button type="button" class="cf-subtab cfg-md-tab active" data-mt="printer" aria-current="page" onclick="selectModelType('printer',this)">Impressoras</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="label"   onclick="selectModelType('label',this)">Etiquetadoras</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="thermal" onclick="selectModelType('thermal',this)">Térmicas</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="webcam"  onclick="selectModelType('webcam',this)">Webcams</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="bio"     onclick="selectModelType('bio',this)">Leitores</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="card"    onclick="selectModelType('card',this)">Leitores de Cartão</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="tv"      onclick="selectModelType('tv',this)">TVs</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="mobile"  onclick="selectModelType('mobile',this)">Celulares</button>
+                </nav>
+                <div id="settings-main-view">
+                    <div class="cf-card">
+                        <div class="cf-card-head">
+                            <div>
+                                <h3 class="cf-card-tit" id="md-detail-title">Impressoras</h3>
+                                <p class="cf-card-dica">Clique num modelo para editar ou excluir.</p>
+                            </div>
+                            <button type="button" class="cf-btn cf-btn-primary" onclick="addSelectedModel()">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Adicionar
+                            </button>
                         </div>
-                        <ul id="list-printer"     class="manage-list md-list"></ul>
-                        <ul id="list-label"       class="manage-list md-list hidden"></ul>
-                        <ul id="list-thermal"     class="manage-list md-list hidden"></ul>
-                        <ul id="list-webcam"      class="manage-list md-list hidden"></ul>
-                        <ul id="list-tv"          class="manage-list md-list hidden"></ul>
-                        <ul id="list-mobile"      class="manage-list md-list hidden"></ul>
-                        <ul id="md-list-ac"       class="manage-list md-list hidden"></ul>
+                        <ul id="list-printer" class="cf-list" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-label"   class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-thermal" class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-webcam"  class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-bio"     class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-card"    class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-tv"      class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
+                        <ul id="list-mobile"  class="cf-list hidden" data-vazio="Nenhum modelo cadastrado."></ul>
                     </div>
                 </div>
+                <div id="settings-inline-view" class="hidden"></div>
             </div>
-            <div id="settings-inline-view" class="hidden settings-inline-box"></div>
-        </div>
 
-        <!-- Card único: Informações dos Equipamentos (Categorias) -->
-        <div class="config-section">
-            <div class="config-section-header">
-                <i class="ph ph-desktop-tower"></i>
-                <h4>Informações dos Equipamentos</h4>
-                <button class="cfg-md-fab-header" onclick="abrirNovaCategoria(true)" title="Adicionar categoria">
-                    <i class="ph ph-plus"></i>
-                </button>
+            <!-- ── Informações dos Equipamentos ── -->
+            <div class="cf-view hidden" data-cf-view="equipamentos">
+                <div class="cf-card">
+                    <div class="cf-card-head">
+                        <div>
+                            <h3 class="cf-card-tit">Categorias de equipamento</h3>
+                            <p class="cf-card-dica">Clique numa categoria para editar seu Tipo/Subtipo, Fabricante/Marca e Fornecedor.</p>
+                        </div>
+                        <button type="button" class="cf-btn cf-btn-primary" onclick="abrirNovaCategoria(true)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Nova categoria
+                        </button>
+                    </div>
+                    <ul id="list-categorias-equip" class="cf-list"></ul>
+                </div>
             </div>
-            <div class="cfg-eq-single">
-                <p class="cfg-eq-hint">Clique numa categoria para editar seu Tipo/Subtipo, Fabricante/Marca e Fornecedor.</p>
-                <ul id="list-categorias-equip" class="equip-config-list"></ul>
-            </div>
-        </div>
-        <!-- Setores / Categorias de Acessos (3ª coluna) -->
-        <div class="config-section">
-            <div class="config-section-header">
-                <i class="ph ph-shield-check"></i>
-                <h4>Setores / Categorias de Acessos</h4>
-                <button class="cfg-md-fab-header" onclick="abrirCategoriaAcesso(null)" title="Novo setor / categoria">
-                    <i class="ph ph-plus"></i>
-                </button>
-            </div>
-            <div class="cfg-eq-single">
-                <p class="cfg-eq-hint">Crie os setores dos Acessos Corporativos e escolha a cor de identificação de cada um.</p>
-                <ul id="list-categorias-acesso" class="equip-config-list"></ul>
-            </div>
-        </div>
-        </div><!-- /cfg-two-col -->
 
-        <!-- Backup + Logs lado a lado -->
-        <div class="cfg-cols-2">
-        <!-- Backup e Restauração -->
-        <div class="config-section">
-            <div class="config-section-header">
-                <i class="ph ph-database"></i>
-                <h4>Backup e Restauração</h4>
-            </div>
-            <div class="backup-restore-area">
-                <div class="backup-card">
-                    <div class="backup-card-icon"><i class="ph ph-download-simple"></i></div>
-                    <div class="backup-card-info">
-                        <strong>Exportar Backup</strong>
-                        <span>Salve todos os dados do inventário em um arquivo JSON</span>
+            <!-- ── Grupos de Acessos ── -->
+            <div class="cf-view hidden" data-cf-view="acessos">
+                <div class="cf-card">
+                    <div class="cf-card-head">
+                        <div>
+                            <h3 class="cf-card-tit">Grupos</h3>
+                            <p class="cf-card-dica">Os mesmos grupos da tela de Acessos. Cada acesso fica dentro de um grupo.</p>
+                        </div>
+                        <button type="button" class="cf-btn cf-btn-primary" onclick="abrirCategoriaAcesso(null)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Novo grupo
+                        </button>
                     </div>
-                    <button class="btn-primary" onclick="exportData()">
-                        <i class="ph ph-download-simple"></i> Fazer Backup
-                    </button>
+                    <ul id="list-categorias-acesso" class="cf-list"></ul>
                 </div>
-                <div class="backup-card">
-                    <div class="backup-card-icon backup-card-icon-restore"><i class="ph ph-upload-simple"></i></div>
-                    <div class="backup-card-info">
-                        <strong>Restaurar Dados</strong>
-                        <span>Importe um arquivo de backup JSON para restaurar o inventário</span>
-                    </div>
-                    <button class="btn-secondary" onclick="triggerImport()">
-                        <i class="ph ph-upload-simple"></i> Restaurar Dados
-                    </button>
-                </div>
-                <input type="file" id="import-file" accept=".json" style="display:none;" onchange="importData(this)">
             </div>
-        </div>
 
-        <!-- Logs do Inventário (card próprio) -->
-        <div class="config-section">
-            <div class="config-section-header">
-                <i class="ph ph-clock-counter-clockwise"></i>
-                <h4>Logs do Inventário</h4>
-            </div>
-            <div class="backup-restore-area cfg-log-grid">
-                <div class="backup-card">
-                    <div class="backup-card-icon"><i class="ph ph-gauge"></i></div>
-                    <div class="backup-card-info">
-                        <strong>Logs do Dashboard</strong>
-                        <span>O que foi adicionado, editado ou retirado nas unidades: guichês, templates e acessos</span>
+            <!-- ── Convênios ──
+                 O MESMO cadastro do card "Convênios atendidos" das unidades
+                 (itConvenios): cadastrar/editar aqui ou lá dá no mesmo. -->
+            <div class="cf-view hidden" data-cf-view="convenios">
+                <div class="cf-card">
+                    <div class="cf-card-head">
+                        <div>
+                            <h3 class="cf-card-tit">Convênios</h3>
+                            <p class="cf-card-dica">O mesmo cadastro do card Convênios atendidos das unidades: o que mudar aqui aparece lá, e o que mudar lá aparece aqui.</p>
+                        </div>
+                        <button type="button" class="cf-btn cf-btn-primary" onclick="_uvAbrirConvenio()">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Novo convênio
+                        </button>
                     </div>
-                    <div class="cfg-log-btns">
-                        <button class="btn-icon-only" onclick="abrirLogsEquipamento(null,'dashboard')" title="Ver logs"><i class="ph ph-eye"></i></button>
-                        <button class="btn-icon-only" onclick="baixarLogsInventario('dashboard')" title="Baixar logs"><i class="ph ph-download-simple"></i></button>
-                    </div>
-                </div>
-                <div class="backup-card">
-                    <div class="backup-card-icon"><i class="ph ph-desktop-tower"></i></div>
-                    <div class="backup-card-info">
-                        <strong>Logs de Equipamentos</strong>
-                        <span>Da seção Equipamentos: cadastro, edição e exclusão dos equipamentos</span>
-                    </div>
-                    <div class="cfg-log-btns">
-                        <button class="btn-icon-only" onclick="abrirLogsEquipamento(null,'equip')" title="Ver logs"><i class="ph ph-eye"></i></button>
-                        <button class="btn-icon-only" onclick="baixarLogsInventario('equip')" title="Baixar logs"><i class="ph ph-download-simple"></i></button>
-                    </div>
-                </div>
-                <div class="backup-card">
-                    <div class="backup-card-icon"><i class="ph ph-package"></i></div>
-                    <div class="backup-card-info">
-                        <strong>Logs do Estoque</strong>
-                        <span>Peças, licenças, celulares, ACs, periféricos e a lixeira</span>
-                    </div>
-                    <div class="cfg-log-btns">
-                        <button class="btn-icon-only" onclick="abrirLogsEquipamento(null,'estoque')" title="Ver logs"><i class="ph ph-eye"></i></button>
-                        <button class="btn-icon-only" onclick="baixarLogsInventario('estoque')" title="Baixar logs"><i class="ph ph-download-simple"></i></button>
-                    </div>
-                </div>
-                <div class="backup-card">
-                    <div class="backup-card-icon"><i class="ph ph-wrench"></i></div>
-                    <div class="backup-card-info">
-                        <strong>Logs de Manutenção</strong>
-                        <span>Templates de PC: peça com problema/consertada, desmontagem e transferência</span>
-                    </div>
-                    <div class="cfg-log-btns">
-                        <button class="btn-icon-only" onclick="abrirLogsEquipamento(null,'manutencao')" title="Ver logs"><i class="ph ph-eye"></i></button>
-                        <button class="btn-icon-only" onclick="baixarLogsInventario('manutencao')" title="Baixar logs"><i class="ph ph-download-simple"></i></button>
-                    </div>
+                    <ul id="list-convenios-cfg" class="cf-list"></ul>
                 </div>
             </div>
-        </div>
-        </div><!-- /cfg-cols-2 -->
 
+            <!-- ── Dados: Backup e Logs ── -->
+            <div class="cf-view hidden" data-cf-view="dados">
+                <nav class="cf-subtabs" aria-label="Dados">
+                    <button type="button" class="cf-subtab" data-cf-dados="backup" aria-current="page" onclick="cfDados('backup')">Backup</button>
+                    <button type="button" class="cf-subtab" data-cf-dados="logs" onclick="cfDados('logs')">Logs</button>
+                </nav>
+
+                <div class="cf-card" data-cf-dados-view="backup">
+                    <div class="cf-card-head">
+                        <div>
+                            <h3 class="cf-card-tit">Backup e restauração</h3>
+                            <p class="cf-card-dica">Todos os dados do inventário num arquivo JSON.</p>
+                        </div>
+                    </div>
+                    <div class="cf-aviso" role="note">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+                        <span>Restaurar troca os dados atuais do inventário pelos do arquivo. Faça um backup antes.</span>
+                    </div>
+                    <ul class="cf-list">
+                        <li><div class="cf-row cf-row-quebra">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Exportar backup</span><span class="cf-row-leg">Salve todos os dados do inventário em um arquivo JSON</span></span>
+                            <span class="cf-row-acoes"><button type="button" class="cf-btn cf-btn-primary" onclick="exportData()">Fazer backup</button></span>
+                        </div></li>
+                        <li><div class="cf-row cf-row-quebra">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Restaurar dados</span><span class="cf-row-leg">Importe um arquivo de backup JSON para restaurar o inventário</span></span>
+                            <span class="cf-row-acoes"><button type="button" class="cf-btn cf-btn-secondary" onclick="triggerImport()">Restaurar dados</button></span>
+                        </div></li>
+                        <li><div class="cf-row cf-row-quebra">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Otimizar imagens</span><span class="cf-row-leg">Converte as fotos antigas de Equipamentos (guardadas dentro do banco) em link do Drive</span></span>
+                            <span class="cf-row-acoes"><button type="button" class="cf-btn cf-btn-secondary" onclick="otimizarImagensEquipamentos(this)">Otimizar</button></span>
+                        </div></li>
+                    </ul>
+                    <input type="file" id="import-file" accept=".json" style="display:none;" onchange="importData(this)">
+                </div>
+
+                <div class="cf-card hidden" data-cf-dados-view="logs">
+                    <div class="cf-card-head">
+                        <div>
+                            <h3 class="cf-card-tit">Logs do inventário</h3>
+                            <p class="cf-card-dica">O que foi feito em cada parte do inventário. Veja na tela ou baixe o arquivo.</p>
+                        </div>
+                    </div>
+                    <ul class="cf-list">
+                        <li><div class="cf-row">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Logs do Dashboard</span><span class="cf-row-leg">O que foi adicionado, editado ou retirado nas unidades: guichês, templates e acessos</span></span>
+                            <span class="cf-row-acoes">
+                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'dashboard')" title="Ver logs" aria-label="Ver logs do Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('dashboard')" title="Baixar logs" aria-label="Baixar logs do Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
+                            </span>
+                        </div></li>
+                        <li><div class="cf-row">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Logs de Equipamentos</span><span class="cf-row-leg">Da seção Equipamentos: cadastro, edição e exclusão dos equipamentos</span></span>
+                            <span class="cf-row-acoes">
+                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'equip')" title="Ver logs" aria-label="Ver logs de Equipamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('equip')" title="Baixar logs" aria-label="Baixar logs de Equipamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
+                            </span>
+                        </div></li>
+                        <li><div class="cf-row">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Logs do Estoque</span><span class="cf-row-leg">Peças, licenças, celulares, ACs, periféricos e a lixeira</span></span>
+                            <span class="cf-row-acoes">
+                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'estoque')" title="Ver logs" aria-label="Ver logs do Estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('estoque')" title="Baixar logs" aria-label="Baixar logs do Estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
+                            </span>
+                        </div></li>
+                        <li><div class="cf-row">
+                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg></span>
+                            <span class="cf-row-txt"><span class="cf-row-tit">Logs de Manutenção</span><span class="cf-row-leg">Templates de PC: peça com problema/consertada, desmontagem e transferência</span></span>
+                            <span class="cf-row-acoes">
+                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'manutencao')" title="Ver logs" aria-label="Ver logs de Manutenção"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('manutencao')" title="Baixar logs" aria-label="Baixar logs de Manutenção"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
+                            </span>
+                        </div></li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+        </div>
     </div>
 </div>
 
-<!-- Modal: novo/editar Setor / Categoria de Acesso (nome + cor) -->
+<!-- Modal: novo/editar Grupo de Acessos (o antigo Setor / Categoria) —
+     nome + cor + e-mail do administrador + descrição. Usado na tela de
+     Acessos e em Configurações. -->
 <div id="cat-acesso-modal" class="modal hidden">
-    <div class="modal-content" style="max-width:420px;">
-        <div class="config-page-header" style="margin:-28px -32px 18px;height:auto;padding:18px 32px;">
-            <div class="view-title"><i class="ph ph-shield-check"></i><h2 id="cat-acesso-title">Novo Setor / Categoria</h2></div>
-            <button class="btn-icon" onclick="fecharCategoriaAcesso()"><i class="ph ph-x"></i></button>
-        </div>
-        <input type="hidden" id="cat-acesso-id">
-        <div class="form-group">
-            <label>Nome do setor / categoria</label>
-            <input type="text" id="cat-acesso-nome" placeholder="Ex: Financeiro">
-        </div>
-        <div class="form-group">
-            <label>Cor de identificação</label>
-            <div class="cat-acesso-swatches" id="cat-acesso-swatches"></div>
-            <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
-                <input type="color" id="cat-acesso-cor" value="#1e3a8a" style="width:56px;height:38px;padding:2px;cursor:pointer;">
-                <span style="font-size:.78rem;color:var(--text-muted);">Escolha uma cor pronta ou personalize aqui.</span>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="cat-acesso-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="cat-acesso-title">Novo grupo</h2></div>
+            <button type="button" class="jan-x" onclick="fecharCategoriaAcesso()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
+            <input type="hidden" id="cat-acesso-id">
+            <div class="form-group">
+                <label for="cat-acesso-nome">Nome do grupo</label>
+                <input type="text" id="cat-acesso-nome" placeholder="Ex: Financeiro">
+            </div>
+            <div class="form-group">
+                <label for="cat-acesso-email-admin">E-mail do administrador <span class="gp-opc">(opcional)</span></label>
+                <input type="email" id="cat-acesso-email-admin" placeholder="Ex: nome@laboratoriolamic.com.br">
+            </div>
+            <div class="form-group">
+                <label for="cat-acesso-descricao">Descrição <span class="gp-opc">(opcional)</span></label>
+                <textarea id="cat-acesso-descricao" rows="2" placeholder="Pra que serve este grupo"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Cor de identificação</label>
+                <div class="cat-acesso-swatches" id="cat-acesso-swatches"></div>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
+                    <input type="color" id="cat-acesso-cor" value="#1e3a8a" style="width:56px;height:38px;padding:2px;cursor:pointer;">
+                    <span style="font-size:.78rem;color:var(--text-muted);">Escolha uma cor pronta ou personalize aqui.</span>
+                </div>
             </div>
         </div>
-        <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;">
+        <div class="modal-actions">
             <button class="btn-secondary" onclick="fecharCategoriaAcesso()">Cancelar</button>
             <button class="btn-primary" onclick="salvarCategoriaAcesso()"><i class="ph ph-check"></i> Salvar</button>
         </div>
@@ -1039,12 +1202,12 @@
 <!-- Fica FORA do settings-modal de propósito: settings-modal tem backdrop-filter,
      que cria um containing block e quebra o position:fixed deste popup se aninhado. -->
 <div id="cat-info-modal" class="modal hidden">
-    <div class="modal-content">
-        <div class="config-page-header" style="margin:-28px -32px 18px;height:auto;padding:18px 32px;">
-            <div class="view-title"><i class="ph ph-desktop-tower"></i><h2 id="cat-info-title">Categoria</h2></div>
-            <button class="btn-icon" onclick="closeCatInfo()"><i class="ph ph-x"></i></button>
-        </div>
-        <p class="cfg-eq-hint">Cadastre aqui os tipos, fabricantes e fornecedores que vão aparecer no formulário de equipamentos desta categoria.</p>
+    <div class="modal-content jan jan-xl" role="dialog" aria-modal="true" aria-labelledby="cat-info-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="cat-info-title">Categoria</h2><p class="jan-sub">Tipos, fabricantes e fornecedores que vão aparecer no formulário de equipamentos desta categoria.</p></div>
+            <button type="button" class="jan-x" onclick="closeCatInfo()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="cfg-eq-detail">
             <div class="cfg-eq-block">
                 <div class="cfg-eq-coltitle"><i class="ph ph-tag"></i> Tipo / Subtipo</div>
@@ -1071,23 +1234,27 @@
                 </div>
             </div>
         </div>
-        <div class="cat-info-actions">
-            <button class="btn-small" onclick="_catInfoEdit()"><i class="ph ph-pencil-simple"></i> Editar categoria</button>
-            <button class="btn-small red" onclick="_catInfoDelete()"><i class="ph ph-trash"></i> Excluir categoria</button>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="_catInfoEdit()"><i class="ph ph-pencil-simple"></i> Editar categoria</button>
+            <button class="btn-secondary jan-btn-excluir-sec" onclick="_catInfoDelete()"><i class="ph ph-trash"></i> Excluir categoria</button>
         </div>
     </div>
 </div>
 
 <!-- Access Modal -->
 <div id="access-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="access-modal-title">Novo Acesso</h3>
-            <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan" role="dialog" aria-modal="true" aria-labelledby="access-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="access-modal-title">Novo Acesso</h2></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="access-id">
         <div class="form-group category-bar">
-            <label>Setor / Categoria</label>
+            <label>Grupo</label>
+            <!-- Opções preenchidas com os grupos cadastrados ao abrir (inv_grupos.js);
+                 as fixas abaixo ficam só de reserva -->
             <select id="acc-categoria" style="width:100%;font-weight:bold;" onchange="toggleAccessFields()">
                 <option value="Administrativo">Administrativo</option>
                 <option value="Biomedicos">Biomedicos</option>
@@ -1114,7 +1281,7 @@
             <label>Informação <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(opcional — pra que serve esse acesso; vira um ícone "i" em Ações)</span></label>
             <textarea id="acc-info" rows="2" placeholder="Ex: Login usado para emitir boletos no sistema X..."></textarea>
         </div>
-        <div class="form-section" style="margin-top:15px;border-top:1px solid #eee;padding-top:15px;">
+        <div class="form-section">
             <h4><i class="ph ph-shield-check"></i> Segurança & Extras</h4>
             <div class="grid-3-col" style="align-items:flex-end;">
                 <div class="form-group" style="margin-bottom:0;">
@@ -1133,17 +1300,36 @@
                 </div>
             </div>
         </div>
+        </div>
         <div class="modal-actions"><button class="btn-secondary" onclick="closeModals()">Cancelar</button><button class="btn-primary" onclick="saveAccess()">Salvar</button></div>
+    </div>
+</div>
+
+<!-- ===== GRUPOS: mover acessos para outro grupo (js/inv_grupos.js) ===== -->
+<div id="gp-mover-modal" class="modal hidden">
+    <div class="modal-content jan jan-p" role="dialog" aria-modal="true" aria-labelledby="gp-mover-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="gp-mover-titulo">Mover para outro grupo</h2><p class="jan-sub" id="gp-mover-sub">—</p></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
+            <div class="form-group"><label for="gp-mover-destino">Grupo de destino</label><select id="gp-mover-destino"></select></div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="closeModals()">Cancelar</button>
+            <button class="btn-primary" onclick="gpConfirmarMover()"><i class="ph ph-arrows-left-right"></i> Mover</button>
+        </div>
     </div>
 </div>
 
 <!-- All Licenses Modal -->
 <div id="all-licenses-modal" class="modal hidden">
-    <div class="modal-content large-modal">
-        <div class="modal-header-row">
-            <h3><i class="ph ph-key"></i> Detalhes das Licenças</h3>
-            <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="all-licenses-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="all-licenses-titulo">Detalhes das Licenças</h2></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="table-container">
             <table style="width:100%;border-collapse:collapse;">
                 <thead>
@@ -1157,22 +1343,25 @@
                 <tbody id="all-licenses-tbody"></tbody>
             </table>
         </div>
+        </div>
     </div>
 </div>
 
 <!-- Modal: Criar / Editar Modelo de Celular -->
 <div id="mobile-model-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="mob-model-title"><i class="ph ph-device-mobile"></i> Novo Modelo de Celular</h3>
-            <button class="btn-icon" onclick="document.getElementById('mobile-model-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="mob-model-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="mob-model-title">Novo Modelo de Celular</h2></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('mobile-model-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="inl-mob-index">
         <div class="form-group"><label>Modelo / Marca</label><input type="text" id="inl-mob-name" placeholder="Ex: Samsung Galaxy A54"></div>
         <div class="grid-3-col">
             <div class="form-group"><label>ROM (Armazenamento)</label><input type="text" id="inl-mob-rom" placeholder="Ex: 128GB"></div>
             <div class="form-group"><label>RAM</label><input type="text" id="inl-mob-ram" placeholder="Ex: 6GB"></div>
             <div class="form-group"><label>CPU (Processador)</label><input type="text" id="inl-mob-cpu" placeholder="Ex: Exynos 1380"></div>
+        </div>
         </div>
         <div class="modal-actions">
             <button class="btn-secondary" onclick="document.getElementById('mobile-model-modal').classList.add('hidden')">Cancelar</button>
@@ -1183,18 +1372,12 @@
 
 <!-- Modal: Criar / Editar Template de PC -->
 <div id="pc-preset-modal" class="modal hidden">
-    <div class="modal-content large-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-desktop"></i></div>
-                <div class="eqd-header-name" id="pc-preset-title">Novo Template de PC</div>
-            </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn" onclick="document.getElementById('pc-preset-modal').classList.add('hidden')" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
+    <div class="modal-content jan jan-xl" role="dialog" aria-modal="true" aria-labelledby="pc-preset-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="pc-preset-title">Novo Template de PC</h2></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('pc-preset-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
 
         <input type="hidden" id="inl-pc-index">
         <input type="hidden" id="inl-pc-orig-unitid">
@@ -1246,7 +1429,9 @@
                 <div class="periph-preview-item"><label>RAM <span style="font-weight:400;color:#94a3b8;font-size:.68rem;">(pode mais de uma)</span></label><div class="periph-preview-box" id="part-preview-ram"><span class="hw-preview-empty">Nenhuma</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('ram')"><i class="ph ph-plus"></i> Adicionar</button></div>
                 <div class="periph-preview-item"><label>Armazenamento <span style="font-weight:400;color:#94a3b8;font-size:.68rem;">(pode mais de um)</span></label><div class="periph-preview-box" id="part-preview-disk"><span class="hw-preview-empty">Nenhum</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('disk')"><i class="ph ph-plus"></i> Adicionar</button></div>
                 <div class="periph-preview-item"><label>Placa de Vídeo</label><div class="periph-preview-box" id="part-preview-gpu"><span class="hw-preview-empty">Nenhuma</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('gpu')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
-                <div class="periph-preview-item"><label>Monitor</label><div class="periph-preview-box" id="part-preview-monitor"><span class="hw-preview-empty">Nenhum</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('monitor')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
+                <div class="periph-preview-item"><label>Monitor <span style="font-weight:400;color:#94a3b8;font-size:.68rem;">(até 2 — principal e 2º monitor)</span></label><div class="periph-preview-box" id="part-preview-monitor"><span class="hw-preview-empty">Nenhum</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('monitor')"><i class="ph ph-plus"></i> Adicionar</button></div>
+                <div class="periph-preview-item"><label>Placa de Rede (Ethernet)</label><div class="periph-preview-box" id="part-preview-nic"><span class="hw-preview-empty">Nenhuma</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('nic')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
+                <div class="periph-preview-item"><label>Placa PCI</label><div class="periph-preview-box" id="part-preview-pci"><span class="hw-preview-empty">Nenhuma</span></div><button type="button" class="btn-secondary" onclick="abrirSeletorPeca('pci')"><i class="ph ph-list-magnifying-glass"></i> Selecionar</button></div>
             </div>
         </div>
 
@@ -1286,6 +1471,18 @@
             </div>
         </div>
 
+        <!-- BLOCO 4b · REDE E MANUTENÇÃO (aparece em Geral / Hardware da tela da unidade) -->
+        <div class="equip-form-block">
+            <div class="equip-section-divider">
+                <i class="ph ph-network"></i> Rede e Manutenção
+            </div>
+            <div class="grid-2-col">
+                <div class="form-group"><label>IPv4</label><input type="text" id="inl-pc-ipv4" class="ip-input" placeholder="Ex: 192.168.0.10"></div>
+                <div class="form-group"><label>MAC</label><input type="text" id="inl-pc-mac" placeholder="Ex: 00:1A:2B:3C:4D:5E" maxlength="17" oninput="_mascaraMac(this)"></div>
+                <div class="form-group"><label>Última formatação</label><input type="date" id="inl-pc-formatacao"></div>
+            </div>
+        </div>
+
         <!-- BLOCO 5 · ACESSOS E SENHAS -->
         <div class="equip-form-block pc-preset-acessos-highlight">
             <div class="equip-section-divider">
@@ -1306,7 +1503,7 @@
             <input type="text" id="inl-pc-model"><input type="text" id="inl-pc-cpu"><input type="text" id="inl-pc-mobo">
             <input type="text" id="inl-pc-ram"><input type="text" id="inl-pc-disk"><input type="text" id="inl-pc-gpu"><input type="text" id="inl-pc-monitor">
         </div>
-        </div><!-- /form-modal-scroll -->
+        </div><!-- /jan-corpo -->
         <div class="modal-actions">
             <button class="btn-secondary" onclick="document.getElementById('pc-preset-modal').classList.add('hidden')">Cancelar</button>
             <button class="btn-primary" onclick="savePcPresetModal()"><i class="ph ph-floppy-disk"></i> Salvar Template</button>
@@ -1316,31 +1513,29 @@
 
 <!-- Modal: Selecionar Peça do almoxarifado (Lista) -->
 <div id="part-picker-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="part-picker-title"><i class="ph ph-cpu"></i> Selecionar Peça</h3>
-            <button class="btn-icon" onclick="document.getElementById('part-picker-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="part-picker-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="part-picker-title">Selecionar Peça</h2></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('part-picker-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <button type="button" class="filter-clear-btn" id="part-picker-clear" onclick="_removerPeca()"><i class="ph ph-x-circle"></i> Remover seleção</button>
         <div id="part-picker-list" class="picker-list"></div>
+        </div>
     </div>
 </div>
 
 <!-- Modal: Entrada de novo item (peça) no almoxarifado -->
 <div id="part-entry-modal" class="modal hidden">
-    <div class="modal-content small-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-cpu" id="part-entry-title-icon"></i></div>
-                <div class="eqd-header-name" id="part-entry-title">Entrada de Peça</div>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="part-entry-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="part-entry-title">Entrada de Peça</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-acao hidden" id="part-entry-edit-btn" onclick="_editarPecaModal()" title="Editar especificação e status" aria-label="Editar especificação e status"><i class="ph ph-pencil-simple"></i></button>
             </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn hidden" id="part-entry-edit-btn" onclick="_editarPecaModal()" title="Editar especificação e status"><i class="ph ph-pencil-simple"></i></button>
-                <button class="eqd-icon-btn" onclick="document.getElementById('part-entry-modal').classList.add('hidden')" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
+            <button type="button" class="jan-x" onclick="document.getElementById('part-entry-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="part-entry-tipo">
         <input type="hidden" id="part-entry-id">
         <div class="form-group"><label>Código do Produto <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(não pode ser alterado)</span></label><input type="text" id="part-entry-serial" readonly style="background:var(--surface-2);cursor:default;font-weight:700;letter-spacing:.03em;"></div>
@@ -1374,7 +1569,7 @@
         </div>
         <p class="tpl-link-box" id="part-entry-template-info" style="display:none;"></p>
         <p class="cfg-eq-hint" id="part-entry-nova-hint">O item entra no estoque com status <strong>Disponível</strong>.</p>
-        </div><!-- /form-modal-scroll -->
+        </div><!-- /jan-corpo -->
         <div class="modal-actions" id="part-entry-actions">
             <button class="btn-secondary" onclick="document.getElementById('part-entry-modal').classList.add('hidden')">Cancelar</button>
             <button class="btn-primary" id="part-entry-save-btn" onclick="_salvarEntradaPeca()"><i class="ph ph-floppy-disk"></i> Registrar Entrada</button>
@@ -1384,11 +1579,12 @@
 
 <!-- Modal: Lixeira do estoque (retenção de 30 dias) -->
 <div id="trash-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="trash-modal-title"><i class="ph ph-trash"></i> Lixeira <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(itens ficam 30 dias antes de sumir de vez)</span></h3>
-            <button class="btn-icon" onclick="document.getElementById('trash-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="trash-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="trash-modal-title">Lixeira</h2><p class="jan-sub">Os itens ficam 30 dias aqui antes de sumir de vez.</p></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('trash-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div id="trash-modal-bar" class="trash-bar hidden">
             <label class="trash-check-all">
                 <input type="checkbox" id="trash-check-all" onchange="_trashMarcarTodos(this.checked)">
@@ -1399,39 +1595,38 @@
             </button>
         </div>
         <div id="trash-modal-body" class="logs-modal-body"></div>
+        </div>
     </div>
 </div>
 
 <!-- Modal: Logs / Rastreabilidade do inventário -->
 <div id="logs-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3 id="logs-modal-title"><i class="ph ph-clock-counter-clockwise"></i> Logs do Inventário</h3>
-            <div style="display:flex;gap:6px;">
-                <button class="btn-icon" onclick="baixarLogsModalAtual()" title="Baixar este histórico"><i class="ph ph-download-simple"></i></button>
-                <button class="btn-icon" onclick="document.getElementById('logs-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="logs-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="logs-modal-title">Logs do Inventário</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-link" onclick="baixarLogsModalAtual()" title="Baixar este histórico"><i class="ph ph-download-simple"></i> Baixar</button>
             </div>
-        </div>
+            <button type="button" class="jan-x" onclick="document.getElementById('logs-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div id="logs-nav-inv" class="logs-nav-inv"></div>
         <div id="logs-modal-body" class="logs-modal-body"></div>
+        </div>
     </div>
 </div>
 
 <!-- Modal: Entrada de Licença de Software no estoque -->
 <div id="license-entry-modal" class="modal hidden">
-    <div class="modal-content medium-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-certificate"></i></div>
-                <div class="eqd-header-name" id="lic-entry-title">Entrada de Licença de Software</div>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="lic-entry-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="lic-entry-title">Entrada de Licença de Software</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-acao hidden" id="lic-entry-edit-btn" onclick="_editarLicencaModal()" title="Editar" aria-label="Editar"><i class="ph ph-pencil-simple"></i></button>
             </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn hidden" id="lic-entry-edit-btn" onclick="_editarLicencaModal()" title="Editar"><i class="ph ph-pencil-simple"></i></button>
-                <button class="eqd-icon-btn" onclick="document.getElementById('license-entry-modal').classList.add('hidden')" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
+            <button type="button" class="jan-x" onclick="document.getElementById('license-entry-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="lic-entry-id">
         <div class="form-group"><label>Código do Produto <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(gerado automaticamente)</span></label><input type="text" id="lic-entry-serial" readonly style="background:var(--surface-2);cursor:default;font-weight:700;letter-spacing:.03em;"></div>
         <div class="grid-2-col">
@@ -1455,7 +1650,7 @@
         <div class="form-group"><label>Observações</label><input type="text" id="lic-entry-notes" placeholder="Ex: Renovar em dezembro..."></div>
         <p class="cfg-eq-hint" id="lic-entry-nova-hint">A licença entra no estoque com status <strong>Disponível</strong> — ela é atrelada a um PC na montagem do Template.</p>
         <p class="tpl-link-box" id="lic-entry-template-info" style="display:none;"></p>
-        </div><!-- /form-modal-scroll -->
+        </div><!-- /jan-corpo -->
         <div class="modal-actions">
             <button class="btn-secondary" onclick="document.getElementById('license-entry-modal').classList.add('hidden')">Cancelar</button>
             <button class="btn-primary" id="lic-entry-save-btn" onclick="_salvarEntradaLicenca()"><i class="ph ph-floppy-disk"></i> Registrar Entrada</button>
@@ -1465,19 +1660,15 @@
 
 <!-- Equip Preset Modal — Impressora/Etiquetadora/Térmica/Webcam/TV -->
 <div id="equip-preset-modal" class="modal hidden">
-    <div class="modal-content medium-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-printer" id="equip-preset-title-icon"></i></div>
-                <div class="eqd-header-name" id="equip-preset-title">Equipamento</div>
+    <div class="modal-content jan jan-m" role="dialog" aria-modal="true" aria-labelledby="equip-preset-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="equip-preset-title">Equipamento</h2></div>
+            <div class="jan-topo">
+                <button type="button" class="jan-acao hidden" id="eq-preset-edit-btn" onclick="_editarEquipModal()" title="Editar" aria-label="Editar"><i class="ph ph-pencil-simple"></i></button>
             </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn hidden" id="eq-preset-edit-btn" onclick="_editarEquipModal()" title="Editar"><i class="ph ph-pencil-simple"></i></button>
-                <button class="eqd-icon-btn" onclick="document.getElementById('equip-preset-modal').classList.add('hidden')" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
+            <button type="button" class="jan-x" onclick="document.getElementById('equip-preset-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="eq-preset-type">
         <input type="hidden" id="eq-preset-id">
         <div class="grid-2-col">
@@ -1507,7 +1698,7 @@
             </div>
         </div>
         <div class="form-group"><label>Observações</label><input type="text" id="eq-preset-notes" placeholder="Ex: trocado o toner em..."></div>
-        </div><!-- /form-modal-scroll -->
+        </div><!-- /jan-corpo -->
         <div class="modal-actions">
             <button class="btn-secondary" onclick="document.getElementById('equip-preset-modal').classList.add('hidden')">Cancelar</button>
             <button class="btn-primary" onclick="_saveEquipModal()"><i class="ph ph-floppy-disk"></i> Salvar</button>
@@ -1517,11 +1708,12 @@
 
 <!-- Modal: Escolher tipo de novo equipamento pra adicionar ao estoque -->
 <div id="add-equip-chooser-modal" class="modal hidden">
-    <div class="modal-content medium-modal">
-        <div class="modal-header-row">
-            <h3><i class="ph ph-plus-circle"></i> Adicionar Equipamento</h3>
-            <button class="btn-icon" onclick="document.getElementById('add-equip-chooser-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan" role="dialog" aria-modal="true" aria-labelledby="add-equip-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="add-equip-titulo">Adicionar Equipamento</h2></div>
+            <button type="button" class="jan-x" onclick="document.getElementById('add-equip-chooser-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div id="add-equip-chooser-step1">
             <p class="cfg-eq-hint">Escolha o tipo de equipamento que você quer adicionar ao estoque.</p>
             <div class="add-equip-type-grid">
@@ -1530,9 +1722,10 @@
                 <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('label')"><i class="ph ph-tag"></i> Etiquetadora</button>
                 <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('thermal')"><i class="ph ph-scroll"></i> Imp. Térmica</button>
                 <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('webcam')"><i class="ph ph-camera"></i> Webcam</button>
+                <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('bio')"><i class="ph ph-fingerprint"></i> Leitor Biométrico</button>
+                <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('card')"><i class="ph ph-credit-card"></i> Leitor de Cartão</button>
                 <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('tv')"><i class="ph ph-television"></i> TV</button>
                 <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('mobile')"><i class="ph ph-device-mobile"></i> Celular</button>
-                <button class="add-equip-type-btn" onclick="_novoEquipamentoEscolher('ac')"><i class="ph ph-snowflake"></i> Ar-Condicionado</button>
                 <button class="add-equip-type-btn" onclick="abrirEntradaLicenca()"><i class="ph ph-certificate"></i> Licença de Software</button>
             </div>
         </div>
@@ -1546,24 +1739,29 @@
                 <button class="add-equip-type-btn" onclick="abrirEntradaPeca('disk')"><i class="ph ph-hard-drives"></i> Armazenamento</button>
                 <button class="add-equip-type-btn" onclick="abrirEntradaPeca('gpu')"><i class="ph ph-cube"></i> Placa de Vídeo</button>
                 <button class="add-equip-type-btn" onclick="abrirEntradaPeca('monitor')"><i class="ph ph-monitor"></i> Monitor</button>
+                <button class="add-equip-type-btn" onclick="abrirEntradaPeca('nic')"><i class="ph ph-network"></i> Placa de Rede</button>
+                <button class="add-equip-type-btn" onclick="abrirEntradaPeca('pci')"><i class="ph ph-cards"></i> Placa PCI</button>
             </div>
             <div class="modal-actions">
                 <button class="btn-secondary" onclick="_novoEquipamentoVoltar()">Voltar</button>
             </div>
+        </div>
         </div>
     </div>
 </div>
 
 <!-- Modal: Criar / Editar Nome de Modelo -->
 <div id="model-name-modal" class="modal hidden">
-    <div class="modal-content small-modal">
-        <div class="modal-header-row">
-            <h3 id="model-modal-title">Novo Modelo</h3>
-            <button class="btn-icon" onclick="closeModelModal()"><i class="ph ph-x"></i></button>
-        </div>
-        <div class="form-group" style="margin-bottom:1.5rem;">
-            <label id="model-modal-label" style="font-size:.8rem;font-weight:700;color:#475569;margin-bottom:.4rem;display:block;">Nome do Modelo</label>
+    <div class="modal-content jan jan-p" role="dialog" aria-modal="true" aria-labelledby="model-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="model-modal-title">Novo Modelo</h2></div>
+            <button type="button" class="jan-x" onclick="closeModelModal()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
+        <div class="form-group">
+            <label id="model-modal-label">Nome do Modelo</label>
             <input type="text" id="model-modal-input" placeholder="Digite o nome do modelo..." onkeydown="if(event.key==='Enter') confirmModelModal()" />
+        </div>
         </div>
         <div class="modal-actions">
             <button class="btn-secondary" onclick="closeModelModal()">Cancelar</button>
@@ -1577,18 +1775,12 @@
 
 <!-- Modal: Cadastrar / Editar Equipamento -->
 <div id="equip-modal" class="modal hidden">
-    <div class="modal-content equip-edit-modal form-modal">
-        <div class="form-modal-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-monitor"></i></div>
-                <div class="eqd-header-name" id="equip-modal-title">Novo Equipamento</div>
-            </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn" onclick="closeModals()" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-        <div class="form-modal-stripe"></div>
-        <div class="form-modal-scroll">
+    <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="equip-modal-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="equip-modal-title">Novo Equipamento</h2></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <input type="hidden" id="equip-id">
 
         <!-- ── BLOCO 1 · IDENTIFICAÇÃO ── -->
@@ -1679,7 +1871,7 @@
         <div class="equip-form-block">
             <div class="equip-section-divider">
                 <i class="ph ph-images"></i> Imagens do Equipamento
-                <span class="equip-block-hint">máx. 1MB · JPG, PNG, WEBP</span>
+                <span class="equip-block-hint">JPG, PNG, WEBP · reduzida e salva no Drive · ou cole um link</span>
             </div>
             <div class="equip-thumbs-grid" id="equip-thumbs-grid">
                 <div class="equip-thumb-add" onclick="document.getElementById('equip-img-file').click()">
@@ -1723,7 +1915,7 @@
             </button>
             <input type="file" id="equip-docs-file-input" accept="*/*" style="display:none;" onchange="selecionarDocParaAnexar(this)">
         </div>
-        </div><!-- /form-modal-scroll -->
+        </div><!-- /jan-corpo -->
 
         <div class="modal-actions">
             <button class="btn-secondary" onclick="closeEquipModal()">Cancelar</button>
@@ -1736,24 +1928,13 @@
 
 <!-- Modal: Detalhe do Equipamento -->
 <div id="equip-detail-modal" class="modal hidden">
-    <div class="modal-content eqd-modal">
+    <div class="modal-content jan eqd-modal" role="dialog" aria-modal="true" aria-labelledby="eqd-nome">
 
-        <!-- Cabeçalho escuro -->
-        <div class="eqd-header">
-            <div class="eqd-header-left">
-                <div class="eqd-header-icon-box"><i class="ph ph-monitor"></i></div>
-                <div>
-                    <div class="eqd-header-name" id="eqd-nome">—</div>
-                    <div class="eqd-header-sub" id="eqd-sub">—</div>
-                </div>
-            </div>
-            <div class="eqd-header-right">
-                <button class="eqd-icon-btn" onclick="closeModals()" title="Fechar"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
-
-        <!-- Listra de destaque entre o cabeçalho e as abas -->
-        <div class="eqd-stripe"></div>
+        <!-- Topo padrão das janelas (js/inv_janela.js) -->
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="eqd-nome">—</h2><p class="jan-sub" id="eqd-sub">—</p></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
 
         <!-- Abas -->
         <div class="eqd-tabs" id="eqd-tabs">
@@ -1843,34 +2024,35 @@
 </div>
 
 <!-- Modal: Zoom da imagem do equipamento -->
-<div id="img-zoom-modal" class="modal img-zoom-modal hidden" onclick="fecharZoomImagem()">
-    <button class="eqd-icon-btn img-zoom-close" onclick="event.stopPropagation();fecharZoomImagem()" title="Fechar"><i class="ph ph-x"></i></button>
+<div id="img-zoom-modal" class="modal img-zoom-modal hidden" data-jan-esc="x" onclick="fecharZoomImagem()">
+    <button type="button" class="jan-x img-zoom-close" onclick="event.stopPropagation();fecharZoomImagem()" aria-label="Fechar" title="Fechar"></button>
     <img id="img-zoom-el" class="img-zoom-img" src="" alt="" onclick="event.stopPropagation();">
 </div>
 
 <!-- Modal: Preview de Arquivo -->
 <div id="file-preview-modal" class="modal hidden">
-    <div class="modal-content file-preview-content">
-        <div class="modal-header-row">
-            <h3 id="file-preview-title" style="font-size:.95rem;"><i class="ph ph-file"></i> —</h3>
-            <div style="display:flex;gap:8px;">
-                <a id="file-preview-open" href="#" target="_blank" class="btn-icon" title="Abrir no Drive"><i class="ph ph-arrow-square-out"></i></a>
-                <button class="btn-icon" onclick="closeModals()"><i class="ph ph-x"></i></button>
-            </div>
-        </div>
+    <div class="modal-content jan jan-g file-preview-content" role="dialog" aria-modal="true" aria-labelledby="file-preview-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="file-preview-title">—</h2></div>
+            <div class="jan-topo"><a id="file-preview-open" href="#" target="_blank" rel="noopener" class="jan-link"><i class="ph ph-arrow-square-out"></i> Abrir no Drive</a></div>
+            <button type="button" class="jan-x" onclick="closeModals()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="file-preview-body">
             <iframe id="file-preview-iframe" src="" frameborder="0" allowfullscreen></iframe>
+        </div>
         </div>
     </div>
 </div>
 
 <!-- Modal: Nova Categoria de Equipamento (sub-modal sobre equip-modal) -->
 <div id="nova-cat-modal" class="modal hidden" style="z-index:3200;">
-    <div class="modal-content small-modal" style="max-width:520px;">
-        <div class="modal-header-row">
-            <h3><i class="ph ph-tag"></i> Nova Categoria de Equipamento</h3>
-            <button class="btn-icon" onclick="fecharNovaCategoria()"><i class="ph ph-x"></i></button>
-        </div>
+    <div class="modal-content jan jan-p" role="dialog" aria-modal="true" aria-labelledby="nova-cat-titulo">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="nova-cat-titulo">Nova Categoria de Equipamento</h2><p class="jan-sub">A sigla gera o código automático (ex: SOR-001).</p></div>
+            <button type="button" class="jan-x" onclick="fecharNovaCategoria()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
         <div class="form-group">
             <label>Nome da Categoria *</label>
             <input type="text" id="nova-cat-nome" placeholder="Ex: Sorologia"
@@ -1890,9 +2072,7 @@
                        onkeydown="if(event.key==='Enter') salvarNovaCategoria()">
             </div>
         </div>
-        <small style="color:var(--text-muted);font-size:.7rem;display:block;margin-bottom:.5rem;">
-            A sigla gera o código automático (ex: SOR-001)
-        </small>
+        </div>
         <div class="modal-actions">
             <button class="btn-secondary" onclick="fecharNovaCategoria()">Cancelar</button>
             <button class="btn-primary" onclick="salvarNovaCategoria()">
@@ -1904,14 +2084,16 @@
 
 <!-- Mini-Modal: Adicionar item às listas (DEVE ficar após equip-modal para z-index correto) -->
 <div id="quick-add-modal" class="modal hidden" style="z-index:3100;">
-    <div class="modal-content small-modal">
-        <div class="modal-header-row">
-            <h3 id="quick-add-title">Adicionar</h3>
-            <button class="btn-icon" onclick="closeQuickAdd()"><i class="ph ph-x"></i></button>
-        </div>
-        <div class="form-group" style="margin-bottom:1.5rem;">
+    <div class="modal-content jan jan-p" role="dialog" aria-modal="true" aria-labelledby="quick-add-title">
+        <header class="jan-cab">
+            <div class="jan-tit"><h2 id="quick-add-title">Adicionar</h2></div>
+            <button type="button" class="jan-x" onclick="closeQuickAdd()" aria-label="Fechar" title="Fechar"></button>
+        </header>
+        <div class="jan-corpo">
+        <div class="form-group">
             <label id="quick-add-label">Nome</label>
             <input type="text" id="quick-add-input" class="input-field" onkeydown="if(event.key==='Enter') confirmQuickAdd()">
+        </div>
         </div>
         <div class="modal-actions">
             <button class="btn-secondary" onclick="closeQuickAdd()">Cancelar</button>
@@ -1922,53 +2104,168 @@
     </div>
 </div>
 
-<script src="inv_script.js"></script>
+<script src="js/carregando.js"></script>
+<script src="js/inv_janela.js"></script>
+<!-- Gerador de QR code (MIT, Kazuhiko Arase) para o QR do Wi-Fi da unidade.
+     Versão fixa + integrity: o navegador só roda se o arquivo for exatamente este.
+     Gera o QR no próprio navegador — a senha do Wi-Fi não vai para servidor nenhum. -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz" crossorigin="anonymous"></script>
+<script src="js/inv_script.js"></script>
+<script src="js/inv_grupos.js"></script>
 
-<!-- Card de conta na base da sidebar (menu: voltar / sair) -->
-<style>
-  .sidebar { padding-bottom: 0 !important; }
-  .sidebar-account { position: relative; margin: 6px 12px 26px; }
-  .sidebar-user { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: linear-gradient(135deg,#16233d,#1e2f4d); border: 1px solid rgba(255,255,255,.09); border-radius: 10px; cursor: pointer; position: relative; transition: all .16s; }
-  .sidebar-user:hover { border-color: #3a7ee8; }
-  .sidebar-user .sad-avatar { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg,#3a7ee8,#2b5fb0); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .sidebar-user .sad-name { font-size: .8rem; font-weight: 600; color: #fff; }
-  .sidebar-user .sad-role { font-size: .64rem; color: #8fa3c4; }
-  .sb-user-caret { margin-left: auto; color: #8fa3c4; font-size: .95rem; flex-shrink: 0; transition: transform .18s; }
-  .sidebar-user.open .sb-user-caret { transform: rotate(180deg); }
-  .sb-user-menu { position: fixed; min-width: 180px; background: #16233d; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 5px; z-index: 99999; }
-  .sb-user-menu.hidden { display: none; }
-  .sb-user-menu-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; background: none; border: none; border-radius: 7px; color: #cbd5e6; font-size: .8rem; font-weight: 500; cursor: pointer; text-align: left; font-family: inherit; transition: all .14s; }
-  .sb-user-menu-item i { font-size: 1rem; flex-shrink: 0; }
-  .sb-user-menu-item:hover { background: rgba(58,126,232,.16); color: #fff; }
-  .sb-user-menu-item.danger:hover { background: rgba(217,64,64,.16); color: #ff6b6b; }
-  .sidebar-user .ni-tip { display: none; position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 10px; background: #1e293b; color: #fff; font-size: .72rem; padding: 4px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none; z-index: 99999; }
-  .sidebar.sb-collapsed .sb-user-caret { display: none; }
-  .sidebar.sb-collapsed .sb-user-info { display: none; }
-  .sidebar.sb-collapsed .sidebar-user { justify-content: center; padding: 6px; }
-  .sidebar.sb-collapsed .sidebar-account { margin: 6px 7px; }
-  .sidebar.sb-collapsed .sidebar-user:hover .ni-tip { display: block; }
-</style>
+<!-- Barra lateral: menu da conta, tooltips (recolhida), gaveta no celular e aria-current.
+     Estilos em css/inv_style.css (BARRA LATERAL); recolher/expandir: App.toggleSidebar (js/inv_script.js). -->
 <script>
+  var SB_CEL = window.matchMedia('(max-width: 768px)');
+
+  // Rótulo e aria-expanded do hambúrguer de dentro da barra
+  function invSidebarAria() {
+    var sb = document.getElementById('main-sidebar'), bt = document.getElementById('sb-toggle');
+    if (!sb || !bt) return;
+    if (SB_CEL.matches) {
+      bt.setAttribute('aria-label', 'Fechar menu');
+      bt.setAttribute('aria-expanded', String(sb.classList.contains('sb-mob-open')));
+      return;
+    }
+    var recolhida = sb.classList.contains('sb-collapsed');
+    bt.setAttribute('aria-label', recolhida ? 'Expandir menu' : 'Recolher menu');
+    bt.setAttribute('aria-expanded', String(!recolhida));
+  }
+
+  // Celular: abre/fecha a gaveta. Fecham: o fundo escuro, Esc, escolher um item
+  // e o hambúrguer de dentro da barra.
+  function invMenuCelular(abrir) {
+    var sb = document.getElementById('main-sidebar');
+    var ov = document.getElementById('sb-overlay');
+    var mb = document.getElementById('sb-mob-btn');
+    if (!sb) return;
+    abrir = !!abrir && SB_CEL.matches;
+    var estava = sb.classList.contains('sb-mob-open');
+    sb.classList.toggle('sb-mob-open', abrir);
+    if (ov) ov.classList.toggle('on', abrir);
+    if (mb) mb.setAttribute('aria-expanded', String(abrir));
+    if (!abrir) closeInvUserMenu();
+    invSidebarAria();
+    if (abrir) {
+      var alvo = sb.querySelector('.nav-item.active') || sb.querySelector('.nav-item');
+      if (alvo) setTimeout(function () { alvo.focus(); }, 30);
+    } else if (estava && mb && sb.contains(document.activeElement)) {
+      mb.focus();
+    }
+  }
+
+  // Menu da conta: position:fixed, 8px acima do card (escapa do overflow da barra)
   function toggleInvUserMenu(ev) {
     if (ev) ev.stopPropagation();
     var m = document.getElementById('sb-user-menu'); if (!m) return;
     var hidden = m.classList.toggle('hidden');
-    var card = document.querySelector('.sidebar-user'); if (card) card.classList.toggle('open', !hidden);
-    if (!hidden && card) {
-      var r = card.getBoundingClientRect();
-      m.style.left = r.left + 'px';
-      m.style.width = Math.max(r.width, 180) + 'px';
-      m.style.bottom = (window.innerHeight - r.top + 8) + 'px';
-    }
+    var card = document.getElementById('sb-user-btn');
+    if (card) { card.classList.toggle('open', !hidden); card.setAttribute('aria-expanded', String(!hidden)); }
+    _sbTipEsconder();
+    if (!hidden) _sbPosicionarMenu();
+  }
+  function _sbPosicionarMenu() {
+    var m = document.getElementById('sb-user-menu'), card = document.getElementById('sb-user-btn');
+    if (!m || !card || m.classList.contains('hidden')) return;
+    var r = card.getBoundingClientRect();
+    m.style.left = r.left + 'px';
+    m.style.width = Math.max(r.width, 190) + 'px';
+    m.style.bottom = (window.innerHeight - r.top + 8) + 'px';
   }
   function closeInvUserMenu() {
     var m = document.getElementById('sb-user-menu'); if (m) m.classList.add('hidden');
-    var c = document.querySelector('.sidebar-user'); if (c) c.classList.remove('open');
+    var c = document.getElementById('sb-user-btn');
+    if (c) { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); }
   }
   document.addEventListener('click', function (e) { if (!e.target.closest('.sidebar-account')) closeInvUserMenu(); });
+  window.addEventListener('resize', _sbPosicionarMenu);
+
+  // Esc da barra: na fase de CAPTURA, antes dos outros ESC (o de js/inv_script.js
+  // consome a tecla fora do Dashboard para voltar a ele). Uma camada por toque:
+  // 1º o menu da conta, 2º a gaveta do celular; só então segue o ESC normal.
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var consumir = function () { e.preventDefault(); e.stopImmediatePropagation(); };
+    var menu = document.getElementById('sb-user-menu');
+    if (menu && !menu.classList.contains('hidden')) {
+      consumir();
+      closeInvUserMenu();
+      var card = document.getElementById('sb-user-btn'); if (card) card.focus();
+      return;
+    }
+    var sb = document.getElementById('main-sidebar');
+    if (sb && sb.classList.contains('sb-mob-open')) { consumir(); invMenuCelular(false); }
+  }, true);
+
+  // Tooltip da barra recolhida: um só elemento no <body>, position:fixed.
+  // É só visual (aria-hidden): o nome do item continua no texto escondido do botão.
+  var _sbTip = null;
+  function _sbTipMostrar(alvo) {
+    var sb = document.getElementById('main-sidebar');
+    if (!sb || !sb.classList.contains('sb-collapsed') || SB_CEL.matches) return;
+    if (alvo.classList.contains('open')) return;   // menu da conta aberto: sem tooltip por cima
+    var txt = alvo.classList.contains('sidebar-user')
+      ? (document.getElementById('inv-sad-name') || {}).textContent
+      : (alvo.querySelector('.ni-txt') || {}).textContent;
+    txt = String(txt || '').trim();
+    if (!txt) return;
+    if (!_sbTip) {
+      _sbTip = document.createElement('div');
+      _sbTip.className = 'sb-tip hidden';
+      _sbTip.id = 'sb-tip';
+      _sbTip.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(_sbTip);
+    }
+    var r = alvo.getBoundingClientRect();
+    _sbTip.textContent = txt;
+    _sbTip.style.left = (sb.getBoundingClientRect().right + 10) + 'px';
+    _sbTip.style.top  = (r.top + r.height / 2) + 'px';
+    _sbTip.classList.remove('hidden');
+  }
+  function _sbTipEsconder() { if (_sbTip) _sbTip.classList.add('hidden'); }
+
+  (function () {
+    var sb = document.getElementById('main-sidebar'); if (!sb) return;
+    var ALVO = '.nav-item, .sidebar-user';
+    sb.addEventListener('mouseover', function (e) { var a = e.target.closest(ALVO); if (a) _sbTipMostrar(a); });
+    sb.addEventListener('mouseout',  function (e) { var a = e.target.closest(ALVO); if (a && !a.contains(e.relatedTarget)) _sbTipEsconder(); });
+    sb.addEventListener('focusin',   function (e) { var a = e.target.closest(ALVO); if (a) _sbTipMostrar(a); else _sbTipEsconder(); });
+    sb.addEventListener('focusout', _sbTipEsconder);
+    sb.addEventListener('scroll', _sbTipEsconder);
+    sb.addEventListener('click', function (e) {
+      _sbTipEsconder();
+      if (SB_CEL.matches && e.target.closest('.nav-item')) invMenuCelular(false);
+    });
+
+    // aria-current="page" acompanha o .active (várias funções trocam o .active)
+    var marcarAtual = function () {
+      sb.querySelectorAll('.nav-item').forEach(function (b) {
+        if (b.classList.contains('active')) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+    };
+    marcarAtual();
+    var nav = sb.querySelector('.sidebar-nav');
+    if (nav && window.MutationObserver) new MutationObserver(marcarAtual).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
+    // Passou de celular para computador (ou o contrário): fecha gaveta, menu e tooltip
+    var aoMudarTela = function () {
+      if (!SB_CEL.matches) invMenuCelular(false);
+      _sbTipEsconder(); closeInvUserMenu(); invSidebarAria();
+    };
+    if (SB_CEL.addEventListener) SB_CEL.addEventListener('change', aoMudarTela); else if (SB_CEL.addListener) SB_CEL.addListener(aoMudarTela);
+    invSidebarAria();
+
+    // Estado restaurado sem animação; a partir daqui a barra anima normalmente
+    window.addEventListener('load', function () {
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        document.documentElement.classList.remove('sb-sem-anim');
+      }); });
+    });
+  })();
 
   // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta pra Unidades);
-  // passo 3, sem pop-up e já em Unidades, volta para a UniLAMIC TI
+  // passo 3, sem pop-up e já em Unidades, volta para a Home
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
 
@@ -1978,17 +2275,35 @@
     var popoverAberto = document.querySelector('.open');
     if (popoverAberto) { document.querySelectorAll('.open').forEach(function (el) { el.classList.remove('open'); }); return; }
 
-    var modal = document.querySelector('.modal:not(.hidden)');
-    if (modal) { if (typeof closeModals === 'function') closeModals(); else modal.classList.add('hidden'); return; }
+    // Pop-up aberto: fecha só o de cima (js/inv_janela.js)
+    var topo = typeof invJanelaTopo === 'function' ? invJanelaTopo() : null;
+    if (topo) { invFecharJanela(topo); return; }
 
     var painel = document.querySelector('.view.active');
-    if (painel && painel.id !== 'units-view') { if (typeof showUnitsView === 'function') showUnitsView(); return; }
+    if (painel && painel.id !== 'units-view') { invAba(null, showUnitsView, 'Dashboard'); return; }
 
     invBackToMenu();
   });
 
+  // Troca de aba do Inventário sempre com a tela de carregamento por cima
+  // (carregando.js). `btn` é o botão da sidebar a marcar como ativo.
+  function invAba(btn, abrir, rotulo) {
+    var ir = function () {
+      abrir();
+      if (btn && typeof deativarNavs === 'function') deativarNavs(btn);
+    };
+    if (window.telaCarregandoAba) telaCarregandoAba('Abrindo ' + rotulo + '...', ir);
+    else ir();
+  }
+
   function invBackToMenu() { try { (window.parent || window).postMessage('fecharInventario', '*'); } catch (_) {} }
-  function invLogout() { try { localStorage.removeItem('tic_adminUser'); } catch (_) {} try { (window.top || window).location.href = 'index.html'; } catch (_) { window.location.href = 'index.html'; } }
+  function invLogout() {
+    // Dentro do iframe, quem sai é a casca — ela mostra a tela de carregamento
+    // ("Saindo...") e limpa a sessão, igual ao Financeiro.
+    if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage('sairDoSistema', '*'); return; } catch (_) {}
+    }
+    try { localStorage.removeItem('tic_adminUser'); } catch (_) {} try { (window.top || window).location.href = 'index.html'; } catch (_) { window.location.href = 'index.html'; } }
 </script>
 </body>
 </html>

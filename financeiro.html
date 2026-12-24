@@ -4,12 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gestão de TI</title>
-  <link rel="stylesheet" href="finan_style.css" />
+  <link rel="stylesheet" href="css/finan_style.css" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { initializeAuth, browserLocalPersistence, browserSessionPersistence, onAuthStateChanged, signOut }
+      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     const firebaseConfig = {
       apiKey: "AIzaSyDH2gCOq5hbKTzaNVgaAZfKs0MvSTI2QkA",
       authDomain: "lamicdadosti.firebaseapp.com",
@@ -20,10 +22,28 @@
       appId: "1:533996674439:web:69f92d42f621bd2ed50722"
     };
     const app = initializeApp(firebaseConfig);
-    const db  = getDatabase(app);
-    window._db=db; window._ref=ref; window._set=set; window._push=push;
-    window._onValue=onValue; window._update=update; window._remove=remove; window._get=get;
-    window._runTransaction=runTransaction;
+    // Dentro do iframe da casca, o Financeiro usa a conexão com o banco que a
+    // casca já abriu com o login (este iframe não inicia o Auth, ver abaixo).
+    // Uma conexão própria entraria sem login e as regras do banco
+    // (database.rules.json) recusariam tudo. De quebra, é uma conexão a menos
+    // por pessoa (o plano gratuito aceita 100 ao mesmo tempo).
+    let casca = null;
+    try { if (window.parent !== window && window.parent._db && window.parent._ref) casca = window.parent; } catch (e) {}
+    if (casca) {
+      ['_db','_ref','_set','_push','_onValue','_update','_remove','_get','_runTransaction'].forEach(k => { window[k] = casca[k]; });
+    } else {
+      const db  = getDatabase(app);
+      window._db=db; window._ref=ref; window._set=set; window._push=push;
+      window._onValue=onValue; window._update=update; window._remove=remove; window._get=get;
+      window._runTransaction=runTransaction;
+    }
+    // Mesma conta do login da casca (Firebase Auth): identifica o solicitante na Área do Cliente
+    // Só na Área do Cliente (página aberta fora do iframe). Dentro do iframe do painel
+    // o Auth NÃO é iniciado: abrir um segundo Auth na mesma aba fazia o Firebase mexer
+    // na sessão da casca (deslogava e logava de novo ao clicar em Financeiro).
+    if (window.parent === window) {
+      window._fb = { auth: initializeAuth(app, { persistence: [browserLocalPersistence, browserSessionPersistence] }), onAuthStateChanged, signOut };
+    }
     window._firebaseReady=true;
     document.dispatchEvent(new Event("firebaseReady"));
   </script>
@@ -36,100 +56,172 @@
      Este arquivo e um modulo: so o painel de solicitacao da unidade
      e o portal financeiro. -->
 
-<!-- ══ TELA 4 — PAINEL SOLICITAÇÃO ══ -->
-<div id="screen-request" class="screen">
-  <div class="req-topbar">
-    <div class="req-topbar-left">
-      <div class="req-brand">
-        <svg viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="8" fill="#1a3a6b"/><rect x="6" y="6" width="10" height="10" rx="2" fill="#4a90d9"/><rect x="20" y="6" width="10" height="10" rx="2" fill="#4a90d9" opacity=".5"/><rect x="6" y="20" width="10" height="10" rx="2" fill="#4a90d9" opacity=".5"/><rect x="20" y="20" width="10" height="10" rx="2" fill="#fff" opacity=".9"/></svg>
-        <div>
-          <div class="req-brand-name">TI Compras</div>
-          <div class="req-brand-unit" id="topbar-unit-name">—</div>
+<!-- ══ ÁREA DO CLIENTE — o solicitante faz o pedido e acompanha cada etapa ══
+     Solicitado → Aguardando autorização → Autorizado / Negado → Enviado → Recebido.
+     "Recebido" é o próprio solicitante quem confirma (App.confirmarRecebimento). -->
+<div id="screen-request" class="screen ac">
+  <header class="ac-top">
+    <div class="ac-in ac-top-in">
+      <div class="ac-brand">
+        <span class="ac-ico" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div><b>Área do Cliente</b><small>Gestão TI · LAMIC</small></div>
+      </div>
+      <div class="ac-top-dir">
+        <!-- Unidade vem do cadastro do usuário (Configurações › Usuários): só exibe -->
+        <span class="ac-unit" title="Unidade dos seus pedidos (definida no seu cadastro)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
+          <span id="topbar-unit-name">—</span>
+        </span>
+        <div class="ac-user">
+          <span class="ac-av" id="ac-av" aria-hidden="true">?</span>
+          <span class="ac-user-tx"><b id="ac-nome">—</b><small id="ac-email"></small></span>
         </div>
+        <button type="button" class="ac-voltar" onclick="App.backToUnits()" title="Voltar ao menu" aria-label="Voltar ao menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          <span>Menu</span>
+        </button>
+        <button type="button" class="ac-sair" onclick="App.adminLogout()" title="Sair do sistema" aria-label="Sair do sistema">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        </button>
       </div>
     </div>
-    <button class="btn-topbar-exit" onclick="App.adminLogout()">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="2"/></svg>
-      Sair
-    </button>
-  </div>
-  <div class="request-wrap">
-    <div class="request-card">
-      <div class="request-card-header">
-        <h2>Nova Solicitação</h2>
-        <p>Preencha os dados abaixo para enviar sua solicitação ao TI</p>
+  </header>
+
+  <section class="ac-hero">
+    <div class="ac-in ac-hero-in">
+      <div class="ac-hero-tx">
+        <span class="ac-eyebrow">Solicitações ao TI</span>
+        <h1 id="ac-ola">Olá!</h1>
+        <p>Faça um pedido e acompanhe cada etapa: autorização, envio e recebimento.</p>
       </div>
-      <div class="form-group">
-        <label class="form-label required">Tipo de Solicitação</label>
-        <div class="type-selector" id="type-selector"></div>
+      <div class="ac-kpis">
+        <button type="button" class="ac-kpi ac-kpi-neg" onclick="App.clienteAba('minhas','negadas')"><span class="ac-kpi-n" id="ac-k-neg">0</span><span class="ac-kpi-l">Negados</span></button>
+        <button type="button" class="ac-kpi" onclick="App.clienteAba('minhas','andamento')"><span class="ac-kpi-n" id="ac-k-and">0</span><span class="ac-kpi-l">Em andamento</span></button>
+        <button type="button" class="ac-kpi ac-kpi-env" onclick="App.clienteAba('minhas','enviadas')"><span class="ac-kpi-n" id="ac-k-env">0</span><span class="ac-kpi-l">A confirmar recebimento</span></button>
+        <button type="button" class="ac-kpi ac-kpi-rec" onclick="App.clienteAba('minhas','recebidas')"><span class="ac-kpi-n" id="ac-k-rec">0</span><span class="ac-kpi-l">Recebidos</span></button>
       </div>
-      <div class="form-group">
-        <label class="form-label">Setor solicitante</label>
-        <select id="req-setor" class="input-field select-styled"></select>
+    </div>
+  </section>
+
+  <div class="ac-in ac-corpo">
+    <nav class="ac-tabs" role="tablist" aria-label="Área do Cliente">
+      <button type="button" role="tab" data-ac="nova" aria-selected="true" onclick="App.clienteAba('nova')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Nova solicitação
+      </button>
+      <button type="button" role="tab" data-ac="minhas" aria-selected="false" onclick="App.clienteAba('minhas')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+        Minhas solicitações <span class="ac-tab-n" id="ac-n-minhas">0</span>
+      </button>
+    </nav>
+
+    <!-- Nova solicitação (formulário de sempre: mesmos ids, mesma lógica) -->
+    <section class="ac-panel" id="ac-p-nova">
+      <!-- Passo 1: setor solicitante. Unidade com 0 ou 1 setor pula direto
+           para o pedido (App.clienteNovaInicio). -->
+      <div class="request-card ac-setor-passo" id="ac-setor-passo" hidden>
+        <div class="request-card-header">
+          <span class="ac-passo-tag">Passo 1 de 2</span>
+          <h2>Para qual setor é o pedido?</h2>
+          <p>Escolha o setor da sua unidade que está pedindo.</p>
+        </div>
+        <div class="ac-setores" id="ac-setores"></div>
       </div>
-      <div id="sub-ink" class="sub-panel hidden">
-        <div class="sub-panel-inner">
-          <div class="form-group">
-            <label class="form-label">Numeração da Tinta</label>
-            <div id="ink-numbers" class="check-grid"></div>
+
+      <div class="request-card" id="ac-form-pedido">
+        <div class="request-card-header ac-form-head">
+          <div>
+            <span class="ac-passo-tag" id="ac-passo2-tag" hidden>Passo 2 de 2</span>
+            <h2>Nova Solicitação</h2>
+            <p>Escolha o tipo e preencha os dados do pedido</p>
           </div>
-          <div class="form-group">
-            <label class="form-label">Cores</label>
-            <div id="ink-colors" class="check-grid"></div>
+          <button type="button" class="ac-setor-chip" id="ac-setor-chip" onclick="App.clienteTrocarSetor()" title="Trocar o setor" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>
+            <span>Setor: <b id="ac-setor-nome">—</b></span>
+            <small>trocar</small>
+          </button>
+        </div>
+        <!-- O setor escolhido fica guardado aqui (submitRequest lê este select) -->
+        <select id="req-setor" class="input-field select-styled" hidden></select>
+        <div class="form-group">
+          <label class="form-label required">Tipo de Solicitação</label>
+          <div class="type-selector" id="type-selector"></div>
+        </div>
+        <div id="sub-ink" class="sub-panel hidden">
+          <div class="sub-panel-inner">
+            <div class="form-group">
+              <label class="form-label">Numeração da Tinta</label>
+              <div id="ink-numbers" class="check-grid"></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Cores</label>
+              <div id="ink-colors" class="check-grid"></div>
+            </div>
           </div>
         </div>
-      </div>
-      <div id="sub-battery" class="sub-panel hidden">
-        <div class="sub-panel-inner">
-          <div class="form-group">
-            <label class="form-label">Modelos <span class="opt-tag">pode selecionar mais de 1</span></label>
-            <div id="battery-models" class="bat-models-list"></div>
-          </div>
-          <div id="conserto-motivo-wrap" class="form-group hidden">
-            <label class="form-label required">Motivo / Justificativa</label>
-            <textarea id="conserto-motivo" rows="3" placeholder="O que precisa ser consertado?" class="input-field"></textarea>
-          </div>
-        </div>
-      </div>
-      <div id="sub-other" class="sub-panel hidden">
-        <div class="sub-panel-inner">
-          <div class="form-group">
-            <label class="form-label required">Produto Desejado</label>
-            <input type="text" id="other-product" placeholder="Nome do produto" class="input-field" />
-          </div>
-          <div class="form-group">
-            <label class="form-label required">Motivo / Justificativa</label>
-            <textarea id="other-reason" rows="3" placeholder="Por que você precisa desse produto?" class="input-field"></textarea>
+        <div id="sub-battery" class="sub-panel hidden">
+          <div class="sub-panel-inner">
+            <div class="form-group">
+              <label class="form-label">Modelos <span class="opt-tag">pode selecionar mais de 1</span></label>
+              <div id="battery-models" class="bat-models-list"></div>
+            </div>
+            <div id="conserto-motivo-wrap" class="form-group hidden">
+              <label class="form-label required">Motivo / Justificativa</label>
+              <textarea id="conserto-motivo" rows="3" placeholder="O que precisa ser consertado?" class="input-field"></textarea>
+            </div>
           </div>
         </div>
+        <div id="sub-other" class="sub-panel hidden">
+          <div class="sub-panel-inner">
+            <div class="form-group">
+              <label class="form-label required">Produto Desejado</label>
+              <input type="text" id="other-product" placeholder="Nome do produto" class="input-field" />
+            </div>
+            <div class="form-group">
+              <label class="form-label required">Motivo / Justificativa</label>
+              <textarea id="other-reason" rows="3" placeholder="Por que você precisa desse produto?" class="input-field"></textarea>
+            </div>
+          </div>
+        </div>
+        <div id="urgency-row" class="urgency-row" style="display:none">
+          <label class="urgency-toggle">
+            <input type="checkbox" id="chk-urgency" />
+            <span class="urgency-track">
+              <span class="urgency-thumb"></span>
+            </span>
+            <span class="urgency-text">
+              <span class="urgency-label">🚨 Marcar como URGENTE</span>
+              <span class="urgency-hint">O administrador será notificado da prioridade</span>
+            </span>
+          </label>
+        </div>
+        <div class="req-submit-row">
+          <button class="btn-submit" onclick="App.submitRequest()">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="currentColor" stroke-width="2"/></svg>
+            Enviar Solicitação
+          </button>
+        </div>
       </div>
-      <div id="urgency-row" class="urgency-row" style="display:none">
-        <label class="urgency-toggle">
-          <input type="checkbox" id="chk-urgency" />
-          <span class="urgency-track">
-            <span class="urgency-thumb"></span>
-          </span>
-          <span class="urgency-text">
-            <span class="urgency-label">🚨 Marcar como URGENTE</span>
-            <span class="urgency-hint">O administrador será notificado da prioridade</span>
-          </span>
+    </section>
+
+    <!-- Minhas solicitações: linha do tempo de cada pedido -->
+    <section class="ac-panel" id="ac-p-minhas" hidden>
+      <div class="ac-barra">
+        <div class="ac-chips" role="group" aria-label="Filtrar por situação" id="ac-chips">
+          <button type="button" data-f="todas" aria-pressed="true" onclick="App.clienteFiltro('todas')">Todas</button>
+          <button type="button" data-f="andamento" aria-pressed="false" onclick="App.clienteFiltro('andamento')">Em andamento</button>
+          <button type="button" data-f="enviadas" aria-pressed="false" onclick="App.clienteFiltro('enviadas')">A confirmar</button>
+          <button type="button" data-f="recebidas" aria-pressed="false" onclick="App.clienteFiltro('recebidas')">Recebidas</button>
+          <button type="button" data-f="negadas" aria-pressed="false" onclick="App.clienteFiltro('negadas')">Negadas</button>
+        </div>
+        <label class="ac-busca">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="search" id="ac-busca" placeholder="Buscar pedido (SL, item, setor)…" oninput="App._clientePag = 1; App.renderCliente()">
         </label>
       </div>
-      <div class="form-group">
-        <label class="form-label">Observação <span class="opt-tag">opcional</span></label>
-        <textarea id="req-obs" rows="2" placeholder="Alguma observação adicional?" class="input-field"></textarea>
-      </div>
-      <div class="req-submit-row">
-        <button class="btn-back-unit" onclick="App.backToUnits()">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2"/></svg>
-          Trocar Unidade
-        </button>
-        <button class="btn-submit" onclick="App.submitRequest()">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="currentColor" stroke-width="2"/></svg>
-          Enviar Solicitação
-        </button>
-      </div>
-    </div>
+      <div id="ac-lista" class="ac-lista"></div>
+      <nav class="ac-pag" id="ac-pag" aria-label="Páginas"></nav>
+    </section>
   </div>
 </div>
 
@@ -385,7 +477,7 @@
 
         <!-- KPI Detail Modal -->
         <div id="kpi-list-modal" class="modal-overlay hidden">
-          <div class="modal-card form-modal" style="max-width:1200px">
+          <div class="modal-card form-modal" style="max-width:1320px">
             <div class="form-modal-header">
               <div class="eqd-header-left">
                 <div class="eqd-header-icon-box">
@@ -412,7 +504,11 @@
                 <div class="extrato-periodo-picker" id="kpi-list-periodo-picker">
                   <select id="kpi-list-ano-select" class="input-field extrato-picker-input" style="display:none" onchange="App._renderKpiList()"></select>
                   <input type="month" id="kpi-list-mes-input" class="input-field extrato-picker-input" style="display:none" onchange="App._renderKpiList()" />
-                  <input type="date" id="kpi-list-dia-input" class="input-field extrato-picker-input" style="display:none" onchange="App._renderKpiList()" />
+                  <div class="extrato-dia-picker" id="kpi-list-dia-wrap" style="display:none">
+                    <button type="button" class="extrato-dia-nav" onclick="App.kpiListDiaMover(-1)" title="Dia anterior">‹</button>
+                    <input type="date" id="kpi-list-dia-input" class="input-field extrato-picker-input" onchange="App._renderKpiList()" />
+                    <button type="button" class="extrato-dia-nav" onclick="App.kpiListDiaMover(1)" title="Próximo dia">›</button>
+                  </div>
                 </div>
                 <select id="kpi-list-grupo-select" class="filter-select extrato-picker-input" onchange="App._onKpiListGrupoChange()">
                   <option value="">Grupo: Todos</option>
@@ -420,14 +516,17 @@
                 <select id="kpi-list-subgrupo-select" class="filter-select extrato-picker-input" onchange="App.onKpiListSubgrupoChange()">
                   <option value="">Subgrupo: Todos</option>
                 </select>
+                <select id="kpi-list-modelo-select" class="filter-select extrato-picker-input" style="display:none" onchange="App.onKpiListModeloChange()">
+                  <option value="">Todos</option>
+                </select>
               </div>
               <div class="table-wrap"><table class="data-table">
                 <thead id="kpi-list-thead"><tr><th>Data</th><th>Unidade</th><th>Grupo</th><th>Subgrupo</th><th>Resumo</th><th>Fornecedor</th><th>Status</th><th>Valor</th></tr></thead>
                 <tbody id="kpi-list-tbody"></tbody>
               </table></div>
-              <div class="kpi-list-total-box" id="kpi-list-total-box" style="display:none"></div>
             </div>
             </div>
+            <div class="kpi-list-total-box" id="kpi-list-total-box" style="display:none"></div>
           </div>
         </div>
 
@@ -960,7 +1059,13 @@
                     <div class="audit-stat"><span id="audit-sol-lbl">Maior solicitante</span><strong id="audit-top-sol">—</strong></div>
                   </div>
                   <div class="audit-bd">
-                    <div class="consumo-bd-title" id="audit-bd-title">Por item</div>
+                    <div class="consumo-bd-head">
+                      <div class="consumo-bd-title" id="audit-bd-title">Por item</div>
+                      <div class="consumo-period-toggle hidden" id="audit-bd-mode-toggle">
+                        <button class="cons-per-btn consumo-bd-mode-btn active" data-kind="bat" data-mode="qtd" onclick="App.setConsumoBdMode('bat','qtd',this)">Quantidade</button>
+                        <button class="cons-per-btn consumo-bd-mode-btn" data-kind="bat" data-mode="sol" onclick="App.setConsumoBdMode('bat','sol',this)">Solicitações</button>
+                      </div>
+                    </div>
                     <div class="audit-bd-chart-wrap"><canvas id="audit-breakdown-chart"></canvas></div>
                     <div class="consumo-bd-empty hidden" id="audit-breakdown-empty">Nenhuma compra no período</div>
                   </div>
@@ -1078,6 +1183,12 @@
                 <button class="btn-ghost" id="btn-importar-compras" onclick="App.backfillEstoqueCompras()" title="Importa todas as compras já registradas para o estoque (entrada/saída)" style="width:100%">
                   <svg viewBox="0 0 24 24" fill="none" style="width:15px;margin-right:4px"><path d="M21 12a9 9 0 11-9-9c2.5 0 4.8 1 6.5 2.7L21 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21 3v5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                   Importar Compras
+                </button>
+              </div>
+              <div class="filter-popover-row">
+                <button class="btn-ghost" id="btn-corrigir-lotes" onclick="App.corrigirLotesDuplicados()" title="Tira hífen dos códigos de lote e gera código novo pros duplicados — não mexe em valor, quantidade nem movimentação" style="width:100%">
+                  <svg viewBox="0 0 24 24" fill="none" style="width:15px;margin-right:4px"><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/></svg>
+                  Corrigir Códigos de Lote
                 </button>
               </div>
             </div>
@@ -1252,7 +1363,7 @@
 
       <!-- Modal: Detalhe de uma movimentação -->
       <div id="mov-detail-modal" class="modal-overlay hidden">
-        <div class="modal-card form-modal" style="max-width:720px">
+        <div class="modal-card form-modal" style="max-width:880px">
           <div class="form-modal-header">
             <div class="eqd-header-left">
               <div class="eqd-header-icon-box">
@@ -1396,8 +1507,9 @@
                 </select>
               </div>
               <div class="form-group">
-                <label class="form-label">Quantidade *</label>
+                <label class="form-label" id="estoque-qtd-label">Quantidade *</label>
                 <input type="number" id="estoque-qtd" class="input-field" min="0" placeholder="0" oninput="App.calcEstoqueValorTotal()">
+                <span class="field-hint" id="estoque-qtd-hint" style="display:none"></span>
               </div>
             </div>
             <div id="estoque-compra-fields">
@@ -1634,9 +1746,6 @@
         <div id="cal-day-detail" class="cal-day-detail hidden"></div>
       </div>
 
-       <!-- ── geradorpdf ── -->
-
-
       <!-- ── SOLICITAÇÕES ── -->
       <div id="tab-requests" class="tab-panel">
         <div class="tab-header dash-topbar">
@@ -1749,110 +1858,6 @@
           </div>
         </div>
 
-        <!-- ── Mini-KPIs (5 cards) ── -->
-        <div class="rk-grid">
-
-          <!-- Card 1: Unidade — mais/menos solicitou -->
-          <div class="rk-card rk-acc-blue">
-            <div class="rk-card-header">
-              <div class="rk-card-icon">
-                <svg viewBox="0 0 24 24" fill="none" width="16"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2"/></svg>
-              </div>
-              <span class="rk-card-label">Solicitações por Unidade</span>
-            </div>
-            <div class="rk-duo">
-              <div class="rk-half">
-                <div class="rk-pill rk-pill-green">↑ Mais</div>
-                <div class="rk-name" id="rk-sol-max">—</div>
-                <div class="rk-count" id="rk-sol-max-n"></div>
-              </div>
-              <div class="rk-vsep"></div>
-              <div class="rk-half">
-                <div class="rk-pill rk-pill-red">↓ Menos</div>
-                <div class="rk-name" id="rk-sol-min">—</div>
-                <div class="rk-count" id="rk-sol-min-n"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 2: Unidade — mais/menos comprou -->
-          <div class="rk-card rk-acc-green">
-            <div class="rk-card-header">
-              <div class="rk-card-icon">
-                <svg viewBox="0 0 24 24" fill="none" width="16"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" stroke="currentColor" stroke-width="2"/></svg>
-              </div>
-              <span class="rk-card-label">Compras por Unidade</span>
-            </div>
-            <div class="rk-duo">
-              <div class="rk-half">
-                <div class="rk-pill rk-pill-green">↑ Mais</div>
-                <div class="rk-name" id="rk-buy-max">—</div>
-                <div class="rk-count" id="rk-buy-max-n"></div>
-              </div>
-              <div class="rk-vsep"></div>
-              <div class="rk-half">
-                <div class="rk-pill rk-pill-red">↓ Menos</div>
-                <div class="rk-name" id="rk-buy-min">—</div>
-                <div class="rk-count" id="rk-buy-min-n"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 3: Grupo mais solicitado -->
-          <div class="rk-card rk-acc-gold">
-            <div class="rk-card-header">
-              <div class="rk-card-icon">
-                <svg viewBox="0 0 24 24" fill="none" width="16"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" stroke="currentColor" stroke-width="2"/></svg>
-              </div>
-              <span class="rk-card-label">Grupo Mais Solicitado</span>
-            </div>
-            <div class="rk-single">
-              <div class="rk-pill rk-pill-gold"><svg viewBox="0 0 24 24" fill="none" width="11" height="11"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM7 4H4a2 2 0 002 2v0a1 1 0 001-1V4zM17 4h3a2 2 0 01-2 2v0a1 1 0 01-1-1V4z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg> Top</div>
-              <div class="rk-name rk-name-lg" id="rk-grp-top">—</div>
-              <div class="rk-count" id="rk-grp-top-n"></div>
-            </div>
-          </div>
-
-          <!-- Card 4: Fornecedor com mais compras -->
-          <div class="rk-card rk-acc-purple">
-            <div class="rk-card-header">
-              <div class="rk-card-icon">
-                <svg viewBox="0 0 24 24" fill="none" width="16"><path d="M20 7H4a2 2 0 00-2 2v6a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z" stroke="currentColor" stroke-width="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" stroke="currentColor" stroke-width="2"/></svg>
-              </div>
-              <span class="rk-card-label">Fornecedor com Mais Compras</span>
-            </div>
-            <div class="rk-single">
-              <div class="rk-pill rk-pill-blue"><svg viewBox="0 0 24 24" fill="none" width="11" height="11"><path d="M12 2l2.9 6.5 7.1.6-5.4 4.7 1.7 6.9L12 17.3 5.7 20.7l1.7-6.9L2 9.1l7.1-.6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg> Destaque</div>
-              <div class="rk-name rk-name-lg" id="rk-sup-top">—</div>
-              <div class="rk-count" id="rk-sup-top-n"></div>
-            </div>
-          </div>
-
-          <!-- Card 5: Forma de pagamento mais/menos usada -->
-          <div class="rk-card rk-acc-orange">
-            <div class="rk-card-header">
-              <div class="rk-card-icon">
-                <svg viewBox="0 0 24 24" fill="none" width="16"><rect x="2" y="5" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M2 10h20" stroke="currentColor" stroke-width="2"/></svg>
-              </div>
-              <span class="rk-card-label">Forma de Pagamento</span>
-            </div>
-            <div class="rk-duo">
-              <div class="rk-half">
-                <div class="rk-pill rk-pill-green">↑ Mais usada</div>
-                <div class="rk-name" id="rk-pag-max">—</div>
-                <div class="rk-count" id="rk-pag-max-n"></div>
-              </div>
-              <div class="rk-vsep"></div>
-              <div class="rk-half">
-                <div class="rk-pill rk-pill-red">↓ Menos usada</div>
-                <div class="rk-name" id="rk-pag-min">—</div>
-                <div class="rk-count" id="rk-pag-min-n"></div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-        <!-- fim mini-KPIs -->
 
         <!-- Busca + Conf + Toggle filtro -->
         <div class="req-toolbar-row">
@@ -1883,17 +1888,20 @@
             <!-- ── Filtro completo — grade padronizada (label em cima, controle
                  embaixo), mesma estética do filtro de Estoque ── -->
             <div id="req-filter-panel" class="req-filter-panel">
-              <div class="filt-panel" style="width:640px">
+              <div class="filt-panel">
                 <div class="filt-grid">
                   <div class="filt-field filt-field-full">
                     <label>Status</label>
                     <div class="req-filter-group" style="gap:6px">
                       <button class="btn-toggle-all-status" id="btn-toggle-all-status" onclick="App.toggleAllStatus(this)">Todos ✓</button>
+                      <!-- Status exibidos na lista (App._statusExib), não os gravados no banco -->
                       <button class="req-status-chip chip-sol active" data-status="Solicitado" onclick="App.toggleStatusFilter(this)">Solicitado</button>
                       <button class="req-status-chip chip-agu active" data-status="Aguardando" onclick="App.toggleStatusFilter(this)">Aguardando</button>
-                      <button class="req-status-chip chip-com active" data-status="Comprado"   onclick="App.toggleStatusFilter(this)">Comprado</button>
-                      <button class="req-status-chip chip-est active" data-status="Estoque"    onclick="App.toggleStatusFilter(this)">Estoque</button>
+                      <button class="req-status-chip chip-aut active" data-status="Autorizado" onclick="App.toggleStatusFilter(this)">Autorizado</button>
+                      <button class="req-status-chip chip-env active" data-status="Enviado"    onclick="App.toggleStatusFilter(this)">Enviado</button>
+                      <button class="req-status-chip chip-rec active" data-status="Recebido"   onclick="App.toggleStatusFilter(this)">Recebido</button>
                       <button class="req-status-chip chip-neg active" data-status="Negado"     onclick="App.toggleStatusFilter(this)">Negado</button>
+                      <button class="req-status-chip chip-est active" data-status="Em estoque" onclick="App.toggleStatusFilter(this)">Entrada estoque</button>
                     </div>
                   </div>
 
@@ -1926,6 +1934,12 @@
                       <option value="">Todos</option>
                     </select>
                   </div>
+                  <div class="filt-field" id="req-filter-modelo-wrap" style="display:none">
+                    <label id="req-filter-modelo-label">Modelo</label>
+                    <select id="req-filter-modelo" class="req-filter-select" onchange="App.renderRequests()">
+                      <option value="">Todos</option>
+                    </select>
+                  </div>
 
                   <div class="filt-divider"></div>
 
@@ -1955,7 +1969,7 @@
                       </button>
                     </div>
                   </div>
-                  <div class="filt-field">
+                  <div class="filt-field filt-field-wide">
                     <label>Data solicitação</label>
                     <div class="filt-field-daterange">
                       <input type="date" id="req-date-from" class="req-filter-date" onchange="App.renderRequests()">
@@ -1963,7 +1977,7 @@
                       <input type="date" id="req-date-to" class="req-filter-date" onchange="App.renderRequests()">
                     </div>
                   </div>
-                  <div class="filt-field">
+                  <div class="filt-field filt-field-wide">
                     <label>Data envio</label>
                     <div class="filt-field-daterange">
                       <input type="date" id="req-sent-from" class="req-filter-date" onchange="App.renderRequests()">
@@ -1993,20 +2007,28 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th>Data</th>
+                <th>Código SL</th>
+                <th>Data e<br>hora</th>
                 <th>Unidade</th>
+                <th>Setor</th>
                 <th>Grupo</th>
                 <th>Subgrupo</th>
-                <th>Resumo</th>
-                <th>Urgência</th>
-                <th>Envio</th>
+                <th>Descrição</th>
+                <th>Qtd</th>
+                <th>Natureza</th>
                 <th>Status</th>
+                <th>Data de<br>envio</th>
+                <th>Data de<br>recebimento</th>
+                <th>Usuário</th>
+                <th title="Urgência">Urg.</th>
                 <th>Ações</th>
               </tr>
             </thead>
             <tbody id="requests-tbody"></tbody>
           </table>
         </div>
+        <!-- Páginas da planilha: 15 solicitações por página (App.renderRequests) -->
+        <nav class="pl-pag" id="req-pag" aria-label="Páginas das solicitações"></nav>
       </div>
 
       <!-- ── CONFIGURAÇÕES ── -->
@@ -3024,6 +3046,7 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<script src="finan_script.js"></script>
+<script src="js/carregando.js"></script>
+<script src="js/finan_script.js"></script>
 </body>
 </html>

@@ -1,0 +1,95 @@
+AGENTE DO INVENTÁRIO TI — LAMIC  (v3.0)
+=======================================
+
+O que faz
+---------
+1) DADOS — a cada 5 min cada PC envia pro Firebase do Inventário: CPU,
+   memória, discos, IPv4, MAC, usuário logado, Windows ativado, data da
+   formatação, último reinício e ID do AnyDesk. No sistema:
+     • Geral     → Situação (online/offline), IPv4, MAC, usuário, formatação
+     • Métricas  → CPU / memória / disco + gráfico das últimas 24h
+     • Alertas   → PC offline, disco cheio, memória alta, Windows não
+                   ativado, muitos dias sem reiniciar
+
+2) AÇÕES REMOTAS — no sistema: guichê → Gerenciar → Ações remotas.
+   O PC confere a cada 15 segundos e executa:
+     • Reiniciar o PC / Desligar o PC (aviso de 1 minuto na tela)
+     • Cancelar reinício/desligamento
+     • Destravar impressão (reinicia o spooler e limpa a fila)
+     • Limpar arquivos temporários
+     • Mostrar mensagem na tela
+     • Atualizar dados agora
+
+Funciona em qualquer rede/unidade: o PC só precisa de internet. Não abre
+porta, não precisa de servidor, VPN nem configurar roteador.
+
+SENHA DE AÇÕES — UMA POR UNIDADE
+--------------------------------
+Cada unidade tem a sua senha e a sua chave. Cadastro no sistema:
+   Inventário → unidade → Gerenciar → "Senha de ações da unidade"
+   → digite a senha (12+ caracteres, letras e números) 2x → Cadastrar.
+
+Ao cadastrar, o sistema cria um PAR DE CHAVES da unidade:
+  • chave PRIVADA: assina as ações. Vai pro banco TRANCADA com a senha
+    (sem a senha é só um bloco ilegível). A senha em si não é gravada
+    em lugar nenhum.
+  • chave PÚBLICA = "código de instalação" (LAMIC1-...). Vai pros PCs
+    daquela unidade. Ela só CONFERE assinaturas — não consegue criar
+    nenhuma. Pode circular à vontade (pendrive, rede, AnyDesk).
+
+Por isso:
+  • roubar arquivo de um guichê não dá poder nenhum;
+  • a senha da Unidade A não funciona nos PCs da Unidade B;
+  • o PC só executa a LISTA FECHADA acima; cada ação vale 1 vez e
+    expira em 10 minutos; tudo vai pros Logs.
+
+Trocar a senha: mesma tela, "Trocar senha" (senha atual + nova).
+   NÃO precisa reinstalar nada nos PCs.
+Achou que vazou? "Gerar nova chave" → reinstale o agente nos PCs daquela
+   unidade com o chave-publica.txt novo (os antigos param de valer).
+
+Como o sistema sabe qual PC é qual guichê
+-----------------------------------------
+Pelo ID do AnyDesk (lido do próprio PC) comparado com o "AnyDesk ID" do
+Template do guichê. Sem AnyDesk: pelo MAC ou IPv4 do Template.
+
+Arquivos
+--------
+  lamic-agente.ps1   o agente
+  instalar.bat       instala (pede administrador sozinho)
+  instalar.ps1       usado pelo instalar.bat
+  desinstalar.bat    remove do PC
+
+Instalar
+--------
+1. No sistema, na unidade: Gerenciar → Senha de ações da unidade →
+   "Baixar chave-publica.txt". Coloque o arquivo DENTRO da pasta "agente".
+2. Leve a pasta pro PC (pendrive, rede ou AnyDesk) e dê duplo clique em
+   instalar.bat → "Sim" no pedido de administrador.
+   (Sem o arquivo, o instalador pede pra colar o código LAMIC1-...;
+    Enter vazio = PC sem ações remotas, só envia dados.)
+3. Em ~30 s aparece "OK" e "Acoes remotas: ATIVAS".
+
+Em TODOS os PCs: faça UMA pasta "agente" POR UNIDADE, cada uma com o
+chave-publica.txt daquela unidade. Depois, em cada PC:
+   A) Pasta na rede → duplo clique no instalar.bat (~30 s por PC)
+   B) Pelo AnyDesk → mande a pasta e execute o instalar.bat
+   C) Domínio (AD): GPO de inicialização com  instalar.bat /silencioso
+   D) PDQ Deploy (gratuito): vários PCs da mesma rede de uma vez
+Se instalar com o código da unidade errada, o sistema avisa no guichê
+("PC com o código de OUTRA unidade").
+
+Testar sem enviar nada
+----------------------
+  powershell -ExecutionPolicy Bypass -File lamic-agente.ps1 -Teste
+
+Onde fica no PC
+---------------
+  C:\ProgramData\LamicAgente\   (só SYSTEM e Administradores alteram)
+     lamic-agente.ps1    o agente
+     chave-publica.txt   código de instalação da unidade (público)
+     ultimo-envio.txt    "OK dd/mm/aaaa hh:mm" ou o erro do último envio
+     agente.log          ações executadas / recusadas neste PC
+  Tarefa agendada: "LAMIC Agente TI" (a cada 1 min, conta SYSTEM)
+
+Remover: desinstalar.bat
