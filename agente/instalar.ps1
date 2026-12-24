@@ -13,6 +13,14 @@
 
   Instalacao em massa: uma pasta "agente" por UNIDADE, cada uma com o
   chave-publica.txt daquela unidade.
+
+  CONTA DO AGENTE (desde a v4.0, obrigatoria): o banco so aceita quem entra
+  com login. O arquivo conta-agente.txt (mesmo para todas as unidades) e
+  baixado no sistema: Inventario > unidade > Instalador de agente. Ele vai
+  para a pasta protegida do PC e o agente entra com ele.
+    - conta-agente.txt na mesma pasta deste instalador -> usa sem perguntar;
+    - sem o arquivo, o instalador pede para colar a linha "LAMICA-...".
+  Essa conta so mexe nos dados do agente (regras do banco).
 #>
 param([switch]$Silencioso)
 
@@ -21,6 +29,7 @@ $ORIGEM = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PASTA  = "$env:ProgramData\LamicAgente"
 $TAREFA = 'LAMIC Agente TI'
 $FORMATO = '^LAMIC1-[A-Za-z0-9_-]{86}$'
+$FORMATO_CONTA = '^LAMICA-[A-Za-z0-9_-]{20,}$'
 
 # Pasta que so SYSTEM (S-1-5-18) e Administradores (S-1-5-32-544) acessam;
 # tudo dentro herda isso (ninguem sem admin troca a chave publica do PC)
@@ -43,6 +52,18 @@ function Pedir-Codigo {
     throw 'Codigo de instalacao nao informado corretamente.'
 }
 
+function Pedir-Conta {
+    Write-Host ''
+    Write-Host ' Conta do agente (sistema: Inventario > unidade > Instalador de agente > Baixar conta-agente.txt)'
+    Write-Host ' Abra o conta-agente.txt e cole a linha inteira (comeca com LAMICA-).'
+    for ($t = 0; $t -lt 3; $t++) {
+        $cod = (Read-Host ' Conta').Trim()
+        if ($cod -match $FORMATO_CONTA) { return $cod }
+        Write-Host ' Conta invalida: deve comecar com LAMICA- (copie a linha inteira, sem espacos).' -ForegroundColor Yellow
+    }
+    throw 'Conta do agente nao informada: sem ela o PC nao consegue enviar nada ao banco.'
+}
+
 try {
     Write-Host ''
     Write-Host ' Instalando o Agente do Inventario TI...'
@@ -62,6 +83,25 @@ try {
     }
     if ($codigo) { Set-Content -Path "$PASTA\chave-publica.txt" -Value $codigo -NoNewline }
     elseif (-not (Test-Path "$PASTA\chave-publica.txt")) { Write-Host ' Sem codigo: este PC NAO vai aceitar acoes remotas.' -ForegroundColor Yellow }
+
+    # Conta do agente (obrigatoria): da pasta do instalador, a ja instalada
+    # (reinstalacao/atualizacao) ou colada aqui
+    $conta = $null
+    if (Test-Path "$ORIGEM\conta-agente.txt") {
+        $conta = (Get-Content "$ORIGEM\conta-agente.txt" -Raw).Trim()
+        if ($conta -notmatch $FORMATO_CONTA) { throw 'conta-agente.txt da pasta do instalador esta invalido.' }
+        Write-Host ' Conta do agente: lida do conta-agente.txt da pasta.'
+    } elseif (Test-Path "$PASTA\conta-agente.txt") {
+        Write-Host ' Conta do agente: mantida a que ja estava neste PC.'
+    } elseif (-not $Silencioso) {
+        $conta = Pedir-Conta
+    } else {
+        throw 'Falta o conta-agente.txt na pasta do instalador.'
+    }
+    if ($conta) {
+        Set-Content -Path "$PASTA\conta-agente.txt" -Value $conta -NoNewline
+        Remove-Item "$PASTA\sessao.json" -Force -ErrorAction SilentlyContinue   # conta nova: entra de novo
+    }
     Proteger-Pasta $PASTA
 
     # Tarefa: a cada 1 minuto, como SYSTEM (dados a cada 5 min, acoes a cada 15 s)

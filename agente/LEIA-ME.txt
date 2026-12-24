@@ -1,9 +1,9 @@
-AGENTE DO INVENTÁRIO TI — LAMIC  (v3.0)
+AGENTE DO INVENTÁRIO TI — LAMIC  (v4.0)
 =======================================
 
 O que faz
 ---------
-1) DADOS — a cada 5 min cada PC envia pro Firebase do Inventário: CPU,
+1) DADOS — a cada 5 min cada PC envia pro banco do sistema: CPU,
    memória, discos, IPv4, MAC, usuário logado, Windows ativado, data da
    formatação, último reinício e ID do AnyDesk. No sistema:
      • Geral     → Situação (online/offline), IPv4, MAC, usuário, formatação
@@ -22,6 +22,20 @@ O que faz
 
 Funciona em qualquer rede/unidade: o PC só precisa de internet. Não abre
 porta, não precisa de servidor, VPN nem configurar roteador.
+
+CONTA DO AGENTE (desde a v4.0)
+------------------------------
+O banco do sistema só aceita quem entra com login. O agente entra com uma
+conta só dele, a mesma em todos os PCs, que vem no arquivo
+conta-agente.txt (uma linha LAMICA-...). Baixe no sistema:
+   Inventário → unidade → Instalador de agente → "Baixar conta-agente.txt"
+As regras do banco deixam essa conta mexer SÓ nos dados do agente (dados
+do PC, gráfico, respostas às ações e o log de atualização). Ela não lê o
+Inventário, os usuários nem o Financeiro, e não cria ação nenhuma: as
+ações continuam exigindo a assinatura da unidade (abaixo).
+Até a v3.3 o agente gravava sem login num banco separado
+(lamicdadostiinventario). Esse banco não é mais usado: PC com agente
+antigo precisa ser reinstalado com a v4.0.
 
 SENHA DE AÇÕES — UMA POR UNIDADE
 --------------------------------
@@ -59,11 +73,14 @@ Arquivos
   instalar.bat       instala (pede administrador sozinho)
   instalar.ps1       usado pelo instalar.bat
   desinstalar.bat    remove do PC
+  (mais o conta-agente.txt e o chave-publica.txt, baixados no sistema)
 
 Instalar
 --------
-1. No sistema, na unidade: Gerenciar → Senha de ações da unidade →
-   "Baixar chave-publica.txt". Coloque o arquivo DENTRO da pasta "agente".
+1. No sistema, na unidade: Instalador de agente → "Baixar conta-agente.txt"
+   e "Baixar chave-publica.txt". Coloque os dois DENTRO da pasta "agente".
+   (Sem o conta-agente.txt, o instalador pede pra colar a linha LAMICA-...;
+    sem ela o PC não envia nada.)
 2. Leve a pasta pro PC (pendrive, rede ou AnyDesk) e dê duplo clique em
    instalar.bat → "Sim" no pedido de administrador.
    (Sem o arquivo, o instalador pede pra colar o código LAMIC1-...;
@@ -71,7 +88,7 @@ Instalar
 3. Em ~30 s aparece "OK" e "Acoes remotas: ATIVAS".
 
 Em TODOS os PCs: faça UMA pasta "agente" POR UNIDADE, cada uma com o
-chave-publica.txt daquela unidade. Depois, em cada PC:
+chave-publica.txt daquela unidade e o conta-agente.txt. Depois, em cada PC:
    A) Pasta na rede → duplo clique no instalar.bat (~30 s por PC)
    B) Pelo AnyDesk → mande a pasta e execute o instalar.bat
    C) Domínio (AD): GPO de inicialização com  instalar.bat /silencioso
@@ -88,6 +105,9 @@ Onde fica no PC
   C:\ProgramData\LamicAgente\   (só SYSTEM e Administradores alteram)
      lamic-agente.ps1    o agente
      chave-publica.txt   código de instalação da unidade (público)
+     conta-agente.txt    conta do agente (login no banco)
+     sessao.json         login do momento (renova sozinho a cada hora)
+     limpeza.txt         dia da última limpeza das ações antigas
      ultimo-envio.txt    "OK dd/mm/aaaa hh:mm" ou o erro do último envio
      agente.log          ações executadas / recusadas neste PC
   Tarefa agendada: "LAMIC Agente TI" (a cada 1 min, conta SYSTEM)

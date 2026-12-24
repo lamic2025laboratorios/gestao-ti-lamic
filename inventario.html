@@ -8,36 +8,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Banco de dados. O Inventário roda dentro do painel geral (index.html) e
+         usa a conexão que o painel já abriu com o login, no banco lamicdadosti.
+         Uma conexão própria entraria sem login, e as regras do banco
+         (database.rules.json) recusariam tudo. De quebra, é uma conexão a menos
+         por pessoa (o plano gratuito aceita 100 ao mesmo tempo).
+         Até dezembro de 2026 o Inventário tinha um banco só dele
+         (lamicdadostiinventario), sem login; os dados vieram para o lamicdadosti
+         com os mesmos nomes (it...).
+         Continua "module" de propósito: roda depois dos outros scripts da
+         página, como antes, então o firebaseReady chega na mesma hora. -->
     <script type="module">
-      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-      import { getDatabase, ref, set, get, onValue, remove, update, runTransaction }
-        from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-
-      const firebaseConfig = {
-        apiKey: "AIzaSyAgQvYFztH5UeEM5NxXj3IrB278250zdXQ",
-        authDomain: "lamicdadostiinventario.firebaseapp.com",
-        databaseURL: "https://lamicdadostiinventario-default-rtdb.firebaseio.com",
-        projectId: "lamicdadostiinventario",
-        storageBucket: "lamicdadostiinventario.firebasestorage.app",
-        messagingSenderId: "713587283065",
-        appId: "1:713587283065:web:67b44bbb8d3ced4cdfb0a8",
-        measurementId: "G-3YRTKMRXH5"
-      };
-
-      const app = initializeApp(firebaseConfig);
-      const db  = getDatabase(app);
-
-      window._db            = db;
-      window._ref           = ref;
-      window._set           = set;
-      window._get           = get;
-      window._onValue       = onValue;
-      window._remove        = remove;
-      window._update        = update;
-      window._runTransaction = runTransaction;
-      window._firebaseReady = true;
-
-      document.dispatchEvent(new Event("firebaseReady"));
+      let casca = null;
+      try { if (window.parent !== window && window.parent._db && window.parent._ref) casca = window.parent; } catch (e) {}
+      if (!casca) {
+        // Aberto sozinho, fora do painel: volta para o painel, que pede o login
+        location.replace('index.html');
+      } else {
+        ['_db','_ref','_set','_get','_onValue','_remove','_update','_runTransaction'].forEach(k => { window[k] = casca[k]; });
+        window._firebaseReady = true;
+        document.dispatchEvent(new Event("firebaseReady"));
+      }
     </script>
 </head>
 <body>

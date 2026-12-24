@@ -11446,7 +11446,7 @@ function _uvHtmlWifiTela(u) {
    números saírem de sincronia, ou nenhum PC aparece desatualizado
    (número velho aqui) ou todos aparecem (número novo sem o .ps1
    atualizado na pasta). */
-const AGENTE_VERSAO = '3.3';
+const AGENTE_VERSAO = '4.0';
 
 const AGENTE_ARQUIVOS = [
     { arq: 'instalar.bat',     ico: 'ph-play-circle', txt: 'Instala — é só dar duplo clique (pede administrador sozinho)' },
@@ -11473,6 +11473,8 @@ function _uvAbrirInstalador() {
         : `<p class="uv-nota uv-nota-aviso"><i class="ph ph-warning"></i> Esta unidade ainda não tem senha de ações, então não tem chave.
              Sem o <b>chave-publica.txt</b> o PC só envia dados — não aceita ação remota nenhuma.
              Cadastre em <b>Gerenciar › Senha de ações da unidade</b>.</p>`;
+    // Conta do agente: a mesma em todos os PCs (sem ela o agente não entra no banco)
+    const conta = `<button class="uv-btn uv-btn-sm" onclick="_uvBaixarConta()"><i class="ph ph-user-circle"></i> Baixar conta-agente.txt</button>`;
     invJanela({
         id: 'uv-agente-modal', tamanho: 'm', classe: 'uv-ag-box',
         titulo: 'Instalador de agente', sub: `${u.name} · versão ${AGENTE_VERSAO}`,
@@ -11480,15 +11482,15 @@ function _uvAbrirInstalador() {
         conteudo: `
         <div class="modal-body">
             <p class="uv-nota uv-nota-topo">Os arquivos abaixo são sempre a <b>versão mais recente (v${AGENTE_VERSAO})</b>.
-                Baixe os ${AGENTE_ARQUIVOS.length} para uma pasta só, junte o
+                Baixe os ${AGENTE_ARQUIVOS.length} para uma pasta só, junte o <b>conta-agente.txt</b> e o
                 <b>chave-publica.txt</b> desta unidade e leve a pasta pro PC.</p>
             <div class="uv-ag-lista">${arquivos}</div>
-            <div class="uv-ag-chave">${chave}</div>
+            <div class="uv-ag-chave">${conta} ${chave}</div>
             <hr class="uv-sep">
             <h4 class="uv-sn-tit">Passo a passo</h4>
             <ol class="uv-ag-passos">
                 <li>Baixe os arquivos acima numa pasta — uma pasta <b>por unidade</b>.</li>
-                <li>Baixe o <b>chave-publica.txt</b> desta unidade e coloque dentro dessa pasta.</li>
+                <li>Baixe o <b>conta-agente.txt</b> e o <b>chave-publica.txt</b> desta unidade e coloque os dois dentro dessa pasta.</li>
                 <li>Leve a pasta pro PC (pendrive, rede ou AnyDesk) e dê duplo clique em <b>instalar.bat</b> → "Sim" no pedido de administrador.</li>
                 <li>Em uns 30 segundos aparece "OK" e "Acoes remotas: ATIVAS". O PC aparece no guichê no próximo envio (até 5 min).</li>
             </ol>
@@ -12687,6 +12689,22 @@ function _uvFecharModal(id) { document.getElementById(id)?.classList.add('hidden
 function _uvStatusSenha(html, cls) {
     const el = document.getElementById('uv-sn-status'); if (!el) return;
     el.className = 'uv-acao-status ' + (cls || ''); el.innerHTML = html;
+}
+/* Conta do agente (login no banco): uma só para todos os PCs, em
+   itAgenteConta {email, senha}. Só quem usa o Inventário lê, e só o
+   administrador troca (database.rules.json). Vai para o PC como uma linha
+   "LAMICA-" + base64url do JSON {e, s}; o instalar.ps1 guarda o arquivo na
+   pasta protegida do agente, e o lamic-agente.ps1 entra com ela. */
+async function _uvBaixarConta() {
+    let c = null;
+    try { c = (await window._get(window._ref(window._db, 'itAgenteConta'))).val(); } catch (e) {}
+    if (!c || !c.email || !c.senha) { alert('A conta do agente ainda não existe no banco (itAgenteConta). Fale com o administrador do sistema.'); return; }
+    const linha = 'LAMICA-' + _b64url(new TextEncoder().encode(JSON.stringify({ e: c.email, s: c.senha })));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([linha], { type: 'text/plain' }));
+    a.download = 'conta-agente.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function _uvBaixarCodigo() {
     const u = _uvUnidade(); const reg = u && acoesChaves[u.id]; if (!reg) return;

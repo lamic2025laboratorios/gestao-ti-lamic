@@ -15,9 +15,56 @@
       ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)",
       ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'"
     },
+    "admins": {
+      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'",
+      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'"
+    },
+    "itAgenteConta": {
+      ".read": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'"
+    },
+    "itAgente": {
+      ".read": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      ".write": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      "$pc": {
+        ".read": "auth != null && auth.token.email === root.child('itAgenteConta/email').val()",
+        ".write": "auth != null && auth.token.email === root.child('itAgenteConta/email').val()"
+      }
+    },
+    "itAgenteHist": {
+      ".read": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      ".write": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      "$pc": {
+        ".write": "auth != null && auth.token.email === root.child('itAgenteConta/email').val()"
+      }
+    },
+    "itAgenteCmd": {
+      ".read": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      ".write": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      "$pc": {
+        ".read": "auth != null && auth.token.email === root.child('itAgenteConta/email').val()",
+        ".indexOn": [
+          "status"
+        ],
+        "$id": {
+          ".write": "auth != null && auth.token.email === root.child('itAgenteConta/email').val() && data.exists()"
+        }
+      }
+    },
+    "itAgenteScript": {
+      ".read": "(auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))) || (auth != null && auth.token.email === root.child('itAgenteConta/email').val())",
+      ".write": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))"
+    },
+    "itLogs": {
+      ".read": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      ".write": "auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))",
+      "$k": {
+        ".write": "auth != null && auth.token.email === root.child('itAgenteConta/email').val() && !data.exists() && newData.child('user').val() === 'agente'"
+      }
+    },
     "$colecao": {
-      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)",
-      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)"
+      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/) && (!$colecao.beginsWith('it') || (auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))))",
+      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/) && (!$colecao.beginsWith('it') || (auth != null && (root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(supervisor|tecnico|unidade)$/) && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/ver_inventario').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()) || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && !root.child('permissoes').exists()))))))"
     }
   }
 }
