@@ -1,0 +1,71 @@
+/* Tela de login e cadastro do Gestão TI — copiada do Supervisão (sistema-supervisao/css/login.css),
+   mesmo tamanho e desenho. Mudou só o texto da marca (no index.html). */
+.carregando body{background:#071226}
+.sem-sessao body{background:#071226;overflow:hidden}
+.au{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px 16px;overflow:auto;
+  background:radial-gradient(1200px 700px at 0% 0%,rgba(37,99,214,.22),transparent 60%),
+             radial-gradient(900px 600px at 100% 100%,rgba(56,151,187,.10),transparent 60%),#071226;
+  font-family:"Inter",system-ui,sans-serif;color:#e6ecf7}
+.au::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:56px 56px;mask-image:radial-gradient(ellipse at 50% 40%,#000 30%,transparent 80%)}
+.au[hidden]{display:none}
+.au-card{position:relative;width:min(860px,100%);min-height:608px;display:grid;grid-template-columns:420px 1fr;border-radius:28px;overflow:hidden;
+  border:1px solid rgba(148,173,214,.22);box-shadow:0 40px 90px -20px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.02) inset}
+.au-esq{background:linear-gradient(160deg,#152b52 0%,#0f2244 55%,#0c1c3a 100%);padding:44px 48px 28px;display:flex;flex-direction:column}
+.au-dir{background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:40px 28px}
+.au-logo{width:min(230px,70%);height:auto}
+.au-marcas{width:min(400px,100%);height:auto}
+.au-marca{display:flex;align-items:center;gap:14px}
+.au-ico{width:44px;height:44px;border-radius:12px;background:#1d3a6e;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:9px;flex:none}
+.au-ico i{border-radius:3px;background:#4f8de8}.au-ico i:nth-child(4){background:#e8eef9}
+.au-marca b{font-family:"Rajdhani","Inter",sans-serif;font-weight:700;font-size:18px;color:#fff;letter-spacing:.01em}
+.au-marca small{font-size:10.5px;letter-spacing:.12em;color:#9fb0cf;margin-left:4px}
+.au-linha{border:0;height:1px;margin:30px 0 40px;background:linear-gradient(90deg,transparent,rgba(79,141,232,.55),transparent)}
+.au section{display:flex;flex-direction:column;flex:1}
+.au section[hidden]{display:none}
+.au-tit{font-family:"Rajdhani","Inter",sans-serif;font-weight:700;font-size:32px;line-height:1.15;color:#fff;margin:0;letter-spacing:.005em}
+.au-tit span{color:#4f8de8}
+.au-sub{color:#b8c5dc;font-size:13.5px;margin:14px 0 26px;line-height:1.5}
+.au-sub b{color:#fff}
+.au-form{display:grid;gap:0}
+.au-lbl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#c4cfe3;margin:0 0 8px}
+.au-campo{position:relative;display:flex;align-items:center;margin-bottom:18px}
+.au-campo > svg{position:absolute;left:14px;width:17px;height:17px;fill:none;stroke:#8193b3;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.au-campo input{width:100%;height:46px;border-radius:12px;border:1px solid rgba(148,173,214,.22);background:#0b1630;color:#fff;font:500 14px "Inter",sans-serif;padding:0 42px 0 40px;outline:none;transition:border-color .15s,box-shadow .15s}
+.au-campo input::placeholder{color:#7486a6}
+.au-campo input:focus{border-color:#4f8de8;box-shadow:0 0 0 3px rgba(79,141,232,.22)}
+.au-olho{position:absolute;right:8px;width:32px;height:32px;border:0;background:none;border-radius:8px;cursor:pointer;display:grid;place-items:center}
+.au-olho svg{width:18px;height:18px;fill:none;stroke:#8193b3;stroke-width:1.8}
+.au-olho.on svg{stroke:#4f8de8}
+.au-2col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.au-linha2{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 14px}
+.au a{color:#4f8de8;font-weight:600;font-size:13px;text-decoration:none}
+.au a:hover{color:#7fb0ff;text-decoration:underline}
+.au-sw{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:#7f95bd;cursor:pointer}
+.au-sw input{position:absolute;opacity:0;width:1px;height:1px}
+.au-tr{width:38px;height:22px;border-radius:999px;background:#2a3b5d;position:relative;transition:background .2s;flex:none}
+.au-tr::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#e8eef9;transition:transform .2s}
+.au-sw input:checked + .au-tr{background:#2563d6}
+.au-sw input:checked + .au-tr::after{transform:translateX(16px)}
+.au-sw input:checked ~ *{color:#c4cfe3}
+.au-sw input:focus-visible + .au-tr{outline:2px solid #4f8de8;outline-offset:2px}
+.au-btn{height:48px;border:0;border-radius:12px;cursor:pointer;font:700 15px "Inter",sans-serif;color:#fff;margin-top:4px;
+  background:linear-gradient(180deg,#2c6be0,#1f58c7);box-shadow:0 10px 28px -8px rgba(37,99,214,.75);transition:filter .15s,transform .05s}
+.au-btn:hover{filter:brightness(1.08)} .au-btn:active{transform:translateY(1px)} .au-btn:disabled{opacity:.7;cursor:wait}
+.au-btn2{background:transparent;border:1px solid rgba(148,173,214,.35);box-shadow:none;color:#dbe5f7;margin-top:10px}
+.au-msg{min-height:0;margin:0;font-size:13px;font-weight:600;line-height:1.45}
+.au-msg.erro{color:#ff9b9b;margin:-4px 0 10px}
+.au-msg.ok{color:#7ee2a8;margin:-4px 0 10px}
+.au-teste{margin-top:16px;border:1px dashed rgba(240,194,48,.5);background:rgba(240,194,48,.07);border-radius:12px;padding:12px 14px}
+.au-teste[hidden]{display:none}
+.au-teste p{margin:0;font-size:12.5px;color:#f3d77a;line-height:1.45}
+.au-pe{margin-top:auto;padding-top:22px;display:grid;justify-items:center;gap:8px;font-size:11.5px;color:#6b7fa3}
+@media (max-width:860px){
+  .au-card{grid-template-columns:1fr;min-height:0}
+  .au-dir{order:-1;padding:22px 20px;gap:16px;flex-direction:row;flex-wrap:wrap}
+  .au-logo{width:92px} .au-marcas{width:min(300px,100%)}
+  .au-esq{padding:30px 22px 22px}
+  .au-linha{margin:20px 0 26px}
+}
+@media (max-width:420px){.au-2col{grid-template-columns:1fr}.au-tit{font-size:28px}}

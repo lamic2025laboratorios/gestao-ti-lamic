@@ -7,12 +7,15 @@ let inventoryData = [];
 let modelSettings = {};
 let globalAccessData = [];
 let accessToggleStates = {};
+let agenteData = {};   // itAgente: um registro por PC com o agente instalado
 
 const defaultModels = {
     printer: ['Epson L3150', 'Epson L3250', 'Epson L4160', 'Epson L4260', 'Epson L120', 'Epson L355'],
     label: ['Zebra ZD220', 'Zebra GC420t', 'Zebra TLP2844', 'Zebra ZD230',],
     thermal: ['Elgin i9', 'Epson TM-T20X', 'Bematech MP-4200 TH'],
     webcam: ['Logitech C920', 'Logitech C270', 'Intelbras CAM-1080p', 'Genérica'],
+    bio: [],
+    card: [],
     tv: ['LG 32"', 'Samsung 43"', 'Philips 32"', 'TCL'],
     mobile: [],
     compPresets: []
@@ -25,12 +28,201 @@ const defaultModels = {
 // modelSettings, desanexando refs (unit/comp) e perdendo a licença criada logo
 // depois. Por-path (não global) pra não atrapalhar o load inicial de outro nó.
 const _ecoPaths = {};
+const ECO_JANELA_MS = 800;
+
+/* ── Gravação com mesclagem (várias pessoas editando ao mesmo tempo) ──
+   Antes, DB.set('itInventory', inventoryData) regravava o nó INTEIRO com o
+   que ESTE navegador tinha: se duas pessoas editavam coisas diferentes, quem
+   salvava por último apagava o que o outro tinha feito.
+   Agora DB.set grava por transação (runTransaction) e faz uma mesclagem de
+   3 vias: compara o que eu li (_dbBase), o que eu quero (novo) e o que está
+   no servidor AGORA — e aplica por cima do servidor só o que EU mudei.
+   Itens de lista (unidade, guichê, celular, AC, licença, periférico,
+   Template...) são casados pelo id/serial, nunca pela posição: se alguém
+   apagou um guichê do meio da lista enquanto eu editava outro, a minha
+   edição cai no guichê certo. Se o servidor mudar no meio da gravação, o
+   Firebase repete a mesclagem com o valor novo.
+   As chamadas continuam as mesmas: DB.set(p, d). */
+const _dbBase = {};             // path escutado → cópia do último valor do servidor
+const _dbPendente = {};         // eco segurado durante a janela → entregue depois
+const _clonar = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
+const _ehObj  = v => v !== null && typeof v === 'object';
+// Firebase não guarda vazio: null, {} e [] são "nada" para comparação
+const _vazio  = v => v === undefined || v === null || (_ehObj(v) && Object.keys(v).every(k => _vazio(v[k])));
+
+function _dbDiff(base, novo, caminho, out) {
+  const bVazio = _vazio(base), nVazio = _vazio(novo);
+  if (bVazio && nVazio) return;
+  if (nVazio) { out[caminho] = null; return; }
+  if (bVazio || !_ehObj(base) || !_ehObj(novo)) {
+    if (!_ehObj(base) && !_ehObj(novo) && base === novo) return;
+    out[caminho] = novo;
+    return;
+  }
+  const chaves = new Set([...Object.keys(base), ...Object.keys(novo)]);
+  chaves.forEach(k => _dbDiff(base[k], novo[k], caminho + '/' + k, out));
+}
+function _dbIgual(a, b) { const t = {}; _dbDiff(a, b, '', t); return !Object.keys(t).length; }
+
+// Identidade de um item de lista: id, ou serial (Templates), ou stockCode
+function _dbChaveItem(x) {
+  if (!_ehObj(x) || Array.isArray(x)) return null;
+  const k = x.id != null && x.id !== '' ? x.id : (x.serial || x.stockCode || null);
+  return k == null ? null : String(k);
+}
+// Firebase devolve lista como array, com buracos (null) ou como objeto {0:…, 2:…}
+function _dbComoLista(v) {
+  if (v === null || v === undefined) return [];
+  if (Array.isArray(v)) return v.filter(x => x !== null && x !== undefined);
+  if (_ehObj(v) && Object.keys(v).every(k => /^\d+$/.test(k)))
+    return Object.keys(v).sort((a, b) => a - b).map(k => v[k]).filter(x => x !== null && x !== undefined);
+  return null;
+}
+// Lista que dá pra casar por item: todos com chave e sem chave repetida
+function _dbListaComChave(lista) {
+  if (!lista) return false;
+  const vistas = new Set();
+  for (const x of lista) {
+    const k = _dbChaveItem(x);
+    if (k === null || vistas.has(k)) return false;
+    vistas.add(k);
+  }
+  return true;
+}
+
+// Aplica sobre `atual` (servidor agora) o que mudou de `base` para `novo`
+function _dbMesclar(base, novo, atual) {
+  if (_dbIgual(base, novo)) return atual;              // nada meu aqui: fica o do servidor
+  if (!_ehObj(novo) || !_ehObj(base)) return novo;     // valor simples, ou nasceu/sumiu: vale o meu
+
+  if (Array.isArray(novo) || Array.isArray(base)) {
+    const lb = _dbComoLista(base), ln = _dbComoLista(novo), la = _dbComoLista(atual);
+    const casavel = lb && ln && la && _dbListaComChave(lb) && _dbListaComChave(ln) && _dbListaComChave(la);
+    if (!casavel) return novo;                         // lista sem id (ex.: plans): vale a minha inteira
+    const mb = new Map(lb.map(x => [_dbChaveItem(x), x]));
+    const kn = new Set(ln.map(_dbChaveItem));
+    // 1. o que EU apaguei sai do servidor
+    let res = la.filter(x => !(mb.has(_dbChaveItem(x)) && !kn.has(_dbChaveItem(x))));
+    // 2. o que eu editei é mesclado; o que eu criei entra
+    ln.forEach(x => {
+      const k = _dbChaveItem(x);
+      const i = res.findIndex(y => _dbChaveItem(y) === k);
+      if (mb.has(k)) { if (i > -1) res[i] = _dbMesclar(mb.get(k), x, res[i]); }  // apagado por outro: fica apagado
+      else if (i === -1) res.push(x);
+      else res[i] = _dbMesclar(null, x, res[i]);
+    });
+    // 3. se eu reordenei (ex.: ordenar unidades), vale a minha ordem
+    const ordemB = lb.map(_dbChaveItem).filter(k => kn.has(k));
+    const ordemN = ln.map(_dbChaveItem).filter(k => mb.has(k));
+    if (ordemB.join('\u0001') !== ordemN.join('\u0001')) {
+      const pos = new Map(ln.map((x, i) => [_dbChaveItem(x), i]));
+      res = res.map((x, i) => [x, i]).sort((a, b) => {
+        const pa = pos.has(_dbChaveItem(a[0])) ? pos.get(_dbChaveItem(a[0])) : Infinity;
+        const pb = pos.has(_dbChaveItem(b[0])) ? pos.get(_dbChaveItem(b[0])) : Infinity;
+        return pa !== pb ? pa - pb : a[1] - b[1];
+      }).map(a => a[0]);
+    }
+    return res;
+  }
+
+  // Objeto: campo a campo, só onde eu mudei
+  const res = _ehObj(atual) && !Array.isArray(atual) ? { ...atual } : {};
+  new Set([...Object.keys(base), ...Object.keys(novo)]).forEach(k => {
+    if (_dbIgual(base[k], novo[k])) return;
+    const v = _dbMesclar(base[k] === undefined ? null : base[k], novo[k] === undefined ? null : novo[k], res[k] === undefined ? null : res[k]);
+    if (_vazio(v)) delete res[k]; else res[k] = v;
+  });
+  return res;
+}
+
+// Nó escutado que contém `p` (o próprio p ou um ancestral), com o resto do caminho
+function _dbRaizEscutada(p) {
+  const partes = p.split('/');
+  for (let i = partes.length; i > 0; i--) {
+    const raiz = partes.slice(0, i).join('/');
+    if (raiz in _dbBase) return { raiz, resto: partes.slice(i) };
+  }
+  return null;
+}
+function _dbLerBase(p) {
+  const r = _dbRaizEscutada(p); if (!r) return undefined;
+  let v = _dbBase[r.raiz];
+  for (const k of r.resto) { if (!_ehObj(v)) return null; v = v[k]; }
+  return v === undefined ? null : v;
+}
+function _dbGravarBase(p, valor) {
+  const r = _dbRaizEscutada(p); if (!r) return;
+  if (!r.resto.length) { _dbBase[r.raiz] = _clonar(valor); return; }
+  if (!_ehObj(_dbBase[r.raiz])) _dbBase[r.raiz] = {};
+  let v = _dbBase[r.raiz];
+  r.resto.slice(0, -1).forEach(k => { if (!_ehObj(v[k])) v[k] = {}; v = v[k]; });
+  v[r.resto[r.resto.length - 1]] = _clonar(valor);
+}
+
+// Entrega o valor do servidor que chegou durante a janela de eco — só se
+// alguém MAIS mudou algo (senão é o eco da nossa própria gravação).
+function _dbEntregarPendente(p) {
+  const pend = _dbPendente[p]; if (!pend) return;
+  const falta = ECO_JANELA_MS - (Date.now() - (_ecoPaths[p] || 0));
+  if (falta > 0) { pend.t = setTimeout(() => _dbEntregarPendente(p), falta + 50); return; }
+  delete _dbPendente[p];
+  if (_dbIgual(_dbBase[p], pend.val)) return;   // igual ao que gravamos: só eco
+  _dbBase[p] = _clonar(pend.val);
+  pend.cb(pend.val);
+}
+
 const DB = {
   ref:    p => window._ref(window._db, p),
-  set:    (p, d) => { _ecoPaths[p] = Date.now(); return window._set(DB.ref(p), d); },
-  listen: (p, cb) => window._onValue(DB.ref(p), s => { if (_ecoPaths[p] && Date.now() - _ecoPaths[p] < 800) return; cb(s.val()); }),
-  remove: p => { _ecoPaths[p] = Date.now(); return window._remove(DB.ref(p)); }
+  set:    (p, d) => {
+    const novo = _clonar(d);
+    const base = _dbLerBase(p);
+    // Nó nunca lido, ou sem transação disponível: set inteiro (comportamento antigo)
+    if (base === undefined || typeof window._runTransaction !== 'function') {
+      _ecoPaths[p] = Date.now();
+      _dbGravarBase(p, novo);
+      return window._set(DB.ref(p), d);
+    }
+    if (_dbIgual(base, novo)) return Promise.resolve();   // nada mudou
+    _ecoPaths[p] = Date.now();
+    _dbGravarBase(p, novo);
+    return window._runTransaction(DB.ref(p), atual => _clonar(_dbMesclar(base, novo, atual)))
+      .catch(e => { console.error('[DB.set] ' + p, e); throw e; });
+  },
+  listen: (p, cb) => window._onValue(DB.ref(p), s => {
+    const val = s.val();
+    if (_ecoPaths[p] && Date.now() - _ecoPaths[p] < ECO_JANELA_MS) {
+      // Antes este valor era descartado — e se trouxesse a edição de OUTRA
+      // pessoa, ela nunca aparecia aqui. Agora fica guardado e é entregue
+      // ao fim da janela, se for diferente do que nós gravamos.
+      if (_dbPendente[p]) clearTimeout(_dbPendente[p].t);
+      _dbPendente[p] = { val, cb };
+      _dbPendente[p].t = setTimeout(() => _dbEntregarPendente(p), ECO_JANELA_MS + 50);
+      return;
+    }
+    _dbBase[p] = _clonar(val);
+    cb(val);
+  }),
+  remove: p => {
+    _ecoPaths[p] = Date.now();
+    _dbGravarBase(p, null);
+    return window._remove(DB.ref(p));
+  }
 };
+
+/* ── Id novo para Unidade, Guichê, AC, Celular, Licença, Acesso, Equipamento ──
+   Antes era Date.now().toString(): dois cadastros no mesmo milissegundo (duas
+   pessoas, ou um laço de migração criando vários itens) ganhavam o MESMO id,
+   e aí editar/excluir um mexia no outro. Agora: nunca repete neste navegador
+   (sempre maior que o anterior) e leva 3 dígitos aleatórios contra colisão
+   entre pessoas diferentes. Continua sendo só dígitos, como os ids antigos —
+   que seguem válidos, nada é renomeado. */
+let _ultimoIdBase = 0;
+function _novoId() {
+  let t = Date.now();
+  if (t <= _ultimoIdBase) t = _ultimoIdBase + 1;
+  _ultimoIdBase = t;
+  return String(t) + String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+}
 
 // Helper essencial para garantir que listas do Firebase venham sempre como Arrays manipuláveis
 const parseArray = data => {
@@ -50,7 +242,7 @@ const parseArray = data => {
 function _normalizarModelSettings() {
   if (!modelSettings || typeof modelSettings !== 'object') return;
   // Listas de modelos + presets + licenças do estoque
-  ['printer','label','thermal','webcam','tv','mobile','ac','compPresets','stockLicenses']
+  ['printer','label','thermal','webcam','bio','card','tv','mobile','compPresets','stockLicenses']
     .forEach(k => { if (modelSettings[k] !== undefined) modelSettings[k] = parseArray(modelSettings[k]); });
 
   // Peças avulsas: modelSettings.parts.{model,cpu,mobo,ram,disk,gpu,monitor}
@@ -69,11 +261,13 @@ function _normalizarModelSettings() {
     });
   }
 
-  // partIds.ram / partIds.disk são arrays dentro de cada Template
+  // Peças "multi" (RAM, armazenamento, monitor) são listas dentro de cada
+  // Template. Monitor era um id só: o antigo (string) vira lista de 1.
   (modelSettings.compPresets || []).forEach(p => {
     if (p && p.partIds) {
-      if (p.partIds.ram  !== undefined) p.partIds.ram  = parseArray(p.partIds.ram);
-      if (p.partIds.disk !== undefined) p.partIds.disk = parseArray(p.partIds.disk);
+      Object.entries(PART_TIPOS).forEach(([t, cfg]) => {
+        if (cfg.multi && p.partIds[t] !== undefined) p.partIds[t] = _idsDoTipo(p.partIds, t);
+      });
     }
   });
 }
@@ -85,6 +279,9 @@ function iniciarConexaoFirebase() {
   // Escuta Unidades e Computadores
   DB.listen('itInventory', data => {
     inventoryData = parseArray(data);
+    // Convênio que algum guichê usa mas que não está no cadastro: o inventário
+    // pode chegar DEPOIS de itConvenios, então a varredura roda aqui também.
+    if (typeof semearConvenios === 'function') semearConvenios();
     renderUnits();
     updateDashboard();
     if (currentUnitId !== null) {
@@ -101,20 +298,18 @@ function iniciarConexaoFirebase() {
       if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
     }
     // Consolida Impressoras/Etiquetadoras/Térmicas/Webcams/TVs em registros
-    // próprios de Estoque, e gera código de série de Celulares/ACs que ainda não têm.
+    // próprios de Estoque, e gera código de série de Celulares que ainda não têm.
     let equipConsolidado = false;
     if (typeof consolidarEquipamentosPeriféricos === 'function' && consolidarEquipamentosPeriféricos()) equipConsolidado = true;
     if (typeof migrarCodigosCelular === 'function' && migrarCodigosCelular()) equipConsolidado = true;
-    if (typeof migrarStockCodeAcs === 'function' && migrarStockCodeAcs()) equipConsolidado = true;
     // Licenças já cadastradas nas unidades entram no depósito de licenças (Em Uso)
     if (typeof migrarLicencasParaEstoque === 'function' && modelSettings && Object.keys(modelSettings).length && migrarLicencasParaEstoque()) equipConsolidado = true;
     // Guichê marcado como "genuíno" (comp.license) sem registro nenhum de
     // licença — vira licença de verdade no depósito do Estoque.
     if (typeof puxarLicencasGenuinasDosGuiches === 'function' && modelSettings && Object.keys(modelSettings).length && puxarLicencasGenuinasDosGuiches()) equipConsolidado = true;
-    // Modelos de AC/Impressora/Etiquetadora/Térmica/Webcam/TV já cadastrados
+    // Modelos de Impressora/Etiquetadora/Térmica/Webcam/TV já cadastrados
     // sobem pros pré-definidos das Configurações (Modelos e Templates)
     let modelosSubiram = false;
-    if (typeof migrarModelosAc === 'function' && migrarModelosAc()) modelosSubiram = true;
     if (typeof migrarModelosPerifericos === 'function' && migrarModelosPerifericos()) modelosSubiram = true;
     if (typeof migrarModelosMobile === 'function' && migrarModelosMobile()) modelosSubiram = true;
     if (modelosSubiram && typeof renderSettingsList === 'function') renderSettingsList();
@@ -185,6 +380,12 @@ function iniciarConexaoFirebase() {
     if (typeof puxarAcessosCadastradosParaEstoque === 'function' && puxarAcessosCadastradosParaEstoque()) {
       if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
     }
+    // Atualização única dos grupos de Acessos (admin + descrição): se itSettings
+    // for o último dos três nós a chegar, é aqui que ela roda.
+    if (typeof migrarGruposAdminDescricao === 'function' && migrarGruposAdminDescricao()) {
+      if (typeof renderCategoriasAcesso === 'function') renderCategoriasAcesso();
+      renderAccesses();
+    }
     renderSettingsList();
     renderModelOptions();
   });
@@ -192,8 +393,11 @@ function iniciarConexaoFirebase() {
   // Escuta a Base de Acessos Corporativos
   DB.listen('itAccesses', data => {
     globalAccessData = parseArray(data);
+    _acessosCarregado = true;
     // Categoria usada por um acesso mas ainda sem cadastro entra automaticamente
     if (typeof semearCategoriasAcesso === 'function') semearCategoriasAcesso();
+    // Atualização única: admin lamic.ti@gmail.com + descrição dos grupos (ver função)
+    if (typeof migrarGruposAdminDescricao === 'function') migrarGruposAdminDescricao();
     renderAccesses();
     if (typeof renderCategoriasAcesso === 'function') renderCategoriasAcesso();
   });
@@ -203,8 +407,24 @@ function iniciarConexaoFirebase() {
     categoriasAcesso = parseArray(data);
     _catAcessoCarregado = true;   // a partir daqui, lista vazia = nada cadastrado mesmo
     if (typeof semearCategoriasAcesso === 'function') semearCategoriasAcesso();
+    if (typeof migrarGruposAdminDescricao === 'function') migrarGruposAdminDescricao();
     if (typeof renderCategoriasAcesso === 'function') renderCategoriasAcesso();
     renderAccesses();
+  });
+
+  // Escuta os Convênios (key + nome + sigla + cor) — cada guichê guarda em
+  // comp.plans as keys dos convênios que ele autoriza.
+  DB.listen('itConvenios', data => {
+    convenios = parseArray(data);
+    _conveniosCarregado = true;   // a partir daqui, lista vazia = nada cadastrado mesmo
+    if (typeof semearConvenios === 'function') semearConvenios();
+    if (typeof _uvAgendarRender === 'function' && currentUnitId !== null) _uvAgendarRender();
+    if (typeof renderUnits === 'function') renderUnits();
+    // O resumo do Dashboard também lista os convênios: sem isto, quando os
+    // convênios chegavam depois do inventário, ficava "Nenhuma autorização
+    // de convênio cadastrada" até a próxima mudança no inventário.
+    if (typeof updateDashboard === 'function') updateDashboard();
+    if (typeof renderConveniosConfig === 'function') renderConveniosConfig();   // Configurações › Convênios (mesmo cadastro)
   });
 
   // Escuta Categorias de Equipamentos (Tipo/Fabricante/Fornecedor ficam
@@ -223,7 +443,12 @@ function iniciarConexaoFirebase() {
 
   // Escuta os Logs de rastreabilidade do inventário
   DB.listen('itLogs', data => {
-    invLogs = parseArray(data);
+    // Cada log tem chave própria (ver registrarLog); os antigos continuam nas
+    // chaves 0..1999. A ordem vem da data, mais recente primeiro — igual a antes.
+    const pares = data ? Object.entries(data).filter(([, l]) => l) : [];
+    pares.sort((a, b) => String(b[1].ts || '').localeCompare(String(a[1].ts || '')));
+    _logChaves = pares.map(([k]) => k);
+    invLogs = pares.map(([, l]) => l);
   });
 
   // Escuta Equipamentos — dentro de iniciarConexaoFirebase para garantir Firebase pronto
@@ -233,6 +458,39 @@ function iniciarConexaoFirebase() {
     if (ev && !ev.classList.contains('hidden')) {
         renderEquipGrid();
     }
+  });
+
+  // Agente dos PCs (agente/lamic-agente.ps1): CPU, memória, IP, visto por último...
+  // Só leitura aqui — quem grava é o próprio PC. Alimenta Métricas/Alertas/Geral.
+  DB.listen('itAgente', data => {
+    agenteData = data || {};
+    // Antes de redesenhar: anota no histórico o que abriu e o que foi
+    // resolvido desde o último envio (ver _uvReconciliarAlertas)
+    if (typeof _uvReconciliarAlertas === 'function') _uvReconciliarAlertas();
+    if (currentUnitId !== null && typeof _uvAgendarRender === 'function') _uvAgendarRender();
+  });
+
+  /* Histórico de problemas por PC (ver _uvReconciliarAlertas).
+     A trava _alertasLogCarregado é o ponto importante: sem ela, o listener
+     do itAgente (registrado logo acima) dispara primeiro na carga da
+     página, a reconciliação roda com alertasLog ainda vazio, não acha o
+     registro anterior e grava tudo de novo — um problema duplicado a cada
+     F5. Só reconcilia depois que este nó chegou pelo menos uma vez. */
+  DB.listen('itAlertasLog', data => {
+    alertasLog = data || {};
+    const primeira = !_alertasLogCarregado;
+    _alertasLogCarregado = true;
+    if (primeira && typeof _uvReconciliarAlertas === 'function') _uvReconciliarAlertas();
+    if (currentUnitId !== null && typeof _uvAgendarRender === 'function') _uvAgendarRender();
+  });
+
+  // Chaves das ações remotas por unidade (pública + privada TRANCADA com a senha)
+  DB.listen('itAcoesChaves', data => { acoesChaves = data || {}; });
+
+  // Ações remotas enviadas e as respostas dos PCs (Alertas › Ações)
+  DB.listen('itAgenteCmd', data => {
+    acoesCmds = data || {};
+    if (currentUnitId !== null && typeof _uvAgendarRender === 'function') _uvAgendarRender();
   });
 }
 
@@ -253,16 +511,6 @@ function formatDate(dateStr) {
     const parts = dateStr.split('-');
     if (parts.length !== 3) return dateStr;
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function getAcMaintStatus(lastMaint) {
-    if (!lastMaint) return 'ac-maint-unknown';
-    const maint = new Date(lastMaint + 'T00:00:00');
-    const now = new Date();
-    const diffDays = Math.floor((now - maint) / (1000 * 60 * 60 * 24));
-    if (diffDays > 365) return 'ac-maint-overdue';
-    if (diffDays > 270) return 'ac-maint-warning';
-    return 'ac-maint-ok';
 }
 
 function getLicExpiryStatus(expiry) {
@@ -289,9 +537,9 @@ function getGlobalStats() {
     let stats = {
         totalDevices: 0, desktop: 0, notebook: 0, aio: 0,
         statusAtivo: 0, statusInativo: 0, statusManutencao: 0,
-        planUnimed: 0, planIssec: 0, planHapvida: 0,
+        porConvenio: {},   // key do convênio → quantos guichês autorizam
         totalPrinters: 0, totalLabels: 0, totalThermals: 0,
-        totalWebcams: 0, totalTVs: 0, totalMobiles: 0, totalAC: 0
+        totalWebcams: 0, totalTVs: 0, totalMobiles: 0
     };
     let printerIPs = new Set(); let labelIPs = new Set(); let thermalIPs = new Set();
     let webcamIPs = new Set(); let tvIPs = new Set();
@@ -300,7 +548,6 @@ function getGlobalStats() {
 
     inventoryData.forEach(unit => {
         if (unit.mobiles) stats.totalMobiles += unit.mobiles.length;
-        if (unit.acs) stats.totalAC += unit.acs.length;
         if (unit.computers) {
             unit.computers.forEach(c => {
                 // Guichê VAZIO (sem hardware vinculado) não conta como
@@ -318,10 +565,9 @@ function getGlobalStats() {
                     else if (st === 'inativo') stats.statusInativo++;
                     else stats.statusManutencao++;
 
-                    if (c.plans) {
-                        if (c.plans.includes('unimed')) stats.planUnimed++;
-                        if (c.plans.includes('issec')) stats.planIssec++;
-                        if (c.plans.includes('hapvida')) stats.planHapvida++;
+                    // Conta por convênio cadastrado (não mais 3 fixos)
+                    if (Array.isArray(c.plans)) {
+                        c.plans.forEach(k => { if (k) stats.porConvenio[k] = (stats.porConvenio[k] || 0) + 1; });
                     }
                 }
                 if (c.per_printer) { if (c.per_printer_type === 'usb') printerUSBCount++; else if (c.per_printer_type === 'network' && c.ip_printer) printerIPs.add(c.ip_printer.trim()); }
@@ -368,44 +614,87 @@ function renderDashboardCards() {
     });
 
     // 2. Renderização dos Cards
+    // Só apresentação: os números são os mesmos de antes (getGlobalStats e as
+    // somas acima). Barras = proporção de cada parte no total.
+    const pct = (n, tot) => tot ? Math.round(n / tot * 1000) / 10 : 0;
+    const totStatus = s.statusAtivo + s.statusManutencao + s.statusInativo;
+    const totWin = winOriginal + winPirata;
+    const convs = _conveniosOrdenados().filter(c => s.porConvenio[c.key]);
+    // Card de periférico: o card inteiro é o botão que abre o relatório
+    const tile = (tipo, icone, rotulo, valor, dica, extra = '') => `
+        <button type="button" class="dash-tile${extra}" onclick="openReport('${tipo}')" aria-label="${rotulo}: ${valor}. ${dica}">
+            <span class="dash-tile-ico"><i class="ph ${icone}" aria-hidden="true"></i></span>
+            <span class="dash-tile-num">${valor}</span>
+            <span class="dash-tile-rot">${rotulo}</span>
+            <span class="dash-tile-link">${dica}<i class="ph ph-arrow-right" aria-hidden="true"></i></span>
+        </button>`;
+
     dashContainer.innerHTML = `
-        <div class="dash-card">
-            <div class="dash-icon"><i class="ph ph-desktop"></i></div>
-            <div class="dash-info">
-                <span class="dash-label">Total Equipamentos</span>
-                <strong>${s.totalDevices}</strong>
-                <div class="dash-sub"><span title="Desktops">DT: <b>${s.desktop}</b></span> | <span title="Notebooks">NB: <b>${s.notebook}</b></span> | <span title="All In One">AIO: <b>${s.aio}</b></span></div>
-                <div class="dash-sub dash-divider-top">
-                    <span class="dash-status-dot dot-ativo">● ${s.statusAtivo} Ativo</span>
-                    <span class="dash-status-dot dot-manut">● ${s.statusManutencao} Manutenção</span>
-                    <span class="dash-status-dot dot-inativo">● ${s.statusInativo} Inativo</span>
-                </div>
-                <div class="dash-sub dash-divider-top"><span title="Unimed">Unimed: <b>${s.planUnimed}</b></span> | <span title="Issec">Issec: <b>${s.planIssec}</b></span> | <span title="Hapvida">Hapvida: <b>${s.planHapvida}</b></span></div>
-            </div>
+        <div class="dash-kpis">
+            <article class="dash-card dash-card-equip">
+                <span class="dash-card-head">
+                    <span class="dash-ico"><i class="ph ph-desktop" aria-hidden="true"></i></span>
+                    <span class="dash-label">Total de equipamentos</span>
+                </span>
+                <span class="dash-valor"><strong>${s.totalDevices}</strong></span>
+                <ul class="dash-tipos">
+                    <li title="Desktops"><i class="ph ph-desktop-tower" aria-hidden="true"></i>Desktop <b>${s.desktop}</b></li>
+                    <li title="Notebooks"><i class="ph ph-laptop" aria-hidden="true"></i>Notebook <b>${s.notebook}</b></li>
+                    <li title="All In One"><i class="ph ph-monitor" aria-hidden="true"></i>All in One <b>${s.aio}</b></li>
+                </ul>
+                <span class="dash-barra" role="img" aria-label="Status: ${s.statusAtivo} ativo, ${s.statusManutencao} em manutenção, ${s.statusInativo} inativo">
+                    <span class="dash-barra-ok"    style="width:${pct(s.statusAtivo, totStatus)}%"></span>
+                    <span class="dash-barra-aviso" style="width:${pct(s.statusManutencao, totStatus)}%"></span>
+                    <span class="dash-barra-ruim"  style="width:${pct(s.statusInativo, totStatus)}%"></span>
+                </span>
+                <ul class="dash-legenda">
+                    <li><span class="dash-bola dot-ativo"></span>Ativo <b>${s.statusAtivo}</b></li>
+                    <li><span class="dash-bola dot-manut"></span>Manutenção <b>${s.statusManutencao}</b></li>
+                    <li><span class="dash-bola dot-inativo"></span>Inativo <b>${s.statusInativo}</b></li>
+                </ul>
+            </article>
+
+            <article class="dash-card dash-card-conv">
+                <span class="dash-card-head">
+                    <span class="dash-ico"><i class="ph ph-handshake" aria-hidden="true"></i></span>
+                    <span class="dash-label">Autorizações de convênio</span>
+                </span>
+                ${convs.length
+                    ? `<ul class="dash-conv-linha">${convs.map(c => `<li title="${_uvEsc(c.nome)}"><span class="dash-conv-bola" style="background:${_uvEsc(c.cor || '#334155')}"></span><span class="dash-conv-nome">${_uvEsc(c.nome)}</span><b>${s.porConvenio[c.key]}</b></li>`).join('')}</ul>
+                       <p class="dash-nota">Guichês que autorizam cada convênio</p>`
+                    : '<p class="dash-vazio">Nenhuma autorização de convênio cadastrada</p>'}
+            </article>
+
+            <button type="button" class="dash-card dash-card-lic" onclick="openLicensesModal()">
+                <span class="dash-card-head">
+                    <span class="dash-ico"><i class="ph ph-key" aria-hidden="true"></i></span>
+                    <span class="dash-label">Gestão de licenças Windows</span>
+                </span>
+                <span class="dash-valor"><strong>${totalLicenses}</strong><span>licenças ativas</span></span>
+                <span class="dash-barra" role="img" aria-label="Windows: ${winOriginal} genuíno, ${winPirata} não genuíno">
+                    <span class="dash-barra-ok"   style="width:${pct(winOriginal, totWin)}%"></span>
+                    <span class="dash-barra-ruim" style="width:${pct(winPirata, totWin)}%"></span>
+                </span>
+                <span class="dash-legenda">
+                    <span><span class="dash-bola dot-ativo"></span>Genuíno <b>${winOriginal}</b></span>
+                    <span><span class="dash-bola dot-inativo"></span>Não genuíno <b>${winPirata}</b></span>
+                </span>
+                <span class="dash-card-link">Ver licenças<i class="ph ph-arrow-right" aria-hidden="true"></i></span>
+            </button>
         </div>
 
-        <div class="dash-card clickable" onclick="openReport('printer')"><div class="dash-icon"><i class="ph ph-printer"></i></div><div class="dash-info"><span class="dash-label">Impressoras</span><strong>${s.totalPrinters}</strong><span class="click-hint">Ver Modelos</span></div></div>
-        <div class="dash-card clickable" onclick="openReport('label')"><div class="dash-icon"><i class="ph ph-tag"></i></div><div class="dash-info"><span class="dash-label">Etiquetadoras</span><strong>${s.totalLabels}</strong><span class="click-hint">Ver Modelos</span></div></div>
-        <div class="dash-card clickable" onclick="openReport('thermal')"><div class="dash-icon"><i class="ph ph-scroll"></i></div><div class="dash-info"><span class="dash-label">Imp. Térmicas</span><strong>${s.totalThermals}</strong><span class="click-hint">Ver Modelos</span></div></div>
-        <div class="dash-card clickable" onclick="openReport('webcam')"><div class="dash-icon"><i class="ph ph-camera"></i></div><div class="dash-info"><span class="dash-label">Webcams</span><strong>${s.totalWebcams}</strong><span class="click-hint">Ver Detalhes</span></div></div>
-        <div class="dash-card clickable" onclick="openReport('tv')"><div class="dash-icon"><i class="ph ph-television"></i></div><div class="dash-info"><span class="dash-label">TVs (Painéis)</span><strong>${s.totalTVs}</strong><span class="click-hint">Ver Detalhes</span></div></div>
-        <div class="dash-card clickable" onclick="openReport('mobile')"><div class="dash-icon"><i class="ph ph-device-mobile"></i></div><div class="dash-info"><span class="dash-label">Celulares</span><strong>${s.totalMobiles}</strong><span class="click-hint">Ver Detalhes</span></div></div>
-        <div class="dash-card dash-card-ac clickable" onclick="openReport('ac')"><div class="ph ph-thermometer dash-icon"></div><div class="dash-info"><span class="dash-label">Ar-Condicionados</span><strong>${s.totalAC}</strong><span class="click-hint">Ver Detalhes</span></div></div>
-        <div class="dash-card alert-card clickable" onclick="openReport('unisenhas')"><div class="dash-icon"><i class="ph ph-ticket"></i></div><div class="dash-info"><span class="dash-label">Servidores UNISENHAS</span><strong>${s.totalThermals}</strong><span class="click-hint">Ver Detalhes</span></div></div>
-        
-        <div class="dash-card clickable" onclick="openLicensesModal()" style="background-color: #0b1a33; border: 1px solid #0b1a33; grid-column: span 2; min-height: 120px; padding: 20px;">
-            <div class="dash-icon"><i class="ph ph-key" style="color: white; font-size: 2.2rem;"></i></div>
-            <div class="dash-info">
-                <span class="dash-label" style="color: rgba(255,255,255,0.8);">Gestão de Licenças windows</span>
-                <strong style="color: white;">${totalLicenses} Licenças Ativas</strong>
-                
-                <div class="dash-sub dash-divider-top" style="display: flex; gap: 15px; font-size: 0.85rem;">
-                    <span><b style="color: #28a745;">●</b> Genuíno: <b style="color: white;">${winOriginal}</b></span>
-                    <span style="border-left: 1px solid rgba(255,255,255,0.2); padding-left: 15px;">
-                        <b style="color: #dc3545;">●</b> Não Genuíno: <b style="color: white;">${winPirata}</b>
-                    </span>
-                </div>
-            </div>
+        <div class="dash-secao-head">
+            <h3 class="dash-secao-tit">Periféricos e dispositivos</h3>
+            <p class="dash-secao-sub">Clique em um card para ver os modelos e onde estão</p>
+        </div>
+        <div class="dash-tiles">
+            ${tile('printer', 'ph-printer', 'Impressoras', s.totalPrinters, 'Ver modelos')}
+            ${tile('label', 'ph-tag', 'Etiquetadoras', s.totalLabels, 'Ver modelos')}
+            ${tile('thermal', 'ph-scroll', 'Impressoras térmicas', s.totalThermals, 'Ver modelos')}
+            ${tile('webcam', 'ph-camera', 'Webcams', s.totalWebcams, 'Ver detalhes')}
+            ${tile('tv', 'ph-television', 'TVs (painéis)', s.totalTVs, 'Ver detalhes')}
+            ${tile('mobile', 'ph-device-mobile', 'Celulares', s.totalMobiles, 'Ver detalhes')}
+            ${tile('unisenhas', 'ph-ticket', 'Servidores UNISENHAS', s.totalThermals, 'Ver detalhes', ' dash-tile-alerta')}
         </div>
     `;
 }
@@ -466,14 +755,17 @@ function openInlineForm(type, index = null) {
         document.getElementById('inl-pc-anypass').value = t.access_any_pass || '';
         document.getElementById('inl-pc-rdpuser').value = t.access_rdp_user || '';
         document.getElementById('inl-pc-rdppass').value = t.access_rdp_pass || '';
+        document.getElementById('inl-pc-ipv4').value       = t.net_ipv4 || '';
+        document.getElementById('inl-pc-mac').value        = t.net_mac || '';
+        document.getElementById('inl-pc-formatacao').value = t.ultima_formatacao || '';
         document.getElementById('inl-pc-index').value   = isEdit ? index : '';
 
         // Peças: carrega o que este template já usa (cópia, pra só aplicar no Salvar)
-        _pcPresetParts = {
-            model: t.partIds?.model || null, cpu: t.partIds?.cpu || null, mobo: t.partIds?.mobo || null,
-            ram: [...(t.partIds?.ram || [])], disk: [...(t.partIds?.disk || [])],
-            gpu: t.partIds?.gpu || null, monitor: t.partIds?.monitor || null
-        };
+        _pcPresetParts = _partIdsVazio();
+        Object.entries(PART_TIPOS).forEach(([tp, cfg]) => {
+            const ids = _idsDoTipo(t.partIds, tp);
+            _pcPresetParts[tp] = cfg.multi ? [...ids] : (ids[0] || null);
+        });
         _renderPecasDoTemplate();
 
         // Licença SO: vive no Template — se Original, é obrigatório escolher
@@ -555,11 +847,8 @@ function savePcPresetModal() {
     const data = {
         name, serial: name, // Código do Produto: campo somente-leitura, name e serial sempre iguais
         dataEntrada: (old && old.dataEntrada) ? old.dataEntrada : new Date().toISOString(),
-        partIds: {
-            model: _pcPresetParts.model, cpu: _pcPresetParts.cpu, mobo: _pcPresetParts.mobo,
-            ram: [..._pcPresetParts.ram], disk: [..._pcPresetParts.disk],
-            gpu: _pcPresetParts.gpu, monitor: _pcPresetParts.monitor
-        },
+        partIds: Object.fromEntries(Object.entries(PART_TIPOS).map(([tp, cfg]) =>
+            [tp, cfg.multi ? [...(_pcPresetParts[tp] || [])] : (_pcPresetParts[tp] || null)])),
         lic_status: licStatus,
         licenseStockId: licStatus === 'original' ? licStockId : null,
         license,
@@ -569,7 +858,11 @@ function savePcPresetModal() {
         access_any_id:   document.getElementById('inl-pc-anyid').value,
         access_any_pass: document.getElementById('inl-pc-anypass').value,
         access_rdp_user: document.getElementById('inl-pc-rdpuser').value,
-        access_rdp_pass: document.getElementById('inl-pc-rdppass').value
+        access_rdp_pass: document.getElementById('inl-pc-rdppass').value,
+        // Rede e manutenção — exibidos na tela da unidade (Geral / Hardware)
+        net_ipv4:          document.getElementById('inl-pc-ipv4').value.trim(),
+        net_mac:           document.getElementById('inl-pc-mac').value.trim().toUpperCase(),
+        ultima_formatacao: document.getElementById('inl-pc-formatacao').value
     };
     // Strings hw_* espelhadas das peças escolhidas — resto do app lê daqui
     _derivarHwStringsDePecas(data);
@@ -577,7 +870,7 @@ function savePcPresetModal() {
     // Peça danificada/em manutenção montada = NÃO salva: troque ou retire.
     const defeituosas = [];
     Object.entries(PART_TIPOS).forEach(([t, cfg]) => {
-        const idsT = cfg.multi ? (data.partIds[t] || []) : (data.partIds[t] ? [data.partIds[t]] : []);
+        const idsT = _idsDoTipo(data.partIds, t);
         idsT.forEach(pid => {
             const pc = _acharPeca(t, pid);
             if (pc && (pc.status === 'danificado' || pc.status === 'manutencao')) {
@@ -592,8 +885,8 @@ function savePcPresetModal() {
     // Log de troca de peça: registra o que saiu e o que entrou, slot por slot
     if (old && old.partIds && typeof registrarLog === 'function') {
         Object.entries(PART_TIPOS).forEach(([t, cfg]) => {
-            const antigos = cfg.multi ? (old.partIds[t] || []) : (old.partIds[t] ? [old.partIds[t]] : []);
-            const novos = cfg.multi ? (data.partIds[t] || []) : (data.partIds[t] ? [data.partIds[t]] : []);
+            const antigos = _idsDoTipo(old.partIds, t);
+            const novos = _idsDoTipo(data.partIds, t);
             const removidos = antigos.filter(x => !novos.includes(x));
             const adicionados = novos.filter(x => !antigos.includes(x));
             if (!removidos.length && !adicionados.length) return;
@@ -758,7 +1051,7 @@ function deleteCompPreset(index) {
         const comp = unit && (unit.computers || []).find(c => c.id === p.compId);
         _removerLicencaDaUnidade(p, unit); // licença acompanha o Modelo
         if (comp) {
-            ['hw_model', 'hw_cpu', 'hw_mobo', 'hw_ram', 'hw_disk', 'hw_gpu', 'hw_monitor', 'os', 'os_arch',
+            ['hw_model', 'hw_cpu', 'hw_mobo', 'hw_ram', 'hw_disk', 'hw_gpu', 'hw_monitor', 'hw_nic', 'hw_pci', 'os', 'os_arch',
              'access_pc_pass', 'access_any_id', 'access_any_pass', 'access_rdp_user', 'access_rdp_pass'].forEach(f => comp[f] = '');
             saveToStorage();
             renderUnits();
@@ -798,13 +1091,38 @@ function addNewMobileModel() {
     }
 }
 
+// ── Configurações: linha das listas (selo + título/legenda + seta) ──
+// Funções (e não const) de propósito: ficam disponíveis desde o carregamento.
+function _cfEsc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function _cfInicial(s) { return (String(s || '').trim().charAt(0) || '?').toUpperCase(); }
+function _cfIcone(nome) {
+    const a = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (nome === 'seta')  return `<svg class="cf-seta" ${a}><path d="M9 18l6-6-6-6"/></svg>`;
+    if (nome === 'lapis') return `<svg ${a}><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4z"/></svg>`;
+    if (nome === 'lixo')  return `<svg ${a}><path d="M3 6h18"/><path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>`;
+    return '';
+}
+// Linha inteira clicável (é um <button>: funciona no teclado). O clique continua
+// sendo o onclick do <li>, como antes.
+function _cfLinhaClicavel(selo, titulo, legenda) {
+    const s = String(selo || '?');
+    return `<button type="button" class="cf-row cf-row-click">
+        <span class="cf-selo${s.length > 2 ? ' cf-selo-sm' : ''}">${_cfEsc(s)}</span>
+        <span class="cf-row-txt"><span class="cf-row-tit">${_cfEsc(titulo)}</span>${legenda ? `<span class="cf-row-leg">${_cfEsc(legenda)}</span>` : ''}</span>
+        ${_cfIcone('seta')}
+    </button>`;
+}
+
 function renderSettingsList() {
     renderCategoryList('printer', 'list-printer', 'desc');
     renderCategoryList('label', 'list-label');
     renderCategoryList('thermal', 'list-thermal');
     renderCategoryList('webcam', 'list-webcam');
+    renderCategoryList('bio', 'list-bio');
+    renderCategoryList('card', 'list-card');
     renderCategoryList('tv', 'list-tv');
-    renderCategoryList('ac', 'md-list-ac');
 
     // Lista de Celulares
     const listMob = document.getElementById('list-mobile');
@@ -812,9 +1130,8 @@ function renderSettingsList() {
         listMob.innerHTML = '';
         (modelSettings.mobile || []).forEach((item, index) => {
             const li = document.createElement('li');
-            li.className = 'ecl-clickable';
             li.onclick = () => openRowActions('mobile', '', index, item.name);
-            li.innerHTML = `<span>${item.name} <small style="color:#666">(${item.rom}/${item.ram})</small></span><i class="ph ph-caret-right ecl-caret"></i>`;
+            li.innerHTML = _cfLinhaClicavel(_cfInicial(item.name), item.name, [item.rom, item.ram].filter(Boolean).join(' / '));
             listMob.appendChild(li);
         });
     }
@@ -832,16 +1149,15 @@ function renderCategoryList(category, listId, sortDir = 'asc') {
     );
     modelSettings[category].forEach((item, index) => {
         const li = document.createElement('li');
-        li.className = 'ecl-clickable';
         li.onclick = () => openRowActions('model', category, index, item);
-        li.innerHTML = `<span>${item}</span><i class="ph ph-caret-right ecl-caret"></i>`;
+        li.innerHTML = _cfLinhaClicavel(_cfInicial(item), item);
         list.appendChild(li);
     });
 }
 
 function editModel(category, index) {
     const oldName = modelSettings[category][index];
-    const labels = { printer:'Impressora', label:'Etiquetadora', thermal:'Térmica', webcam:'Webcam', tv:'TV', ac:'Ar-Condicionado' };
+    const labels = { printer:'Impressora', label:'Etiquetadora', thermal:'Térmica', webcam:'Webcam', bio:'Leitor Biométrico', card:'Leitor de Cartão', tv:'TV' };
     openModelModal(
         `Editar Modelo — ${labels[category] || category}`,
         'Nome do Modelo',
@@ -868,15 +1184,45 @@ function deleteModel(category, index) {
 // COMPUTERS
 // =============================================
 
+/* Pop-up do guichê: seções na barra lilás (Info geral + uma aba por
+   periférico). Só troca o que aparece — os campos de todas as abas continuam
+   no formulário e o Salvar grava tudo junto, como antes. */
+const COMP_ABAS_DICA = {
+    geral:    'Identificação, hardware, acessos e software.',
+    printer:  'Impressora comum do guichê.',
+    label:    'Impressora de etiquetas do guichê.',
+    thermal:  'Impressora térmica do guichê.',
+    webcam:   'Webcam do guichê.',
+    tv:       'TV do guichê.',
+    leitores: 'Leitor biométrico e leitor de cartão.'
+};
+function compAba(nome) {
+    if (!COMP_ABAS_DICA[nome]) return;
+    document.querySelectorAll('#computer-modal [data-comp-aba]').forEach(b => {
+        if (b.dataset.compAba === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#computer-modal [data-comp-view]').forEach(v => v.classList.toggle('hidden', v.dataset.compView !== nome));
+    const d = document.getElementById('comp-seg-dica'); if (d) d.textContent = COMP_ABAS_DICA[nome];
+}
+// Bolinha nas abas de periférico que já têm equipamento escolhido
+function _compMarcarAbas() {
+    const tem = id => !!String(document.getElementById(id)?.value || '').trim();
+    const marcas = {
+        printer: tem('per-printer'), label: tem('per-label'), thermal: tem('per-thermal'),
+        webcam: tem('per-webcam'), tv: tem('per-tv'), leitores: tem('per-bio') || tem('per-card')
+    };
+    document.querySelectorAll('#computer-modal [data-comp-aba]').forEach(b => b.classList.toggle('comp-aba-tem', !!marcas[b.dataset.compAba]));
+}
+
 function openComputerModal(id = null) {
     document.getElementById('computer-modal').classList.remove('hidden');
+    compAba('geral');   // abre sempre na Info geral
     renderModelOptions();
     updateCompPresetSelect();
     populateHostOptions(id);
     const r = (i, v = '') => { const e = document.getElementById(i); if (e) e.value = v; };
-    document.getElementById('plan-unimed').checked = false;
-    document.getElementById('plan-issec').checked = false;
-    document.getElementById('plan-hapvida').checked = false;
+    // As caixas de Autorizações são remontadas abaixo (_montarChecksConvenios),
+    // tanto na edição quanto no guichê novo — nasce tudo desmarcado.
 
     if (id) {
         const u = inventoryData.find(x => x.id === currentUnitId);
@@ -889,15 +1235,14 @@ function openComputerModal(id = null) {
         r('per-label', c.per_label); r('per-label-type', c.per_label_type || 'usb'); r('ip-label', c.ip_label); r('host-label', c.host_label);
         r('per-thermal', c.per_thermal); r('per-thermal-type', c.per_thermal_type || 'usb'); r('ip-thermal', c.ip_thermal); r('host-thermal', c.host_thermal);
         r('per-webcam', c.per_webcam); r('per-webcam-type', c.per_webcam_type || 'usb'); r('ip-webcam', c.ip_webcam); r('host-webcam', c.host_webcam);
+        // Leitor biométrico: antes (por pouco tempo) era texto solto em c.bio_reader
+        r('per-bio', c.per_bio || c.bio_reader || ''); r('per-bio-type', c.per_bio_type || 'usb'); r('ip-bio', c.ip_bio); r('host-bio', c.host_bio);
+        r('per-card', c.per_card); r('per-card-type', c.per_card_type || 'usb'); r('ip-card', c.ip_card); r('host-card', c.host_card);
         r('per-tv', c.per_tv); r('per-tv-type', c.per_tv_type || 'usb'); r('ip-tv', c.ip_tv); r('host-tv', c.host_tv);
         r('comp-os', c.os); r('comp-arch', c.os_arch || 'x64'); r('comp-license', c.license || 'original');
         r('acc-pc-pass', c.access_pc_pass); r('acc-any-id', c.access_any_id); r('acc-any-pass', c.access_any_pass);
         r('acc-rdp-user', c.access_rdp_user); r('acc-rdp-pass', c.access_rdp_pass);
-        if (c.plans) {
-            if (c.plans.includes('unimed')) document.getElementById('plan-unimed').checked = true;
-            if (c.plans.includes('issec')) document.getElementById('plan-issec').checked = true;
-            if (c.plans.includes('hapvida')) document.getElementById('plan-hapvida').checked = true;
-        }
+        _montarChecksConvenios(c.plans);
         const hwIdx = (typeof _presetIndexForComp === 'function') ? _presetIndexForComp(u.id, c.id) : -1;
         r('hw-preset-idx', hwIdx > -1 ? String(hwIdx) : '');
         PERIF_TYPES.forEach(type => {
@@ -921,6 +1266,7 @@ function openComputerModal(id = null) {
             else s.value = '';
         });
         r('comp-id', '');
+        _montarChecksConvenios([]);
     }
     _atualizarPreviewHardware();
     PERIF_TYPES.forEach(type => {
@@ -931,20 +1277,31 @@ function openComputerModal(id = null) {
         document.getElementById(`host-${type}`)?.classList.toggle('hidden', !mostraHost);
         _atualizarPreviewPeriferico(type);
     });
+    _compMarcarAbas();
 }
 
-function saveComputer() {
+/* `confirmado` vem true só quando o TI já passou pelo pop-up de aviso de
+   autorizações x equipamento (_uvAvisoGuiche). O botão Salvar do guichê
+   chama sem parâmetro, então a checagem acontece. */
+function saveComputer(confirmado) {
     const id = document.getElementById('comp-id').value;
     const n = document.getElementById('comp-name').value;
     if (!n) return alert('Nome obrigatório');
-    
-    let plans = [];
-    if (document.getElementById('plan-unimed').checked) plans.push('unimed');
-    if (document.getElementById('plan-issec').checked) plans.push('issec');
-    if (document.getElementById('plan-hapvida').checked) plans.push('hapvida');
-    
+    // Licença e periférico compartilhado apontam pro guichê pelo NOME:
+    // dois guichês com o mesmo nome na unidade deixam essas ligações ambíguas.
+    const uDup = inventoryData.find(x => x.id === currentUnitId);
+    const repetido = uDup && (uDup.computers || []).find(c => c.id !== id && (c.name || '').trim().toLowerCase() === n.trim().toLowerCase());
+    if (repetido) return alert(`Já existe um guichê chamado "${repetido.name}" nesta unidade.`);
+
+    // Autorizações: as caixas são montadas a partir do cadastro de convênios
+    // (_montarChecksConvenios), então basta ler as marcadas. O filtro é por
+    // [data-key] de propósito — assim a caixa "Selecionar todos", que também
+    // vive dentro de #plan-checks, nunca entra como se fosse um convênio.
+    const plans = Array.from(document.querySelectorAll('#plan-checks input[data-key]:checked'))
+        .map(i => i.dataset.key).filter(Boolean);
+
     const d = {
-        id: id || Date.now().toString(),
+        id: id || _novoId(),
         name: n,
         type: document.getElementById('comp-type').value,
         status: document.getElementById('comp-status').value || 'ativo',
@@ -971,6 +1328,14 @@ function saveComputer() {
         per_webcam_type: document.getElementById('per-webcam-type').value,
         ip_webcam: document.getElementById('ip-webcam').value,
         host_webcam: document.getElementById('host-webcam').value,
+        per_bio: document.getElementById('per-bio').value,
+        per_bio_type: document.getElementById('per-bio-type').value,
+        ip_bio: document.getElementById('ip-bio').value,
+        host_bio: document.getElementById('host-bio').value,
+        per_card: document.getElementById('per-card').value,
+        per_card_type: document.getElementById('per-card-type').value,
+        ip_card: document.getElementById('ip-card').value,
+        host_card: document.getElementById('host-card').value,
         per_tv: document.getElementById('per-tv').value,
         per_tv_type: document.getElementById('per-tv-type').value,
         ip_tv: document.getElementById('ip-tv').value,
@@ -985,7 +1350,24 @@ function saveComputer() {
         access_rdp_user: document.getElementById('acc-rdp-user').value,
         access_rdp_pass: document.getElementById('acc-rdp-pass').value
     };
-    
+
+    /* Autorizações x equipamento. Dois desencontros possíveis:
+         FALTANDO — convênio marcado exige webcam/leitor que o guichê não tem
+                    (só aviso: a autorização pode ser cadastrada antes);
+         DEVOLVER — o guichê tem o equipamento e nenhum convênio marcado
+                    precisa mais dele (ao salvar, volta pro Estoque).
+       Os dois caem no mesmo pop-up, e salvar só segue com a confirmação —
+       por isso `confirmado`, que o botão do aviso devolve como true. */
+    const devolver = _perifSemConvenio(d, plans);
+    const faltando = _perifFaltando(d, plans);
+    // FALTANDO bloqueia de verdade: não existe "salvar assim mesmo". Fica
+    // FORA do `if (!confirmado)` de propósito — assim nem o botão do pop-up
+    // consegue passar por cima. O jeito de salvar é vincular o equipamento
+    // ou desmarcar o convênio que exige ele.
+    if (faltando.length) { _uvAvisoGuiche(faltando, devolver); return; }
+    // DEVOLVER só pede confirmação.
+    if (!confirmado && devolver.length) { _uvAvisoGuiche(faltando, devolver); return; }
+
     const u = inventoryData.find(x => x.id === currentUnitId);
     if (!u) return alert('Unidade atual não encontrada.');
 
@@ -997,10 +1379,20 @@ function saveComputer() {
     let compAntigo = null;
     if (id) {
         const idx = u.computers.findIndex(c => c.id === id);
-        if (idx > -1) { compAntigo = { ...u.computers[idx] }; u.computers[idx] = d; }
+        if (idx > -1) {
+            compAntigo = { ...u.computers[idx] };
+            // O formulário não tem todos os campos do guichê (Placa de rede,
+            // Placa PCI, último acesso...): o que ele não traz é mantido, senão
+            // salvar o guichê apagava esses dados.
+            Object.keys(compAntigo).forEach(k => { if (!(k in d)) d[k] = compAntigo[k]; });
+            u.computers[idx] = d;
+        }
     } else {
         u.computers.push(d);
     }
+
+    // Renomeou o guichê: leva o nome novo pra tudo que aponta pra ele pelo nome
+    if (compAntigo && compAntigo.name !== d.name) _propagarNomeGuiche(u, d.id, compAntigo.name, d.name);
 
     // Propagação de IP: qualquer guichê (dono OU conectado) que mudar o IP de
     // um equipamento de rede atualiza o registro e TODOS os outros guichês
@@ -1041,6 +1433,11 @@ function saveComputer() {
     // Estoque a este Guichê — é isso que "mapeia automaticamente lá no estoque".
     _vincularHardwareDoGuiche(u, d);
     _vincularPerifericosDoGuiche(u, d);
+
+    // Devolução confirmada no aviso acima. Vai DEPOIS do vínculo, senão
+    // _vincularPerifericosDoGuiche religaria o que acabou de sair.
+    devolver.forEach(x => _devolverPerifParaEstoque(u, d, x.type,
+        `Guichê ${d.name} (${u.name}) deixou de atender convênio que exige ${TIPO_LABEL[x.type].toLowerCase()}`));
 
     // Responsividade Dashboard → Estoque: se este computador já está
     // atrelado a um Modelo em estoque, o Hardware editado aqui atualiza
@@ -1173,37 +1570,68 @@ function _atualizarPreviewHardware() {
     if (!box) return;
     const idx = document.getElementById('hw-preset-idx').value;
     const modelo = document.getElementById('hw-model').value;
-    if (idx === '' && !modelo) { box.innerHTML = '<span class="hw-preview-empty">Nenhum hardware selecionado ainda.</span>'; return; }
+    // "Trocar" no cabeçalho só quando já tem equipamento; sem nenhum, o
+    // "Adicionar do estoque" fica no meio do quadro. Os dois abrem o mesmo
+    // seletor de sempre (abrirSeletorHardware), que também tem "Remover seleção".
+    const btn = document.getElementById('btn-hw-estoque');
+    if (idx === '' && !modelo) {
+        if (btn) btn.classList.add('hidden');
+        box.innerHTML = `<div class="hw-vazio">
+            <span class="hw-vazio-ico"><i class="ph ph-desktop-tower"></i></span>
+            <strong>Nenhum equipamento atribuído a este guichê</strong>
+            <span>Escolha um computador do estoque: o hardware, os acessos e o software vêm junto.</span>
+            <button type="button" class="btn-primary" onclick="abrirSeletorHardware()"><i class="ph ph-package"></i> Adicionar do estoque</button>
+        </div>`;
+        return;
+    }
+    if (btn) btn.classList.remove('hidden');
     const p = idx !== '' ? modelSettings.compPresets[idx] : null;
     const mask = (v) => v ? '••••••' : '';
-    const linhas = [
+    const val = id => document.getElementById(id).value;
+    const so = (lista) => lista.filter(([, v]) => v);
+    const hardware = so([
         ['Código do Produto', p ? (p.serial || p.name) : ''],
-        ['Modelo', document.getElementById('hw-model').value],
-        ['CPU', document.getElementById('hw-cpu').value],
-        ['Placa Mãe', document.getElementById('hw-mobo').value],
-        ['RAM', document.getElementById('hw-ram').value],
-        ['Disco', document.getElementById('hw-disk').value],
-        ['Vídeo', document.getElementById('hw-gpu').value],
-        ['Monitor', document.getElementById('hw-monitor').value],
-        ['SO', document.getElementById('comp-os').value],
-        ['Licença SO', p ? (p.lic_status === 'original' ? 'Original' : 'Não Genuíno') : ''],
-        ['Senha Guichê', mask(document.getElementById('acc-pc-pass').value)],
-        ['AnyDesk ID', document.getElementById('acc-any-id').value],
-        ['Senha AnyDesk', mask(document.getElementById('acc-any-pass').value)],
-        ['User RDP', document.getElementById('acc-rdp-user').value],
-        ['Senha RDP', mask(document.getElementById('acc-rdp-pass').value)]
-    ].filter(([, v]) => v);
+        ['Modelo', val('hw-model')],
+        ['CPU', val('hw-cpu')],
+        ['Placa Mãe', val('hw-mobo')],
+        ['RAM', val('hw-ram')],
+        ['Disco', val('hw-disk')],
+        ['Vídeo', val('hw-gpu')],
+        ['Monitor', val('hw-monitor')]
+    ]);
+    const acessos = so([
+        ['Senha Guichê', mask(val('acc-pc-pass'))],
+        ['AnyDesk ID', val('acc-any-id')],
+        ['Senha AnyDesk', mask(val('acc-any-pass'))],
+        ['User RDP', val('acc-rdp-user')],
+        ['Senha RDP', mask(val('acc-rdp-pass'))]
+    ]);
+    const software = so([
+        ['SO', val('comp-os')],
+        ['Licença SO', p ? (p.lic_status === 'original' ? 'Original' : 'Não Genuíno') : '']
+    ]);
     // Dados da licença vinculada ao Template (vem junto com o hardware)
     if (p && p.licenseStockId) {
         const lic = _stockLicenses().find(l => l.id === p.licenseStockId);
         if (lic) {
-            linhas.push(['Licença · Código', lic.serial]);
-            linhas.push(['Licença · Software', lic.software]);
-            linhas.push(['Licença · Tipo', lic.type]);
-            if (lic.expiry) linhas.push(['Licença · Validade', new Date(lic.expiry).toLocaleDateString('pt-BR')]);
+            software.push(...so([
+                ['Licença · Código', lic.serial],
+                ['Licença · Software', lic.software],
+                ['Licença · Tipo', lic.type],
+                ['Licença · Validade', lic.expiry ? new Date(lic.expiry).toLocaleDateString('pt-BR') : '']
+            ]));
         }
     }
-    box.innerHTML = linhas.map(([l, v]) => `<div class="hw-preview-row"><span>${l}</span><b>${v}</b></div>`).join('');
+    // Três blocos: Hardware, Acessos e Software (bloco sem nada não aparece)
+    const bloco = (ico, titulo, linhas) => linhas.length ? `<div class="hw-grupo">
+            <h5><i class="ph ${ico}"></i>${titulo}</h5>
+            ${linhas.map(([l, v]) => `<div class="hw-preview-row"><span>${l}</span><b>${_uvEsc(v)}</b></div>`).join('')}
+        </div>` : '';
+    box.innerHTML = `<div class="hw-grupos">
+        ${bloco('ph-cpu', 'Hardware', hardware)}
+        ${bloco('ph-key', 'Acessos', acessos)}
+        ${bloco('ph-app-window', 'Software', software)}
+    </div>`;
 }
 
 // Remove de unit.licenses a licença que veio com o Template — chamado ao
@@ -1267,7 +1695,7 @@ function _criarLicencaDoTemplate(preset, unit, comp) {
     // Achou pelo stockId? Reaproveita em vez de criar outra
     if (!lic && preset.licenseStockId) lic = unit.licenses.find(l => l.stockId === preset.licenseStockId);
     if (!lic) {
-        lic = { id: Date.now().toString() };
+        lic = { id: _novoId() };
         unit.licenses.push(lic);
     }
     preset.licenseId = lic.id;
@@ -1438,6 +1866,8 @@ function _limparPerifericoSelecionado() {
     const typeSel = document.getElementById(`per-${type}-type`);
     if (typeSel) typeSel.value = type === 'tv' ? 'hdmi' : 'usb';
     _atualizarPreviewPeriferico(type);
+    // Tirar a webcam do guichê desmarca a Unimed (regra da webcam)
+    if (type === 'webcam' && typeof checkAutoUnimed === 'function') checkAutoUnimed();
     document.getElementById('periph-picker-modal').classList.add('hidden');
 }
 
@@ -1480,11 +1910,17 @@ function _onConnChange(type) {
 function _atualizarPreviewPeriferico(type) {
     const box = document.getElementById(`periph-preview-${type}`);
     if (!box) return;
+    _compMarcarAbas();   // a bolinha da aba acompanha o que foi escolhido/limpo
     const model = document.getElementById(`per-${type}`).value;
     const conn = document.getElementById(`per-${type}-type`)?.value;
     document.getElementById(`periph-conn-${type}`)?.classList.remove('hidden');
-    // Webcam marca/desmarca a autorização Unimed automaticamente
-    if (type === 'webcam' && typeof checkAutoUnimed === 'function') checkAutoUnimed();
+    /* A regra da webcam → Unimed NÃO roda aqui de propósito. Esta função é
+       chamada também no fim de openComputerModal, e ali ela sobrescrevia a
+       autorização que acabou de ser carregada do guichê: um guichê que
+       atende Unimed sem webcam era desmarcado só por abrir a tela, e o
+       próximo save perdia a autorização. Agora a regra roda nos dois
+       lugares em que o TI realmente mexe na webcam — escolher do estoque
+       (_escolherPerifericoDoEstoque) e limpar (_limparPerifericoSelecionado). */
 
     if (conn === 'shared') {
         const host = document.getElementById(`host-${type}`)?.value || '';
@@ -1669,11 +2105,11 @@ function _limparGuicheCompleto(unit, comp) {
         if (loc && loc.unit) { loc.arr.splice(loc.idx, 1); _stockStore()[arrKey].push(reg); }
         if (typeof registrarLog === 'function') registrarLog(reg.serial, type, `${TIPO_LABEL[type]} desvinculado(a)`, `Guichê ${comp.name} (${unit.name}) foi esvaziado`, unit.id);
     });
-    ['hw_model', 'hw_cpu', 'hw_mobo', 'hw_ram', 'hw_disk', 'hw_gpu', 'hw_monitor', 'os', 'os_arch',
+    ['hw_model', 'hw_cpu', 'hw_mobo', 'hw_ram', 'hw_disk', 'hw_gpu', 'hw_monitor', 'hw_nic', 'hw_pci', 'os', 'os_arch',
      'access_pc_pass', 'access_any_id', 'access_any_pass', 'access_rdp_user', 'access_rdp_pass',
-     'per_printer', 'per_label', 'per_thermal', 'per_webcam', 'per_tv',
-     'ip_printer', 'ip_label', 'ip_thermal', 'ip_webcam', 'ip_tv',
-     'host_printer', 'host_label', 'host_thermal', 'host_webcam', 'host_tv', 'license'].forEach(f => comp[f] = '');
+     'per_printer', 'per_label', 'per_thermal', 'per_webcam', 'per_bio', 'per_card', 'per_tv',
+     'ip_printer', 'ip_label', 'ip_thermal', 'ip_webcam', 'ip_bio', 'ip_card', 'ip_tv',
+     'host_printer', 'host_label', 'host_thermal', 'host_webcam', 'host_bio', 'host_card', 'host_tv', 'license'].forEach(f => comp[f] = '');
     comp.plans = [];          // autorizações zeradas também
     comp.status = 'ativo';    // status era do equipamento — guichê vazio volta ao padrão
     comp.type = 'desktop';    // tipo vinha do Modelo da Máquina — reset
@@ -1887,11 +2323,11 @@ function renderComputers() {
 const linkPastaDrive = "https://drive.google.com/drive/folders/1wptPXNB1zEChy3v50n4tk59Jqp1S2wrW?hl=pt-br"; 
 
 const panelBadge = comp.per_tv ? 
-    `<div class="panel-badge" onclick="window.open('${linkPastaDrive}', '_blank')" style="cursor: pointer; transition: 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'" title="Abrir pasta no Google Drive">PAINEL DE SENHAS <i class="ph ph-arrow-square-out" style="font-size:0.75rem; vertical-align:middle; margin-left:3px;"></i></div>` : '';            let planBadges = '<div class="plan-badges">';
-            if (comp.plans && comp.plans.includes('unimed')) planBadges += '<span class="plan-badge badge-unimed" title="Unimed">U</span>';
-            if (comp.plans && comp.plans.includes('issec')) planBadges += '<span class="plan-badge badge-issec" title="Issec">I</span>';
-            if (comp.plans && comp.plans.includes('hapvida')) planBadges += '<span class="plan-badge badge-hapvida" title="Hapvida">H</span>';
-            planBadges += '</div>';
+    `<div class="panel-badge" onclick="window.open('${linkPastaDrive}', '_blank')" style="cursor: pointer; transition: 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'" title="Abrir pasta no Google Drive">PAINEL DE SENHAS <i class="ph ph-arrow-square-out" style="font-size:0.75rem; vertical-align:middle; margin-left:3px;"></i></div>` : '';            // Selo de cada convênio que o guichê autoriza (sai do cadastro)
+            let planBadges = '<div class="plan-badges">' +
+                _conveniosDoGuiche(comp).map(c =>
+                    `<span class="plan-badge" style="background:${_uvEsc(c.cor || '#334155')}" title="${_uvEsc(c.nome)}">${_uvEsc(c.sigla || _siglaConvenio(c.nome))}</span>`
+                ).join('') + '</div>';
             const pcCell = `<div class="id-cell-content"><div class="pc-name-row">${typeIcon} <strong>${comp.name}</strong></div>${unisenhas}${panelBadge}${planBadges}</div>`;
             const hwItem = (l, v) => v ? `<li><div class="info-content"><strong>${l}:</strong> <span>${v}</span></div></li>` : '';
             let hwHTML = `<ul class="detail-list">${hwItem('Modelo', comp.hw_model)}${hwItem('CPU', comp.hw_cpu)}${hwItem('Placa Mãe', comp.hw_mobo)}${hwItem('RAM', comp.hw_ram)}${hwItem('Disco', comp.hw_disk)}${hwItem('GPU', comp.hw_gpu)}${hwItem('Monitor', comp.hw_monitor)}</ul>`;
@@ -1969,7 +2405,6 @@ const panelBadge = comp.per_tv ?
     }
 
     renderLicenses();
-    renderAcs();
 }
 
 // =============================================
@@ -2020,7 +2455,7 @@ function saveLicense() {
     const software = document.getElementById('lic-software').value;
     if (!software) return alert('Nome do software é obrigatório');
     const d = {
-        id: id || Date.now().toString(),
+        id: id || _novoId(),
         software,
         type: document.getElementById('lic-type').value,
         key: document.getElementById('lic-key').value,
@@ -2030,6 +2465,7 @@ function saveLicense() {
         notes: document.getElementById('lic-notes').value
     };
     const unit = inventoryData.find(u => u.id === currentUnitId);
+    if (!unit) { closeModals(); return alert('Unidade atual não encontrada (pode ter sido apagada por outra pessoa).'); }
     if (!unit.licenses) unit.licenses = [];
     if (id) {
         const idx = unit.licenses.findIndex(l => l.id === id);
@@ -2043,7 +2479,8 @@ function saveLicense() {
 function deleteLicense(id) {
     if (confirm('Excluir esta licença?')) {
         const unit = inventoryData.find(u => u.id === currentUnitId);
-        unit.licenses = unit.licenses.filter(l => l.id !== id);
+        if (!unit) return;
+        unit.licenses = (unit.licenses || []).filter(l => l.id !== id);
         saveToStorage(); renderLicenses();
     }
 }
@@ -2171,200 +2608,10 @@ function copyLicKey(key) {
     }).catch(() => { alert('Chave: ' + key); });
 }
 
-// =============================================
-// AR-CONDICIONADOS
-// =============================================
-
-// Modos do modal de AC: 'estoque' edita tudo (dados vivem lá); 'unidade' só
-// a Localização (o AC escolhido vem do estoque e é movido pra unidade atual).
-let _acModalModo = 'unidade';
-
-function _acharAcGlobal(id) {
-    return _acharRegistroGlobal('acs', id);
-}
-
-function openAcModal(id = null, modo = 'unidade', editavel = false, soLeitura = false) {
-    // Novo AC a partir da unidade: escolhe um disponível do estoque
-    if (!id && modo === 'unidade') { abrirSeletorAcDisponivel(); return; }
-    _acModalModo = modo;
-    document.getElementById('ac-modal').classList.remove('hidden');
-    const r = (i, v = '') => { const e = document.getElementById(i); if (e) e.value = v; };
-    const ro = (i, on) => { const e = document.getElementById(i); if (e) { e.readOnly = on; e.disabled = (on && e.tagName === 'SELECT'); e.style.background = on ? 'var(--surface-2)' : ''; } };
-
-    const isEstoque = modo === 'estoque';
-    // Item existente no estoque abre em VISUALIZAÇÃO — edita só após o lápis
-    const isView = isEstoque && id && !editavel;
-    // soLeitura (Gráfico): sem lápis — edição só pela Lista
-    document.getElementById('ac-edit-btn').classList.toggle('hidden', !isView || soLeitura);
-    document.getElementById('ac-save-btn').classList.toggle('hidden', !!isView);
-    ['ac-brand', 'ac-model', 'ac-serial', 'ac-notes', 'ac-motivo'].forEach(i => ro(i, !isEstoque || isView));
-    ro('ac-btu', !isEstoque || isView);
-    ro('ac-status', !isEstoque || isView);
-    ro('ac-location', !!isView);
-    // Modelos pré-definidos (Configurações) agilizam a entrada — só no estoque editável
-    document.getElementById('ac-preset-bar')?.classList.toggle('hidden', !isEstoque || !!isView);
-    document.getElementById('ac-btu-add')?.classList.toggle('hidden', !isEstoque || !!isView);
-    document.getElementById('ac-btu-del')?.classList.toggle('hidden', !isEstoque || !!isView);
-    if (isEstoque && !isView) {
-        const sel = document.getElementById('ac-preset-select');
-        sel.innerHTML = '<option value="">Preencher manualmente...</option>';
-        (modelSettings.ac || []).forEach((nome, idx) => {
-            const opt = document.createElement('option'); opt.value = idx; opt.textContent = nome; sel.appendChild(opt);
-        });
-    }
-
-    const found = id ? _acharAcGlobal(id) : null;
-    const ac = found ? found.reg : null;
-
-    // Localização (só informação — mudar de lugar é em Unidades/dashboard)
-    const locInfo = document.getElementById('ac-loc-info');
-    if (ac && isEstoque) {
-        locInfo.style.display = '';
-        locInfo.innerHTML = found.unit
-            ? `<i class="ph ph-map-pin"></i> Localizado em: <strong>${found.unit.name}</strong>${ac.location ? ` · ${ac.location}` : ''}`
-            : '<i class="ph ph-package"></i> No depósito do Estoque (sem unidade)';
-    } else {
-        locInfo.style.display = 'none';
-    }
-    if (ac) {
-        r('ac-id', ac.id);
-        r('ac-brand', ac.brand);
-        r('ac-model', ac.model);
-        _popularAcBtus(ac.btu || '12000');
-        r('ac-serial', ac.serial);
-        r('ac-status', ac.status || 'disponivel');
-        r('ac-location', ac.location);
-        r('ac-install-date', ac.install_date);
-        r('ac-last-maint', ac.last_maint);
-        r('ac-notes', ac.notes);
-        r('ac-motivo', ac.motivoDano || '');
-        document.getElementById('ac-modal-title').textContent = isEstoque ? 'Editar Ar-Condicionado (Estoque)' : 'Ar-Condicionado — Localização';
-    } else {
-        ['ac-id', 'ac-brand', 'ac-model', 'ac-serial', 'ac-location', 'ac-install-date', 'ac-last-maint', 'ac-notes', 'ac-motivo'].forEach(i => r(i, ''));
-        _popularAcBtus('12000');
-        r('ac-status', 'disponivel');
-        document.getElementById('ac-modal-title').textContent = 'Novo Ar-Condicionado (Estoque)';
-    }
-    // Motivo (dano/manutenção) + trava do Danificado + botão Consertado
-    _toggleMotivoAc();
-    const acSt = document.getElementById('ac-status');
-    acSt.title = '';
-    if (ac && ac.status === 'danificado' && isEstoque && !isView) {
-        acSt.disabled = true;
-        acSt.title = 'Danificado não reverte — apague ou substitua o equipamento';
-    }
-    document.getElementById('ac-consertado-btn')?.classList.toggle('hidden', !(ac && ['manutencao', 'danificado'].includes(ac.status) && isEstoque && !soLeitura));
-    // Localização editável só quando Em Uso ou atribuído numa unidade
-    // (equipamento novo ainda não tem lugar)
-    _acToggleLocation();
-}
-
-// Manutenção tem reversão: Consertado → volta pra Em Uso (se está numa
-// unidade) ou Disponível (se está no depósito). Danificado não reverte.
-function _consertarAc() {
-    const id = document.getElementById('ac-id').value;
-    const found = id ? _acharAcGlobal(id) : null;
-    if (!found || !['manutencao', 'danificado'].includes(found.reg.status)) return;
-    // Estava numa unidade → volta pra Em Uso lá; no depósito → Disponível
-    found.reg.status = found.unit ? 'ativo' : 'disponivel';
-    found.reg.motivoDano = '';
-    if (typeof registrarLog === 'function') registrarLog(found.reg.stockCode, 'ac', 'Ar-Condicionado consertado', found.unit ? `Voltou pra Em Uso (${found.unit.name})` : 'Voltou pra Disponível');
-    saveToStorage(); saveSettings(); renderAcs(); renderUnits();
-    if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
-    openAcModal(id, 'estoque');
-}
-
-function _toggleMotivoAc() {
-    const v = document.getElementById('ac-status')?.value;
-    document.getElementById('ac-motivo-group')?.classList.toggle('hidden', v !== 'danificado' && v !== 'manutencao');
-}
-
-function _editarAcModal() {
-    const id = document.getElementById('ac-id').value;
-    openAcModal(id, 'estoque', true);
-}
-
-// Capacidades (BTU) dos ACs — lista editável: dá pra adicionar capacidades
-// novas e excluir as que não usa. Persistida junto das Configurações.
-const AC_BTUS_DEFAULT = ['7500', '9000', '12000', '18000', '24000', '30000', '36000', '48000', '60000'];
-function _acBtus() {
-    if (!modelSettings.acBtus || !modelSettings.acBtus.length) modelSettings.acBtus = [...AC_BTUS_DEFAULT];
-    return modelSettings.acBtus;
-}
-
-function _popularAcBtus(valorAtual) {
-    const sel = document.getElementById('ac-btu');
-    if (!sel) return;
-    const btus = [..._acBtus()].sort((a, b) => Number(a) - Number(b));
-    sel.innerHTML = btus.map(b => `<option value="${b}">${Number(b).toLocaleString('pt-BR')} BTU</option>`).join('');
-    // Valor fora da lista (dado antigo) entra como opção avulsa pra não sumir
-    if (valorAtual && !btus.includes(String(valorAtual))) {
-        sel.innerHTML += `<option value="${valorAtual}">${Number(valorAtual).toLocaleString('pt-BR')} BTU</option>`;
-    }
-    sel.value = valorAtual || '12000';
-    if (!sel.value) sel.value = btus[0] || '';
-}
-
-function addAcBtu() {
-    const v = prompt('Nova capacidade (só números, em BTU — ex: 22000):');
-    if (!v) return;
-    const num = v.replace(/\D/g, '');
-    if (!num) return alert('Informe só números.');
-    const btus = _acBtus();
-    if (btus.includes(num)) return alert('Essa capacidade já está cadastrada.');
-    btus.push(num);
-    saveSettings();
-    _popularAcBtus(num);
-}
-
-function delAcBtu() {
-    const sel = document.getElementById('ac-btu');
-    const v = sel?.value;
-    if (!v) return;
-    if (!confirm(`Excluir a capacidade ${Number(v).toLocaleString('pt-BR')} BTU da lista?`)) return;
-    modelSettings.acBtus = _acBtus().filter(b => b !== v);
-    saveSettings();
-    _popularAcBtus('');
-}
-
-// Localização do AC: equipamento NOVO ainda não tem lugar — o campo só abre
-// quando o status vira Em Uso ou quando ele é atribuído numa unidade.
-function _acToggleLocation() {
-    const grupo = document.getElementById('ac-location-group');
-    if (!grupo) return;
-    const status = document.getElementById('ac-status')?.value;
-    const mostra = _acModalModo === 'unidade' || status === 'ativo';
-    grupo.classList.toggle('hidden', !mostra);
-}
-
-// Backfill: sobe os ACs já cadastrados (unidades + depósito) pra lista de
-// modelos pré-definidos das Configurações — só Marca e Modelo, sem repetir.
-function migrarModelosAc() {
-    if (!modelSettings || !Object.keys(modelSettings).length) return false;
-    if (!modelSettings.ac) modelSettings.ac = [];
-    let changed = false;
-    let mudouAc = false;
-    // Carimbo modeloMigrado: cada AC sobe seu modelo pras Configurações UMA vez.
-    // Sem isso, modelo apagado nas Configurações ressuscitava a cada load
-    // enquanto existisse AC daquele modelo — mesmo bug das licenças.
-    const adiciona = (a) => {
-        if (a.modeloMigrado) return;
-        const nome = `${a.brand || ''} ${a.model || ''}`.trim();
-        if (nome && !modelSettings.ac.includes(nome)) { modelSettings.ac.push(nome); changed = true; }
-        a.modeloMigrado = true;
-        mudouAc = true;
-    };
-    inventoryData.forEach(u => (u.acs || []).forEach(adiciona));
-    (_stockStore().acs || []).forEach(adiciona);
-    if (changed) saveSettings();
-    if (mudouAc) saveToStorage();
-    return changed || mudouAc;
-}
-
-// Backfill: mesma ideia do migrarModelosAc(), só que pros 5 tipos de
-// periférico (Impressora/Etiquetadora/Térmica/Webcam/TV) — sobe o Modelo já
-// cadastrado em cada guichê (unit[arrKey]) e no depósito (_stockStore())
-// pra lista de Modelos pré-definidos das Configurações, um por tipo.
+// Backfill dos 5 tipos de periférico (Impressora/Etiquetadora/Térmica/
+// Webcam/TV): sobe o Modelo já cadastrado em cada guichê (unit[arrKey]) e no
+// depósito (_stockStore()) pra lista de Modelos pré-definidos das
+// Configurações, um por tipo.
 function migrarModelosPerifericos() {
     if (!modelSettings || !Object.keys(modelSettings).length) return false;
     let changed = false;
@@ -2414,196 +2661,6 @@ function migrarModelosMobile() {
     return changed || mudouEstoque;
 }
 
-// Preenche o AC a partir de um modelo pré-definido (Configurações) —
-// nomes salvos como "Marca Modelo": a 1ª palavra vira a Marca, o resto o Modelo.
-function fillAcFromPreset() {
-    const idx = document.getElementById('ac-preset-select').value;
-    if (idx === '') return;
-    const nome = (modelSettings.ac || [])[idx];
-    if (!nome) return;
-    const partes = nome.trim().split(/\s+/);
-    document.getElementById('ac-brand').value = partes[0] || '';
-    document.getElementById('ac-model').value = partes.slice(1).join(' ') || '';
-}
-
-// Seletor de ACs disponíveis no estoque — usado pelo "Novo AC" da unidade
-function abrirSeletorAcDisponivel() {
-    const disponiveis = [];
-    inventoryData.forEach(unit => (unit.acs || []).forEach(a => {
-        if ((a.status || 'disponivel') === 'disponivel') disponiveis.push({ a, unit });
-    }));
-    (_stockStore().acs || []).forEach(a => {
-        if ((a.status || 'disponivel') === 'disponivel') disponiveis.push({ a, unit: null });
-    });
-    document.getElementById('periph-picker-title').innerHTML = `<i class="ph ph-snowflake"></i> Selecionar Ar-Condicionado do Estoque`;
-    const list = document.getElementById('periph-picker-list');
-    if (!disponiveis.length) {
-        list.innerHTML = '<div class="estoque-empty">Nenhum Ar-Condicionado disponível em estoque. Cadastre em Estoque → Adicionar Equipamento.</div>';
-    } else {
-        list.innerHTML = disponiveis.map(({ a, unit }) => `
-            <div class="picker-item" onclick="_escolherAcDoEstoque('${a.id}')">
-                <div class="picker-item-head"><i class="ph ph-snowflake"></i> <strong>${a.stockCode || '—'}</strong></div>
-                <div class="picker-item-sub">${`${a.brand || ''} ${a.model || ''}`.trim() || 'Sem modelo'} · ${unit ? unit.name : 'Estoque'}</div>
-            </div>`).join('');
-    }
-    document.getElementById('periph-picker-modal').classList.remove('hidden');
-}
-
-function _escolherAcDoEstoque(id) {
-    document.getElementById('periph-picker-modal').classList.add('hidden');
-    openAcModal(id, 'unidade');
-}
-
-function saveAc() {
-    const id = document.getElementById('ac-id').value;
-    const brand = document.getElementById('ac-brand').value;
-    const model = document.getElementById('ac-model').value;
-    if (!brand && !model) return alert('Informe pelo menos a marca ou modelo do AC');
-    const found = id ? _acharAcGlobal(id) : null;
-    const existing = found ? found.reg : null;
-
-    // Modo unidade: só Localização editável — move o AC escolhido do estoque
-    // pra unidade atual e marca Em Uso (ativo).
-    if (_acModalModo === 'unidade') {
-        if (!found) return;
-        const u = inventoryData.find(x => x.id === currentUnitId);
-        if (!u) return alert('Unidade atual não encontrada.');
-        existing.location = document.getElementById('ac-location').value;
-        if (existing.status === 'disponivel' || !existing.status) existing.status = 'ativo';
-        if (!found.unit || found.unit.id !== u.id) {
-            found.arr.splice(found.idx, 1);
-            if (!u.acs) u.acs = [];
-            u.acs.push(existing);
-            if (typeof registrarLog === 'function') registrarLog(existing.stockCode, 'ac', 'Ar-Condicionado atribuído', `${u.name} · ${existing.location || '—'}`, u.id);
-        }
-        saveToStorage(); saveSettings(); closeModals(); renderAcs(); renderUnits();
-        if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
-        return;
-    }
-
-    // Regras de status: AC novo SEMPRE nasce Disponível; Danificado/Manutenção
-    // exigem motivo; Em Uso só atribuindo a uma unidade; Disponível estando
-    // numa unidade = desvincular (volta pro depósito).
-    const statusAntigoAc = existing ? (existing.status || 'disponivel') : null;
-    let novoStatusAc = id ? (document.getElementById('ac-status').value || 'disponivel') : 'disponivel';
-    let motivoAc = '';
-    if (novoStatusAc === 'danificado' || novoStatusAc === 'manutencao') {
-        motivoAc = document.getElementById('ac-motivo').value.trim();
-        if (!motivoAc) return alert((novoStatusAc === 'danificado' ? 'Danificado' : 'Manutenção') + ': descreva o motivo pra concluir.');
-    }
-    if (novoStatusAc === 'ativo' && !(found && found.unit)) return alert('Pra ficar Em Uso, atribua o AC a uma unidade (Dashboard → Novo AC).');
-
-    // Modo estoque: novo AC entra no depósito (sem unidade); edição atualiza onde estiver.
-    const d = {
-        id: id || Date.now().toString(),
-        brand,
-        model,
-        btu: document.getElementById('ac-btu').value,
-        serial: document.getElementById('ac-serial').value,
-        status: novoStatusAc,
-        motivoDano: motivoAc,
-        location: document.getElementById('ac-location').value,
-        install_date: document.getElementById('ac-install-date').value,
-        last_maint: document.getElementById('ac-last-maint').value,
-        notes: document.getElementById('ac-notes').value,
-        stockCode: (existing && existing.stockCode) || _nextSerialFor(EQUIP_SERIAL_PREFIX.ac, _flattenUnitArray('acs'), 'stockCode'),
-        dataEntrada: (existing && existing.dataEntrada) ? existing.dataEntrada : new Date().toISOString()
-    };
-    if (found) {
-        found.arr[found.idx] = d;
-    } else {
-        _stockStore().acs.push(d);
-    }
-    // Disponível estando numa unidade = SAI pro depósito global (fica livre).
-    // Manutenção/Danificado FICAM na unidade (não somem de Estoque>Unidades),
-    // só marcados como quebrados — Consertar devolve pra Em Uso.
-    if (novoStatusAc === 'disponivel' && found && found.unit) {
-        d.location = '';
-        const iDx = found.arr.indexOf(d);
-        if (iDx > -1) found.arr.splice(iDx, 1);
-        _stockStore().acs.push(d);
-        if (typeof registrarLog === 'function') registrarLog(d.stockCode, 'ac', 'Ar-Condicionado desvinculado (status Disponível)', `Saiu de ${found.unit.name} — voltou pro estoque`, found.unit.id);
-    }
-    if (typeof registrarLog === 'function') {
-        if (statusAntigoAc && statusAntigoAc !== novoStatusAc) {
-            const motivoTxt = (novoStatusAc === 'danificado' || novoStatusAc === 'manutencao') ? `Motivo: ${motivoAc}` : '';
-            registrarLog(d.stockCode, 'ac', `Status alterado: ${_LABEL_STATUS(statusAntigoAc)} → ${_LABEL_STATUS(novoStatusAc)}`, `${`${d.brand} ${d.model}`.trim()}${motivoTxt ? ' · ' + motivoTxt : ''}`);
-        } else {
-            registrarLog(d.stockCode, 'ac', found ? 'Ar-Condicionado editado no Estoque' : 'Entrada de Ar-Condicionado', `${d.brand} ${d.model}`.trim());
-        }
-    }
-    saveToStorage(); saveSettings(); closeModals(); renderAcs(); renderUnits();
-    if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
-}
-
-function deleteAc(id) {
-    if (confirm('Excluir este ar-condicionado?')) {
-        const found = _acharAcGlobal(id);
-        if (found) {
-            found.arr.splice(found.idx, 1);
-            _enviarParaLixeira('ac', found.reg, `Ar-Condicionado — ${`${found.reg.brand || ''} ${found.reg.model || ''}`.trim()}`, found.reg.stockCode, found.unit ? { unitId: found.unit.id } : null);
-            if (typeof registrarLog === 'function') registrarLog(found.reg.stockCode, 'ac', 'Ar-Condicionado enviado pra lixeira', `${found.reg.brand || ''} ${found.reg.model || ''}`.trim());
-        }
-        if (typeof reindexarCodigos === 'function') reindexarCodigos();
-        saveToStorage(); saveSettings(); renderAcs(); renderUnits();
-        if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
-    }
-}
-
-// Desvincular (não apagar): o AC sai da unidade e volta pro depósito do
-// estoque como Disponível — a localização é limpa.
-function desvincularAc(id) {
-    const found = _acharAcGlobal(id);
-    if (!found) return;
-    const nome = `${found.reg.brand || ''} ${found.reg.model || ''}`.trim() || 'este ar-condicionado';
-    if (!confirm(`Desvincular ${nome}?\n\nEle volta pro estoque como Disponível (a localização é limpa).`)) return;
-    const reg = found.reg;
-    reg.location = '';
-    reg.status = 'disponivel';
-    if (found.unit) {
-        found.arr.splice(found.idx, 1);
-        _stockStore().acs.push(reg);
-        if (typeof registrarLog === 'function') registrarLog(reg.stockCode, 'ac', 'Ar-Condicionado desvinculado', `Saiu de ${found.unit.name} — voltou pro estoque`, found.unit.id);
-    }
-    saveToStorage(); saveSettings(); renderAcs(); renderUnits();
-    if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
-}
-
-function renderAcs() {
-    const tbody = document.getElementById('list-ac');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-    const unit = inventoryData.find(u => u.id === currentUnitId);
-    if (!unit || !unit.acs || unit.acs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-state"><i class="ph ph-thermometer"></i><br>Nenhum ar-condicionado cadastrado</td></tr>';
-        return;
-    }
-    unit.acs.forEach(ac => {
-        const tr = document.createElement('tr');
-        const maintClass = getAcMaintStatus(ac.last_maint);
-        const statusVal = ac.status || 'ativo';
-        const btuFormatted = ac.btu ? Number(ac.btu).toLocaleString('pt-BR') + ' BTU' : '---';
-        let maintDisplay;
-        if (ac.last_maint) {
-            const maintLabel = maintClass === 'ac-maint-overdue' ? `⚠ ${formatDate(ac.last_maint)}` : formatDate(ac.last_maint);
-            maintDisplay = `<span class="${maintClass}" title="${maintClass === 'ac-maint-overdue' ? 'Manutenção atrasada (> 1 ano)' : maintClass === 'ac-maint-warning' ? 'Manutenção próxima (> 9 meses)' : 'Em dia'}">${maintLabel}</span>`;
-        } else {
-            maintDisplay = '<span class="ac-maint-unknown">Não informada</span>';
-        }
-        tr.innerHTML = `
-            <td><strong>${ac.brand || ''}</strong>${ac.model ? ` <span style="color:#666; font-weight:normal;">${ac.model}</span>` : ''}${ac.notes ? `<div class="pass-info">${ac.notes}</div>` : ''}</td>
-            <td><span class="btu-badge">${btuFormatted}</span></td>
-            <td>${ac.location || '<span style="color:#ccc">---</span>'}</td>
-            <td><span style="font-family:monospace; font-size:0.82rem; color:#555;">${ac.serial || '<span style="color:#ccc">---</span>'}</span></td>
-            <td>${ac.install_date ? formatDate(ac.install_date) : '<span style="color:#ccc">---</span>'}</td>
-            <td>${maintDisplay}</td>
-            <td><span class="status-badge status-${statusVal}">${getStatusLabel(statusVal)}</span></td>
-            <td><div style="display:flex;gap:5px;"><button class="btn-icon" onclick="openAcModal('${ac.id}')"><i class="ph ph-pencil-simple"></i></button><button class="btn-icon" onclick="desvincularAc('${ac.id}')" title="Desvincular — devolve pro estoque como Disponível (apagar de vez, só na aba Estoque)"><i class="ph ph-arrow-u-up-left"></i></button></div></td>
-        `;
-        tbody.appendChild(tr);
-    });
-}
-
 // =============================================
 // REPORTS
 // =============================================
@@ -2616,31 +2673,18 @@ function openReport(type) {
     const theadRow = document.getElementById('report-thead-row');
     tbody.innerHTML = '';
 
-    if (type === 'unisenhas' || type === 'webcam' || type === 'tv' || type === 'mobile' || type === 'ac') {
+    if (type === 'unisenhas' || type === 'webcam' || type === 'tv' || type === 'mobile') {
         let titleText = "", col2Title = "";
         if (type === 'unisenhas') { titleText = "Localização Servidores UNISENHAS"; col2Title = "Modelo Térmica"; }
         else if (type === 'webcam') { titleText = "Localização das Webcams"; col2Title = "Modelo Webcam"; }
         else if (type === 'tv') { titleText = "Localização das TVs (Painéis)"; col2Title = "Modelo TV"; }
         else if (type === 'mobile') { titleText = "Localização dos Celulares"; col2Title = "Modelo / Info"; }
-        else if (type === 'ac') { titleText = "Localização dos Ar-Condicionados"; col2Title = "Marca / Capacidade"; }
         titleEl.textContent = titleText;
         theadRow.innerHTML = `<th>Unidade / Detalhe</th><th style="text-align:right;">${col2Title}</th>`;
         let detailedList = [];
 
         inventoryData.forEach(unit => {
-            if (type === 'ac' && unit.acs) {
-                unit.acs.forEach(ac => {
-                    detailedList.push({
-                        unitName: unit.name,
-                        compName: ac.location || 'Sem localização',
-                        model: `${ac.brand || ''} ${ac.model || ''}`.trim() || 'Sem modelo',
-                        type: 'ac',
-                        ip: ac.btu ? Number(ac.btu).toLocaleString('pt-BR') + ' BTU' : '---',
-                        status: ac.status || 'ativo'
-                    });
-                });
-            }
-            if (type !== 'mobile' && type !== 'ac' && unit.computers) {
+            if (type !== 'mobile' && unit.computers) {
                 unit.computers.forEach(c => {
                     let shouldAdd = false, model = '', connType = '', ip = '';
                     if (type === 'webcam') { if (c.per_webcam && c.per_webcam_type !== 'shared') { shouldAdd = true; model = c.per_webcam; connType = c.per_webcam_type; ip = c.ip_webcam; } }
@@ -2669,7 +2713,6 @@ function openReport(type) {
                 else if (item.type === 'hdmi') connectionInfo = '<br><small style="color:#6c757d">HDMI</small>';
                 else if (item.type === 'vga') connectionInfo = '<br><small style="color:#6c757d">VGA</small>';
                 else if (item.type === 'mobile') connectionInfo = `<br><small style="color:#007bff">${item.ip}</small>`;
-                else if (item.type === 'ac') connectionInfo = `<br><small style="color:#0d6efd;">${item.ip}</small>`;
                 else connectionInfo = '<br><small style="color:#007bff">Local</small>';
                 const statusHtml = item.status ? `<br><span class="status-badge status-${item.status}" style="font-size:0.65rem;">${getStatusLabel(item.status)}</span>` : '';
                 tr.innerHTML = `<td><strong style="color:var(--primary-color);">${item.unitName}</strong><div style="font-size:0.9rem; margin-top:2px;">${item.compName}</div></td><td style="text-align:right; vertical-align:middle;"><strong>${item.model}</strong>${connectionInfo}${statusHtml}</td>`;
@@ -2720,35 +2763,53 @@ function renderUnits() {
     inventoryData.forEach(unit => {
         const card = document.createElement('div');
         card.className = 'unit-card';
-        card.onclick = (e) => { if (!e.target.closest('button')) showComputersView(unit.id); };
+        card.onclick = (e) => {
+            if (e.target.closest('button')) return;
+            const abrir = () => showComputersView(unit.id);
+            if (window.telaCarregandoAba) telaCarregandoAba('Abrindo ' + unit.name + '...', abrir); else abrir();
+        };
         // Só conta como equipamento o guichê COM hardware vinculado —
         // guichê desvinculado (vazio) sai da contagem do card.
         const temHw = (c) => !!(c.hw_model || c.hw_cpu || c.hw_mobo || c.hw_ram || c.hw_disk || c.hw_gpu || c.hw_monitor);
         const count = unit.computers ? unit.computers.filter(temHw).length : 0;
         const mobileCount = unit.mobiles ? unit.mobiles.length : 0;
-        const acCount = unit.acs ? unit.acs.length : 0;
         const inativoCount = unit.computers ? unit.computers.filter(c => temHw(c) && (c.status || 'ativo') !== 'ativo').length : 0;
         const licCount = unit.licenses ? unit.licenses.length : 0;
         let subInfo = '';
-        if (mobileCount > 0) subInfo += `<div class="unit-sub-info"><i class="ph ph-device-mobile"></i> ${mobileCount} celular(es)</div>`;
-        if (acCount > 0) subInfo += `<div class="unit-sub-info unit-sub-ac"><i class="ph ph-thermometer"></i> ${acCount} AC(s)</div>`;
-        if (licCount > 0) subInfo += `<div class="unit-sub-info unit-sub-lic"><i class="ph ph-certificate"></i> ${licCount} licença(s)</div>`;
-        if (inativoCount > 0) subInfo += `<div class="unit-sub-info unit-sub-alert"><i class="ph ph-warning"></i> ${inativoCount} fora de operação</div>`;
+        if (mobileCount > 0) subInfo += `<span class="unit-sub-info"><i class="ph ph-device-mobile" aria-hidden="true"></i> ${mobileCount} celular(es)</span>`;
+        if (licCount > 0) subInfo += `<span class="unit-sub-info unit-sub-lic"><i class="ph ph-certificate" aria-hidden="true"></i> ${licCount} licença(s)</span>`;
+        if (inativoCount > 0) subInfo += `<span class="unit-sub-info unit-sub-alert"><i class="ph ph-warning" aria-hidden="true"></i> ${inativoCount} fora de operação</span>`;
+        // Status da unidade (Ativa / Inativa / Fechada temporariamente) — o mesmo
+        // que aparece dentro da unidade; aqui é só leitura.
+        const st = typeof _uvStatusUnidade === 'function' ? _uvStatusUnidade(unit) : 'ativa';
+        const stInfo = typeof UV_STATUS_UNIDADE !== 'undefined' ? UV_STATUS_UNIDADE[st] : { rotulo: 'Ativa', cls: 'uv-st-ativa' };
         card.innerHTML = `
-            <div class="unit-card-acts">
-                <button class="btn-icon" onclick="abrirLogsUnidade('${unit.id}')" title="Histórico desta unidade"><i class="ph ph-clock-counter-clockwise"></i></button>
-                <button class="btn-icon" onclick="editUnit('${unit.id}')"><i class="ph ph-pencil-simple"></i></button>
-                <button class="btn-icon btn-delete" onclick="deleteUnit('${unit.id}')"><i class="ph ph-trash"></i></button>
-            </div>
             <div class="unit-card-inner">
-                <h3>${unit.name}</h3>
+                <div class="unit-card-top">
+                    <span class="unit-card-ico"><i class="ph ph-buildings" aria-hidden="true"></i></span>
+                    <h3>${_uvEsc(unit.name)}</h3>
+                </div>
                 <div class="unit-card-meta">
-                    <span><i class="ph ph-desktop-tower"></i> ${count} equipamento${count !== 1 ? 's' : ''}</span>
+                    <span class="unit-card-st ${stInfo.cls}"><span class="unit-card-st-bola"></span>${stInfo.rotulo}</span>
                     ${subInfo}
+                </div>
+                <div class="unit-card-rodape">
+                    <span class="unit-card-num"><strong>${count}</strong> equipamento${count !== 1 ? 's' : ''}</span>
+                    <div class="unit-card-acts">
+                        <button class="btn-icon" onclick="abrirLogsUnidade('${unit.id}')" title="Histórico desta unidade" aria-label="Histórico desta unidade"><i class="ph ph-clock-counter-clockwise"></i></button>
+                        <button class="btn-icon" onclick="editUnit('${unit.id}')" title="Editar unidade" aria-label="Editar unidade"><i class="ph ph-pencil-simple"></i></button>
+                        <button class="btn-icon btn-delete" onclick="deleteUnit('${unit.id}')" title="Excluir unidade" aria-label="Excluir unidade"><i class="ph ph-trash"></i></button>
+                    </div>
                 </div>
             </div>`;
         grid.appendChild(card);
     });
+    // Cabeçalho da seção "Unidades" (contagem) e aviso quando não há nenhuma
+    const sub = document.getElementById('dash-unidades-sub');
+    if (sub) sub.textContent = inventoryData.length
+        ? `${inventoryData.length} unidade${inventoryData.length !== 1 ? 's' : ''} · clique em uma para ver guichês e equipamentos`
+        : '';
+    if (!inventoryData.length) grid.innerHTML = '<div class="units-vazio"><i class="ph ph-buildings" aria-hidden="true"></i>Nenhuma unidade cadastrada ainda. Use "Nova Unidade".</div>';
 }
 
 // =============================================
@@ -2920,7 +2981,7 @@ function saveMobile() {
         // atualiza o registro onde ele estiver.
         const d = {
             ...(existing || {}),
-            id: id || Date.now().toString(), model,
+            id: id || _novoId(), model,
             rom: document.getElementById('mob-rom').value,
             ram: document.getElementById('mob-ram').value,
             cpu: document.getElementById('mob-cpu').value,
@@ -3228,27 +3289,14 @@ document.addEventListener('input', (e) => {
 });
 
 // ── ESC fecha popups em hierarquia: um por tecla, sempre o mais "de cima" ──
-// Ordem: popover de filtro → sub-modais (pickers/entradas abertos por cima de
-// outros modais) → modais intermediários → modais de base → Configurações.
-const ESC_ORDEM_POPUPS = [
-    'nova-cat-modal', 'quick-add-modal', 'file-preview-modal', 'logs-modal', 'trash-modal',
-    'license-entry-modal', 'part-entry-modal', 'part-picker-modal',
-    'hw-picker-modal', 'periph-picker-modal',
-    'model-name-modal', 'mobile-model-modal', 'cat-info-modal',
-    'add-equip-chooser-modal',
-    'equip-preset-modal', 'pc-preset-modal',
-    'mobile-modal', 'ac-modal', 'license-modal',
-    'wifi-info-modal', 'wifi-modal', 'report-modal', 'unit-modal',
-    'equip-detail-modal', 'equip-modal', 'access-modal', 'all-licenses-modal',
-    'computer-modal'
-    // 'settings-modal' fica de fora de propósito: Configurações é uma PÁGINA,
-    // não popup — ESC fechar ela jogava o usuário de volta pro dashboard.
-];
+// Ordem: popover de filtro → a janela aberta por último (a pilha de
+// js/inv_janela.js sabe qual está por cima, inclusive as montadas pelo JS)
+// → Configurações. A página de Configurações fica fora da pilha de
+// propósito: é PÁGINA, não popup.
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     // Popovers pequenos têm prioridade e são fechados pelos próprios
     // handlers — aqui só cedemos a vez (senão ESC fecharia 2 coisas de uma vez).
-    if (document.getElementById('inv-row-actions')) return;
     if (document.querySelector('.acc-info-btn.open')) return;
     // Quando este handler fecha algo, NENHUM outro listener de ESC pode
     // reagir ao mesmo toque (garante exatamente 1 fechamento por tecla).
@@ -3277,11 +3325,6 @@ document.addEventListener('keydown', (e) => {
         _reabrirChooser('step1');
         consumir(); return;
     }
-    if (aberto('ac-modal') && !document.getElementById('ac-id')?.value && _acModalModo === 'estoque') {
-        document.getElementById('ac-modal').classList.add('hidden');
-        _reabrirChooser('step1');
-        consumir(); return;
-    }
     if (aberto('add-equip-chooser-modal') && aberto('add-equip-parts-step')) {
         _novoEquipamentoVoltar();
         consumir(); return;
@@ -3295,30 +3338,167 @@ document.addEventListener('keydown', (e) => {
         consumir();
         return;
     }
-    for (const id of ESC_ORDEM_POPUPS) {
-        const el = document.getElementById(id);
-        if (el && !el.classList.contains('hidden')) {
-            el.classList.add('hidden');
-            consumir();
-            return; // fecha só um por vez
-        }
+    const topo = invJanelaTopo();
+    if (topo) {
+        invFecharJanela(topo);
+        consumir();
+        return; // fecha só uma por vez: a de cima
     }
     // Página de Configurações conta como "camada": ESC fecha ela primeiro
     const settings = document.getElementById('settings-modal');
     if (settings && !settings.classList.contains('hidden')) {
-        settings.classList.add('hidden');
         consumir();
+        const fechar = () => settings.classList.add('hidden');
+        if (window.telaCarregandoAba) telaCarregandoAba('Fechando Configurações...', fechar); else fechar();
         return;
     }
+    // Já no Dashboard (Unidades): não consome — o ESC do inventario.html
+    // devolve para o menu principal. Antes este handler consumia sempre e
+    // o ESC no Dashboard não saía do Inventário.
+    const naHome = document.getElementById('units-view')?.classList.contains('active');
+    if (naHome) return;
     // Nenhum popup aberto: ESC volta pro dashboard (Unidades) — vale pra
     // qualquer tela da sidebar do Inventário.
     consumir();
-    if (typeof showUnitsView === 'function') showUnitsView();
+    const voltar = () => { if (typeof showUnitsView === 'function') showUnitsView(); };
+    if (window.telaCarregandoAba) telaCarregandoAba('Abrindo Dashboard...', voltar); else voltar();
 });
-function openUnitModal(id) { document.getElementById('unit-modal').classList.remove('hidden'); if (id) { const u = inventoryData.find(x => x.id === id); document.getElementById('unit-id').value = u.id; document.getElementById('unit-name').value = u.name; } else { document.getElementById('unit-id').value = ''; document.getElementById('unit-name').value = ''; } }
+/* ── Nomes copiados: renomear leva o nome novo junto ──────────────────
+   Algumas ligações do inventário guardam o NOME, não o id:
+     · licença da unidade → guichê (license.computer);
+     · periférico USB compartilhado → guichê de origem (comp.host_X);
+     · equipamento analítico → unidade (equip.unidade);
+     · cópias de exibição (compName/unitName nos Templates e periféricos).
+   Sem isto, renomear soltava tudo que apontava pro nome antigo. */
+function _propagarNomeGuiche(u, compId, antigo, novo) {
+    if (!u || !antigo || antigo === novo) return;
+    (u.licenses || []).forEach(l => { if (l && l.computer === antigo) l.computer = novo; });
+    (u.computers || []).forEach(c => {
+        if (!c || c.id === compId) return;
+        PERIF_TYPES.forEach(type => { if (c['host_' + type] === antigo) c['host_' + type] = novo; });
+    });
+    let settingsMudou = false;
+    (modelSettings.compPresets || []).forEach(p => {
+        if (!p) return;
+        if (p.compId === compId && p.compName !== novo) { p.compName = novo; settingsMudou = true; }
+        if (p._lastGuiche && p._lastGuiche.compId === compId) { p._lastGuiche.compName = novo; settingsMudou = true; }
+    });
+    // Periféricos com este guichê como dono — na unidade ou no depósito
+    const stock = modelSettings.stockEquip || {};
+    inventoryData.concat([stock]).forEach(dono => {
+        PERIF_TYPES.forEach(type => {
+            (dono[PERIF_ARRAY_KEY[type]] || []).forEach(reg => {
+                if (reg && reg.sourceCompId === compId && reg.sourceCompName !== novo) {
+                    reg.sourceCompName = novo;
+                    if (dono === stock) settingsMudou = true;
+                }
+            });
+        });
+    });
+    if (settingsMudou) saveSettings();
+    if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Guichê renomeado', `${antigo} → ${novo} (${u.name})`, u.id);
+}
+
+function _propagarNomeUnidade(u, antigo, novo) {
+    if (!u || !antigo || antigo === novo) return;
+    let settingsMudou = false;
+    (modelSettings.compPresets || []).forEach(p => {
+        if (!p) return;
+        if (p.unitId === u.id && p.unitName !== novo) { p.unitName = novo; settingsMudou = true; }
+        if (p._lastGuiche && p._lastGuiche.unitId === u.id) { p._lastGuiche.unitName = novo; settingsMudou = true; }
+    });
+    STOCK_EQUIP_KEYS.forEach(k => (u[k] || []).forEach(reg => { if (reg && reg.unitName === antigo) reg.unitName = novo; }));
+    if (settingsMudou) saveSettings();
+    // Equipamentos analíticos: gravados um a um, só o campo unidade
+    (equipData || []).forEach(e => {
+        if (e && e.unidade === antigo) {
+            e.unidade = novo;
+            DB.set(`itEquipamentos/${e.id}/unidade`, novo);
+        }
+    });
+}
+
+function openUnitModal(id) {
+    const u = id ? inventoryData.find(x => x.id === id) : null;
+    if (id && !u) return;   // unidade apagada por outra pessoa enquanto a tela estava aberta
+    document.getElementById('unit-modal').classList.remove('hidden');
+    document.getElementById('unit-id').value   = u ? u.id : '';
+    document.getElementById('unit-name').value = u ? u.name : '';
+    document.getElementById('unit-whatsapp').value = u ? (u.whatsapp || '') : '';
+    const t = document.getElementById('unit-modal-title');
+    if (t) t.textContent = u ? 'Editar Unidade' : 'Nova Unidade';
+}
 function editUnit(id) { openUnitModal(id); }
-function saveUnit() { const id = document.getElementById('unit-id').value; const n = document.getElementById('unit-name').value; if (!n) return alert('Nome necessário'); if (id) { inventoryData.find(u => u.id === id).name = n; } else { inventoryData.push({ id: Date.now().toString(), name: n, computers: [] }); } saveToStorage(); closeModals(); renderUnits(); }
-function deleteUnit(id) { if (confirm('Excluir esta unidade e todos os seus dados?')) { inventoryData = inventoryData.filter(u => u.id !== id); saveToStorage(); renderUnits(); } }
+
+function saveUnit() {
+    const id = document.getElementById('unit-id').value;
+    const n  = (document.getElementById('unit-name').value || '').trim().replace(/\s+/g, ' ');
+    if (!n) return alert('Nome necessário');
+    // Duas unidades com o mesmo nome confundem Estoque, relatórios e logs
+    const repetida = inventoryData.find(u => u.id !== id && (u.name || '').trim().toLowerCase() === n.toLowerCase());
+    if (repetida) return alert(`Já existe uma unidade chamada "${repetida.name}".`);
+    // WhatsApp da unidade: vale pra todos os guichês dela (tela da unidade → Geral)
+    const zap = (document.getElementById('unit-whatsapp')?.value || '').trim();
+    if (id) {
+        const u = inventoryData.find(x => x.id === id);
+        if (!u) { closeModals(); renderUnits(); return alert('Esta unidade foi apagada por outra pessoa.'); }
+        const antigo = u.name;
+        u.name = n;
+        u.whatsapp = zap;
+        if (antigo !== n) {
+            _propagarNomeUnidade(u, antigo, n);
+            if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Unidade renomeada', `${antigo} → ${n}`, id);
+        }
+    } else {
+        const nova = { id: _novoId(), name: n, computers: [], whatsapp: zap };
+        inventoryData.push(nova);
+        if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Unidade criada', n, nova.id);
+    }
+    saveToStorage(); closeModals(); renderUnits();
+    // Editada de dentro da própria unidade: título e tela nova acompanham
+    if (id && currentUnitId === id) {
+        const tit = document.getElementById('current-unit-title');
+        if (tit) tit.textContent = n;
+        _uvAgendarRender();
+    }
+    if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
+}
+
+/* Excluir unidade: antes apagava o nó inteiro da unidade — celulares e
+   periféricos que moravam nela sumiam do sistema, e os Templates ficavam
+   marcados "em uso" num guichê que não existe mais. Agora faz o mesmo que
+   Desvincular faz item a item: equipamento volta pro Estoque como Disponível;
+   só guichês, Wi-Fi e licenças da unidade são apagados. */
+function deleteUnit(id) {
+    const u = inventoryData.find(x => x.id === id);
+    if (!u) return;
+    if (!confirm(`Excluir a unidade "${u.name}"?\n\nGuichês, Wi-Fi e licenças dela são apagados.\nHardware, periféricos e celulares NÃO: voltam pro Estoque como Disponíveis.`)) return;
+
+    // Guichês: solta os Templates (e a licença deles) e devolve os periféricos
+    (u.computers || []).forEach(c => { _soltarPresetsDoComp(u, c.id); _limparGuicheCompleto(u, c); });
+    // Template marcado nesta unidade mas sem guichê válido: solta também
+    (modelSettings.compPresets || []).forEach(p => {
+        if (p && p.unitId === id) { p.unitId = ''; p.compId = ''; p.unitName = ''; p.compName = ''; }
+    });
+    // Tudo que ainda mora na unidade vai pro depósito do Estoque
+    STOCK_EQUIP_KEYS.forEach(k => {
+        const itens = (u[k] || []).filter(Boolean);
+        itens.forEach(reg => {
+            reg.status = 'disponivel';
+            if (k === 'mobiles') { reg.number = ''; reg.user = ''; reg.wa_temp = false; }
+            else { reg.manual = true; reg.sourceCompId = null; reg.sourceCompName = ''; reg.connType = ''; reg.ip = ''; reg.unitName = ''; }
+            _stockStore()[k].push(reg);
+        });
+        u[k] = [];
+    });
+
+    inventoryData = inventoryData.filter(x => x.id !== id);
+    if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Unidade excluída', `${u.name} — equipamentos devolvidos ao estoque`, id);
+    saveToStorage(); saveSettings();
+    if (currentUnitId === id) showUnitsView(); else renderUnits();
+    if (typeof updateCompPresetSelect === 'function') updateCompPresetSelect();
+    if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
+}
 function saveSettings() { 
     DB.set('itSettings', modelSettings); 
 }
@@ -3357,7 +3537,7 @@ function confirmModelModal() {
 }
 
 function addNewModel(category) {
-    const labels = { printer:'Impressora', label:'Etiquetadora', thermal:'Térmica', webcam:'Webcam', tv:'TV', ac:'Ar-Condicionado' };
+    const labels = { printer:'Impressora', label:'Etiquetadora', thermal:'Térmica', webcam:'Webcam', bio:'Leitor Biométrico', card:'Leitor de Cartão', tv:'TV' };
     openModelModal(
         `Novo Modelo — ${labels[category] || category}`,
         'Nome do Modelo',
@@ -3376,7 +3556,16 @@ function openSettings() {
     renderSettingsList();
     renderCategoriasSettings();
 }
-function checkAutoUnimed() { const webcamVal = document.getElementById('per-webcam').value; document.getElementById('plan-unimed').checked = !!(webcamVal && webcamVal !== ""); }
+// Webcam no guichê marca a autorização da Unimed sozinha (regra antiga que
+// continua valendo). A caixa agora vem do cadastro, então é achada pela key.
+function checkAutoUnimed() {
+    const webcamVal = document.getElementById('per-webcam')?.value;
+    const chk = document.querySelector('#plan-checks input[data-key="unimed"]');
+    if (!chk) return;
+    chk.checked = !!(webcamVal && webcamVal !== "");
+    // Marcou/desmarcou por fora: acerta o "Selecionar todos" e a contagem
+    if (typeof _uvSyncTodosConvenios === 'function') _uvSyncTodosConvenios();
+}
 // =============================================
 // SISTEMA DE BACKUP E RESTAURAÇÃO (COMPLETO)
 // =============================================
@@ -3391,7 +3580,8 @@ async function exportData() {
     const paths = [
         'itInventory', 'itSettings', 'itAccesses',
         'itEquipamentos', 'itCategoriasEquip',
-        'itFabricantes', 'itFornecedores', 'itTiposEquip'
+        'itFabricantes', 'itFornecedores', 'itTiposEquip',
+        'itCategoriasAcesso'
     ];
 
     const snaps = await Promise.all(
@@ -3420,7 +3610,9 @@ async function exportData() {
         categoriasEquip:  dados.itCategoriasEquip  || {},
         fabricantes:      dados.itFabricantes      || [],
         fornecedores:     dados.itFornecedores     || [],
-        tiposEquip:       dados.itTiposEquip       || []
+        tiposEquip:       dados.itTiposEquip       || [],
+        // Grupos dos Acessos (o antigo Setor/Categoria — js/inv_grupos.js)
+        categoriasAcesso: dados.itCategoriasAcesso || categoriasAcesso
     };
 
     // Contagem para informação ao usuário
@@ -3481,6 +3673,7 @@ function importData(inputElement) {
             const countFab  = (d.fabricantes  ||[]).length;
             const countFor  = (d.fornecedores ||[]).length;
             const countTip  = (d.tiposEquip   ||[]).length;
+            const countGru  = Array.isArray(d.categoriasAcesso) ? d.categoriasAcesso.length : Object.keys(d.categoriasAcesso || {}).length;
 
             const resumo = [
                 d.inventory       ? `• ${countInv} unidades/computadores` : '',
@@ -3490,7 +3683,8 @@ function importData(inputElement) {
                 d.categoriasEquip ? `• ${countCat} categorias de equipamentos` : '',
                 d.fabricantes     ? `• ${countFab} fabricantes` : '',
                 d.fornecedores    ? `• ${countFor} fornecedores` : '',
-                d.tiposEquip      ? `• ${countTip} tipos/subtipos` : ''
+                d.tiposEquip      ? `• ${countTip} tipos/subtipos` : '',
+                d.categoriasAcesso ? `• ${countGru} grupos de acessos` : ''
             ].filter(Boolean).join('\n');
 
             if (!confirm(`RESTAURAÇÃO DE BACKUP${meta}\n\nConteúdo:\n${resumo}\n\nTodos os dados atuais serão substituídos. Continuar?`)) return;
@@ -3504,6 +3698,8 @@ function importData(inputElement) {
             if (d.fabricantes)     ops.push(DB.set('itFabricantes',     d.fabricantes));
             if (d.fornecedores)    ops.push(DB.set('itFornecedores',    d.fornecedores));
             if (d.tiposEquip)      ops.push(DB.set('itTiposEquip',      d.tiposEquip));
+            // Backup antigo (sem grupos) não apaga os grupos atuais
+            if (d.categoriasAcesso) ops.push(DB.set('itCategoriasAcesso', d.categoriasAcesso));
 
             Promise.all(ops)
                 .then(() => { alert('Backup restaurado com sucesso! O sistema será reiniciado.'); window.location.reload(); })
@@ -3659,6 +3855,465 @@ globalAccessData = [];
 accessToggleStates = {};
 
 /* ══════════════════════════════════════════════════════════════
+   CONVÊNIOS
+   Eram 3 fixos no código (Unimed, Issec, Hapvida), com a bolinha e a cor
+   escritas no CSS. Agora vivem em itConvenios ({key, nome, sigla, cor}) e
+   dá pra cadastrar quantos quiser: o nome entra, a bolinha sai da primeira
+   letra dele e a cor é escolhida na hora.
+
+   Cada guichê guarda em comp.plans as KEYS dos convênios que autoriza —
+   por isso as keys dos três antigos ('unimed', 'issec', 'hapvida') são
+   mantidas na semeadura: o que já está cadastrado continua valendo.
+   ══════════════════════════════════════════════════════════════ */
+let convenios = [];
+// Vira true quando o nó itConvenios responde — antes disso, lista vazia
+// significa "ainda não carregou", não "não existe nada cadastrado".
+let _conveniosCarregado = false;
+
+// Cores prontas oferecidas no modal (a paleta livre fica no input color)
+const CORES_CONVENIO = [
+    '#00995d', '#1d4ed8', '#f97316', '#0369a1', '#0f766e',
+    '#15803d', '#a16207', '#b45309', '#b91c1c', '#9333ea',
+    '#be185d', '#7c3aed', '#0891b2', '#ca8a04', '#334155'
+];
+
+/* Equipamentos que um convênio pode EXIGIR do guichê. É o que liga a
+   autorização ao periférico: desmarcar todos os convênios que exigem um
+   tipo faz aquele equipamento voltar pro Estoque (ver _perifSemConvenio).
+   Só esses dois tipos entram na regra. */
+const PERIF_EXIGIVEIS = ['webcam', 'bio'];
+
+// Cadastro inicial. Os três primeiros REPETEM as keys antigas de propósito.
+// `exige`: Unimed atende com webcam E com leitor; Issec e Hapvida, só leitor.
+const CONVENIOS_PADRAO = [
+    { key: 'unimed',      nome: 'UNIMED',       cor: '#00995d', exige: ['webcam', 'bio'] },
+    { key: 'issec',       nome: 'ISSEC',        cor: '#1d4ed8', exige: ['bio'] },
+    { key: 'hapvida',     nome: 'HAPVIDA',      cor: '#f97316', exige: ['bio'] },
+    { key: 'saudecaixa',  nome: 'SAÚDE CAIXA',  cor: '#0369a1' },
+    { key: 'camed',       nome: 'CAMED',        cor: '#0f766e' },
+    { key: 'cassi',       nome: 'CASSI',        cor: '#15803d' },
+    { key: 'fachesf',     nome: 'FACHESF',      cor: '#a16207' },
+    { key: 'famed',       nome: 'FAMED',        cor: '#b45309' },
+    { key: 'geap',        nome: 'GEAP',         cor: '#b91c1c' },
+    { key: 'sulamerica',  nome: 'SULAMÉRICA',   cor: '#9333ea' },
+    { key: 'postalsaude', nome: 'POSTAL SAÚDE', cor: '#be185d' },
+    { key: 'amil',        nome: 'AMIL',         cor: '#7c3aed' },
+    { key: 'assefaz',     nome: 'ASSEFAZ',      cor: '#0891b2' },
+    { key: 'bradesco',    nome: 'BRADESCO',     cor: '#ca8a04' },
+    { key: 'cafaz',       nome: 'CAFAZ',        cor: '#334155' }
+];
+
+// Bolinha do convênio = primeira letra do nome (sem acento, maiúscula)
+function _siglaConvenio(nome) {
+    const limpo = String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+    return (limpo.charAt(0) || '?').toUpperCase();
+}
+
+// Key a partir do nome: minúsculas, sem acento e sem nada que não seja letra
+// ou número (os caracteres que o Firebase recusa em chave ficam de fora).
+function _keyConvenio(nome) {
+    return String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+// Semeia o cadastro com a lista padrão. Idempotente: só adiciona o que falta,
+// então convênio renomeado ou com cor trocada não volta atrás.
+function semearConvenios() {
+    // TRAVA: só semeia depois que itConvenios realmente respondeu — sem isto,
+    // o primeiro render gravaria os padrões por cima do que já existe (mesmo
+    // bug que as Categorias de Acesso tiveram).
+    if (!_conveniosCarregado) return false;
+
+    let changed = false;
+    CONVENIOS_PADRAO.forEach(p => {
+        const atual = convenios.find(c => c && c.key === p.key);
+        if (!atual) {
+            convenios.push({
+                key: p.key, nome: p.nome, sigla: _siglaConvenio(p.nome), cor: p.cor,
+                exige: p.exige || [], exigeDef: true
+            });
+            changed = true;
+            return;
+        }
+        /* Cadastro que veio de antes do campo `exige`: recebe a exigência
+           padrão UMA vez. A marca `exigeDef` é necessária porque o Firebase
+           não guarda array vazio — sem ela, convênio que o TI deixou "não
+           exige nada" voltaria a exigir a cada carga. */
+        if (!atual.exigeDef) {
+            atual.exige = p.exige || [];
+            atual.exigeDef = true;
+            changed = true;
+        }
+    });
+    // Key que algum guichê usa mas que não tem cadastro: entra com cor neutra
+    // pra não virar autorização invisível.
+    const keys = new Set(convenios.map(c => c && c.key));
+    inventoryData.forEach(u => (u.computers || []).forEach(c => {
+        (Array.isArray(c && c.plans) ? c.plans : []).forEach(k => {
+            if (!k || keys.has(k)) return;
+            convenios.push({ key: k, nome: String(k).toUpperCase(), sigla: _siglaConvenio(k), cor: '#334155', exige: [], exigeDef: true });
+            keys.add(k);
+            changed = true;
+        });
+    }));
+    if (changed) DB.set('itConvenios', convenios);
+    return changed;
+}
+
+/* Caixas de "Autorizações" do formulário do guichê. Eram 3 <label> fixos no
+   HTML; agora saem do cadastro, então convênio novo aparece aqui sozinho.
+   `marcadas` é o comp.plans do guichê (array de keys). */
+function _montarChecksConvenios(marcadas) {
+    const box = document.getElementById('plan-checks');
+    if (!box) return;
+    const sel = new Set(Array.isArray(marcadas) ? marcadas : []);
+    const lista = _conveniosOrdenados();
+    if (!lista.length) {
+        box.innerHTML = '<span class="plan-checks-vazio">Nenhum convênio cadastrado. Cadastre no Dashboard da unidade.</span>';
+        return;
+    }
+    const itens = lista.map(c => `
+        <label class="chk-item">
+            <input type="checkbox" data-key="${_uvEsc(c.key)}"${sel.has(c.key) ? ' checked' : ''} onchange="_uvSyncTodosConvenios()">
+            <span class="plan-chk-bola" style="background:${_uvEsc(c.cor || '#334155')}">${_uvEsc(c.sigla || _siglaConvenio(c.nome))}</span>
+            ${_uvEsc(c.nome)}
+        </label>`).join('');
+    box.innerHTML = `
+        <label class="chk-item plan-chk-todos" title="Marca ou desmarca todos os convênios de uma vez">
+            <input type="checkbox" id="plan-todos" onchange="_uvMarcarTodosConvenios(this.checked)">
+            <span>Selecionar todos</span>
+            <small id="plan-todos-n"></small>
+        </label>
+        <div class="plan-chk-lista">${itens}</div>`;
+    _uvSyncTodosConvenios();
+}
+
+/* "Selecionar todos" das Autorizações: clicar marcado desmarca tudo,
+   desmarcado marca tudo. */
+function _uvMarcarTodosConvenios(marcar) {
+    document.querySelectorAll('#plan-checks input[data-key]').forEach(i => { i.checked = !!marcar; });
+    _uvSyncTodosConvenios();
+}
+
+/* Mantém o "Selecionar todos" coerente com as caixas: marcar as 15 na mão
+   também liga ele, e parcial fica no estado indeterminado (tracinho). */
+function _uvSyncTodosConvenios() {
+    const itens = Array.from(document.querySelectorAll('#plan-checks input[data-key]'));
+    const marcados = itens.filter(i => i.checked).length;
+    const cont = document.getElementById('plan-todos-n');
+    if (cont) cont.textContent = `${marcados} de ${itens.length}`;
+    const todos = document.getElementById('plan-todos');
+    if (!todos) return;
+    todos.checked = itens.length > 0 && marcados === itens.length;
+    todos.indeterminate = marcados > 0 && marcados < itens.length;
+}
+
+// Lista ordenada por nome — é o que todas as telas usam.
+function _conveniosOrdenados() {
+    return convenios.filter(c => c && c.key)
+        .slice()
+        .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+}
+function _convenioPorKey(key) {
+    return convenios.find(c => c && c.key === key) || null;
+}
+/* Periféricos que o guichê TEM mas que nenhum convênio marcado exige mais.
+   A exigência vem do cadastro do convênio (campo `exige`), não de nome fixo
+   no código — convênio novo já entra na regra sozinho.
+
+   Exemplo com o cadastro padrão (Unimed exige webcam+leitor; Issec e
+   Hapvida, só leitor):
+     · desmarcar Unimed e deixar Issec → a webcam volta (só a Unimed usava),
+       o leitor fica (o Issec ainda precisa dele);
+     · desmarcar os três → o leitor volta também. */
+function _perifSemConvenio(compLike, plans) {
+    const exigidos = new Set();
+    (plans || []).forEach(k => {
+        const c = _convenioPorKey(k);
+        (Array.isArray(c && c.exige) ? c.exige : []).forEach(t => exigidos.add(t));
+    });
+    const out = [];
+    PERIF_EXIGIVEIS.forEach(type => {
+        if (exigidos.has(type)) return;
+        // Se NENHUM convênio cadastrado exige esse tipo, ele não tem nada a
+        // ver com convênio — fica onde está.
+        if (!convenios.some(c => Array.isArray(c.exige) && c.exige.includes(type))) return;
+        const modelo = compLike[PERIF_FIELD[type]] || (type === 'bio' ? compLike.bio_reader : '') || '';
+        if (!modelo) return;
+        out.push({ type, modelo });
+    });
+    return out;
+}
+
+/* O contrário de _perifSemConvenio: convênio MARCADO que exige equipamento
+   que o guichê não tem. É só aviso, não impedimento — dá pra registrar a
+   autorização antes do equipamento chegar. */
+function _perifFaltando(compLike, plans) {
+    const out = [];
+    PERIF_EXIGIVEIS.forEach(type => {
+        const temEquip = !!(compLike[PERIF_FIELD[type]] || (type === 'bio' ? compLike.bio_reader : ''));
+        if (temEquip) return;
+        const quem = (plans || []).map(k => _convenioPorKey(k))
+            .filter(c => c && Array.isArray(c.exige) && c.exige.includes(type));
+        if (!quem.length) return;
+        out.push({ type, convenios: quem });
+    });
+    return out;
+}
+
+/* ── Pop-up de aviso: autorizações x equipamento do guichê ────────
+   Fica POR CIMA do modal do guichê (o formulário continua aberto atrás,
+   porque é dele que saveComputer lê os dados). "Voltar e ajustar" só fecha
+   o aviso; "Salvar" chama saveComputer(true), que pula a checagem. */
+function _uvAvisoGuiche(faltando, devolver) {
+    // Falta de equipamento TRAVA o save; devolução só pede confirmação.
+    const bloqueado = faltando.length > 0;
+
+    const blocoFalta = !faltando.length ? '' : `
+        <div class="uv-avg-bloco uv-avg-falta">
+            <div class="uv-avg-bloco-tit"><i class="ph ph-prohibit"></i> Falta equipamento obrigatório</div>
+            ${faltando.map(f => `
+                <div class="uv-avg-item">
+                    <span class="uv-avg-item-ico"><i class="ph ${TIPO_ICON[f.type] || 'ph-plug'}"></i></span>
+                    <div class="uv-avg-item-txt">
+                        <strong>${_uvEsc(TIPO_LABEL[f.type])}</strong>
+                        <small>Exigido por ${f.convenios.map(c => `<b>${_uvEsc(c.nome)}</b>`).join(', ')} — este guichê não tem.</small>
+                    </div>
+                </div>`).join('')}
+            <p class="uv-avg-nota">Para salvar, faça uma das duas: <b>vincule o equipamento</b> em Periféricos (botão Selecionar),
+                ou <b>desmarque o convênio</b> que exige ele nas Autorizações.</p>
+        </div>`;
+
+    const blocoVolta = !devolver.length ? '' : `
+        <div class="uv-avg-bloco uv-avg-volta">
+            <div class="uv-avg-bloco-tit"><i class="ph ph-arrow-u-up-left"></i> Volta pro Estoque</div>
+            ${devolver.map(x => `
+                <div class="uv-avg-item">
+                    <span class="uv-avg-item-ico"><i class="ph ${TIPO_ICON[x.type] || 'ph-plug'}"></i></span>
+                    <div class="uv-avg-item-txt">
+                        <strong>${_uvEsc(TIPO_LABEL[x.type])} — ${_uvEsc(x.modelo)}</strong>
+                        <small>Nenhum convênio marcado neste guichê precisa mais ${x.type === 'webcam' ? 'dela' : 'dele'}.</small>
+                    </div>
+                </div>`).join('')}
+            <p class="uv-avg-nota">${bloqueado
+                ? `Quando o guichê puder ser salvo, ${devolver.length > 1 ? 'eles saem' : 'ele sai'} e ${devolver.length > 1 ? 'ficam' : 'fica'} <b>Disponível</b> no Estoque.`
+                : `Ao salvar, ${devolver.length > 1 ? 'eles saem' : 'ele sai'} do guichê e ${devolver.length > 1 ? 'ficam' : 'fica'} <b>Disponível</b> no Estoque. Dá pra vincular de novo depois.`}</p>
+        </div>`;
+
+    // Bloqueado não tem botão de salvar — a única saída é voltar e ajustar.
+    const acoes = bloqueado
+        ? `<button class="btn-primary" onclick="_uvFecharModal('uv-aviso-guiche-modal')"><i class="ph ph-arrow-left"></i> Voltar e ajustar</button>`
+        : `<button class="btn-secondary" onclick="_uvFecharModal('uv-aviso-guiche-modal')"><i class="ph ph-arrow-left"></i> Voltar e ajustar</button>
+           <button class="btn-primary" onclick="_uvConfirmarSalvarGuiche()"><i class="ph ph-arrow-u-up-left"></i> Salvar e devolver ao Estoque</button>`;
+
+    const m = invJanela({
+        id: 'uv-aviso-guiche-modal', tamanho: 'p', classe: 'uv-avg-box',
+        titulo: bloqueado ? 'Não é possível salvar' : 'Confira antes de salvar',
+        sub: bloqueado
+            ? 'Este guichê atende convênio que exige equipamento que ele não tem. Nada foi salvo.'
+            : 'As autorizações deste guichê e os equipamentos dele não estão batendo.',
+        extras: bloqueado ? '<span class="jan-etq jan-etq-erro">Bloqueado</span>' : '<span class="jan-etq">Atenção</span>',
+        fechar: "_uvFecharModal('uv-aviso-guiche-modal')",
+        conteudo: `<div class="uv-avg-body">${blocoFalta}${blocoVolta}</div>`,
+        acoes
+    });
+    m.classList.add('uv-avg-modal');   // fica por cima do modal do guichê
+}
+
+function _uvConfirmarSalvarGuiche() {
+    _uvFecharModal('uv-aviso-guiche-modal');
+    saveComputer(true);
+}
+
+/* Devolve UM periférico do guichê pro depósito do Estoque como Disponível,
+   e limpa os campos dele no guichê. Mesma mecânica de esvaziar um guichê
+   (_limparGuicheCompleto), só para um tipo. */
+function _devolverPerifParaEstoque(unit, comp, type, motivo) {
+    const arrKey = PERIF_ARRAY_KEY[type];
+    const reg = _acharPerifericoVinculado(arrKey, comp.id);
+    if (reg) {
+        reg.manual = true; reg.sourceCompId = null; reg.sourceCompName = '';
+        reg.status = 'disponivel'; reg.connType = ''; reg.ip = ''; reg.unitName = '';
+        const loc = _acharRegistroGlobal(arrKey, reg.id);
+        if (loc && loc.unit) { loc.arr.splice(loc.idx, 1); _stockStore()[arrKey].push(reg); }
+        if (typeof registrarLog === 'function') {
+            registrarLog(reg.serial, type, `${TIPO_LABEL[type]} devolvido(a) ao estoque`, motivo, unit ? unit.id : '');
+        }
+    }
+    const f = PERIF_FIELD[type];
+    comp[f] = ''; comp[f + '_type'] = ''; comp['ip_' + type] = ''; comp['host_' + type] = '';
+    if (type === 'bio') comp.bio_reader = '';   // campo legado da versão antiga
+    return reg;
+}
+
+/* Quadradinho de convênio — grade de 3 por linha. Um só desenho para as
+   duas telas: no Dashboard é botão (abre o cadastro) e mostra em quantos
+   guichês da unidade o convênio é atendido; na ficha do guichê é só
+   mostruário dos que aquele guichê atende.
+   opts: { n, off, onclick, title } */
+function _uvTileConvenio(c, opts) {
+    const o = opts || {};
+    const tag = o.onclick ? 'button' : 'div';
+    return `<${tag} class="uv-cvt${o.onclick ? ' uv-cvt-btn' : ''}${o.off ? ' uv-cvt-off' : ''}"` +
+        `${o.onclick ? ` onclick="${o.onclick}"` : ''} title="${_uvEsc(o.title || c.nome)}">
+        <span class="uv-cvt-logo" style="background:${_uvEsc(c.cor || '#334155')}">${_uvEsc(c.sigla || _siglaConvenio(c.nome))}</span>
+        <span class="uv-cvt-nome">${_uvEsc(c.nome)}</span>
+        ${o.n != null ? `<span class="uv-cvt-n${o.n ? '' : ' zero'}">${o.n}</span>` : ''}
+    </${tag}>`;
+}
+
+// Convênios que um guichê autoriza, na ordem do cadastro
+function _conveniosDoGuiche(comp) {
+    const plans = Array.isArray(comp && comp.plans) ? comp.plans : [];
+    if (!plans.length) return [];
+    return _conveniosOrdenados().filter(c => plans.includes(c.key));
+}
+
+/* ── Cadastrar / editar convênio (nome + cor) ──────────────────────
+   Chamado pelo botão "Adicionar" do card de Convênios do Dashboard. A
+   bolinha não é escolhida: sai sempre da primeira letra do nome. */
+function _uvAbrirConvenio(key) {
+    const c = key ? _convenioPorKey(key) : null;
+
+    const cor = (c && c.cor) || CORES_CONVENIO[0];
+    const exige = Array.isArray(c && c.exige) ? c.exige : [];
+    const swatches = CORES_CONVENIO.map(x =>
+        `<button type="button" class="uv-cv-sw${x === cor ? ' sel' : ''}" style="background:${x}" data-cor="${x}"
+            onclick="_uvEscolherCorConvenio('${x}')" title="${x}"></button>`).join('');
+    invJanela({
+        id: 'uv-convenio-modal', tamanho: 'p',
+        titulo: c ? 'Editar convênio' : 'Novo convênio',
+        fechar: "_uvFecharModal('uv-convenio-modal')",
+        conteudo: `
+        <input type="hidden" id="uv-cv-key" value="${_uvEsc(c ? c.key : '')}">
+        <div class="form-group">
+            <label>Nome do convênio</label>
+            <input type="text" id="uv-cv-nome" placeholder="Ex: POSTAL SAÚDE" value="${_uvEsc(c ? c.nome : '')}"
+                   oninput="_uvPreverConvenio()" autocomplete="off">
+        </div>
+        <div class="form-group">
+            <label>Cor da bolinha</label>
+            <div class="uv-cv-swatches" id="uv-cv-swatches">${swatches}</div>
+            <div class="uv-cv-cor-linha">
+                <input type="color" id="uv-cv-cor" value="${cor}" oninput="_uvPreverConvenio()">
+                <span>Escolha uma cor pronta ou personalize aqui.</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Para atender, o guichê precisa de</label>
+            <div class="checkbox-group uv-cv-exige">
+                <label class="chk-item"><input type="checkbox" id="uv-cv-webcam"${exige.includes('webcam') ? ' checked' : ''}> <i class="ph ph-webcam"></i> Webcam</label>
+                <label class="chk-item"><input type="checkbox" id="uv-cv-bio"${exige.includes('bio') ? ' checked' : ''}> <i class="ph ph-fingerprint"></i> Leitor biométrico</label>
+            </div>
+            <p class="uv-nota">Ao desmarcar este convênio num guichê, o equipamento marcado aqui volta pro Estoque —
+                mas só se nenhum outro convênio do guichê também precisar dele.</p>
+        </div>
+        <div class="form-group">
+            <label>Como vai aparecer</label>
+            <div class="uv-conv" id="uv-cv-previa"></div>
+            <p class="uv-nota">A bolinha é a primeira letra do nome — muda junto com ele.</p>
+        </div>
+        <div class="modal-actions">
+            ${c ? `<button class="btn-secondary uv-btn-perigo" onclick="_uvExcluirConvenio('${_uvJs(c.key)}')"><i class="ph ph-trash"></i> Excluir</button>` : ''}
+            <button class="btn-secondary" onclick="_uvFecharModal('uv-convenio-modal')">Cancelar</button>
+            <button class="btn-primary" onclick="_uvSalvarConvenio()"><i class="ph ph-check"></i> Salvar</button>
+        </div>`
+    });
+    _uvPreverConvenio();
+    setTimeout(() => document.getElementById('uv-cv-nome')?.focus(), 50);
+}
+
+function _uvEscolherCorConvenio(cor) {
+    const campo = document.getElementById('uv-cv-cor');
+    if (campo) campo.value = cor;
+    document.querySelectorAll('#uv-cv-swatches .uv-cv-sw')
+        .forEach(b => b.classList.toggle('sel', b.dataset.cor === cor));
+    _uvPreverConvenio();
+}
+
+// Prévia ao vivo: bolinha com a 1ª letra na cor escolhida
+function _uvPreverConvenio() {
+    const previa = document.getElementById('uv-cv-previa');
+    if (!previa) return;
+    const nome = (document.getElementById('uv-cv-nome')?.value || '').trim();
+    const cor  = document.getElementById('uv-cv-cor')?.value || CORES_CONVENIO[0];
+    previa.innerHTML =
+        `<span class="uv-conv-logo" style="background:${_uvEsc(cor)}">${_uvEsc(_siglaConvenio(nome))}</span>` +
+        `<span class="uv-conv-nome">${nome ? _uvEsc(nome) : '<i class="uv-vazio">sem nome</i>'}</span>`;
+}
+
+function _uvSalvarConvenio() {
+    const keyAtual = document.getElementById('uv-cv-key').value;
+    const nome = (document.getElementById('uv-cv-nome').value || '').trim();
+    const cor  = document.getElementById('uv-cv-cor').value || CORES_CONVENIO[0];
+    if (!nome) return alert('Informe o nome do convênio.');
+
+    const key = keyAtual || _keyConvenio(nome);
+    if (!key) return alert('O nome precisa ter pelo menos uma letra ou número.');
+
+    // Nome repetido (ignorando o próprio registro em edição)
+    const repetido = convenios.some(c => c && c.key !== keyAtual &&
+        String(c.nome || '').toLowerCase() === nome.toLowerCase());
+    if (repetido) return alert(`Já existe um convênio chamado "${nome}".`);
+    if (!keyAtual && _convenioPorKey(key)) return alert(`Já existe um convênio com esse nome.`);
+
+    // Equipamento que o guichê precisa ter pra atender este convênio
+    const exige = [];
+    if (document.getElementById('uv-cv-webcam')?.checked) exige.push('webcam');
+    if (document.getElementById('uv-cv-bio')?.checked) exige.push('bio');
+
+    const existente = keyAtual ? _convenioPorKey(keyAtual) : null;
+    if (existente) {
+        // A key NÃO muda ao renomear: é ela que os guichês guardam em plans.
+        existente.nome = nome; existente.cor = cor; existente.sigla = _siglaConvenio(nome);
+        existente.exige = exige; existente.exigeDef = true;
+    } else {
+        convenios.push({ key, nome, sigla: _siglaConvenio(nome), cor, exige, exigeDef: true });
+    }
+    DB.set('itConvenios', convenios);
+    if (typeof registrarLog === 'function') {
+        const quais = exige.map(t => TIPO_LABEL[t] || t).join(' e ');
+        registrarLog('', 'guiche', existente ? 'Convênio editado' : 'Convênio cadastrado',
+            `${nome}${quais ? ` · exige ${quais}` : ''}`);
+    }
+    _uvFecharModal('uv-convenio-modal');
+    _uvRender();
+    if (typeof renderUnits === 'function') renderUnits();
+    renderConveniosConfig();   // Configurações › Convênios mostra o mesmo cadastro
+}
+
+// Excluir tira o convênio do cadastro E a autorização dele de todo guichê —
+// sem isso o guichê ficaria com uma key que não existe mais.
+function _uvExcluirConvenio(key) {
+    const c = _convenioPorKey(key);
+    if (!c) return;
+    let usos = 0;
+    inventoryData.forEach(u => (u.computers || []).forEach(x => {
+        if (Array.isArray(x.plans) && x.plans.includes(key)) usos++;
+    }));
+    const aviso = usos
+        ? `\n\nAtenção: ${usos} guichê(s) autorizam este convênio hoje. A autorização sai deles também.`
+        : '';
+    if (!confirm(`Excluir o convênio "${c.nome}"?${aviso}`)) return;
+
+    convenios = convenios.filter(x => x && x.key !== key);
+    if (usos) {
+        inventoryData.forEach(u => (u.computers || []).forEach(x => {
+            if (Array.isArray(x.plans)) x.plans = x.plans.filter(k => k !== key);
+        }));
+        saveToStorage();
+    }
+    DB.set('itConvenios', convenios);
+    if (typeof registrarLog === 'function') {
+        registrarLog('', 'guiche', 'Convênio excluído', `${c.nome}${usos ? ` — saiu de ${usos} guichê(s)` : ''}`);
+    }
+    _uvFecharModal('uv-convenio-modal');
+    _uvRender();
+    if (typeof renderUnits === 'function') renderUnits();
+    renderConveniosConfig();   // Configurações › Convênios mostra o mesmo cadastro
+}
+
+/* ══════════════════════════════════════════════════════════════
    SETORES / CATEGORIAS DE ACESSOS
    As pastas da Gestão de Acessos eram uma lista fixa no código, sem
    como criar, renomear, excluir ou trocar cor. Agora vivem em
@@ -3720,6 +4375,58 @@ function semearCategoriasAcesso() {
     return changed;
 }
 
+/* ── Atualização única dos grupos: e-mail do administrador + descrição ──
+   Todos os grupos passam a ter lamic.ti@gmail.com como e-mail do
+   administrador, e os que estão SEM descrição ganham uma de acordo com o
+   nome (descrição já escrita fica como está).
+   Roda UMA vez só: a marca itSettings/migracoes/gruposAdminDescricao fica
+   gravada no banco e, depois dela, o que for mudado em "Editar grupo" é
+   mantido — esta função não mexe mais em nada.
+   Precisa dos três nós carregados (grupos, acessos e itSettings): sem os
+   acessos, grupos semeados a partir deles ficariam de fora; sem itSettings,
+   não dá pra saber se a marca já existe. A ordem de chegada não é garantida,
+   por isso é chamada nos três listeners. */
+const EMAIL_ADMIN_GRUPOS = 'lamic.ti@gmail.com';
+const DESCRICAO_GRUPO_PADRAO = {
+    'administrativo':            'E-mails e acessos da equipe administrativa.',
+    'biomedicos':                'E-mails e acessos dos biomédicos do laboratório.',
+    'diretoria':                 'E-mails e acessos da diretoria.',
+    'lamic viva+':               'E-mails e acessos da equipe do Lamic Viva+.',
+    'triagem coletas e vacinas': 'E-mails e acessos das equipes de triagem, coleta e vacinação.',
+    'unidade externas':          'E-mails e acessos das unidades externas.',
+    'links':                     'Sites e sistemas usados no dia a dia, com usuário e senha.',
+    'atendimento unilab':        'Links e acessos usados no atendimento UNILAB.',
+    'outros':                    'E-mails que ainda não pertencem a nenhum grupo.'
+};
+// Vira true quando o nó itAccesses responde (mesma ideia de _catAcessoCarregado)
+let _acessosCarregado = false;
+
+function _descricaoPadraoGrupo(nome) {
+    const limpo = String(nome || '').trim();
+    // "Biomédicos" e "Biomedicos" caem na mesma descrição
+    const chave = limpo.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return DESCRICAO_GRUPO_PADRAO[chave] || `E-mails e acessos do grupo ${limpo}.`;
+}
+
+function migrarGruposAdminDescricao() {
+    if (!_catAcessoCarregado || !_acessosCarregado) return false;
+    if (!modelSettings || !Object.keys(modelSettings).length) return false;   // itSettings ainda não chegou
+    if (modelSettings.migracoes && modelSettings.migracoes.gruposAdminDescricao) return false;   // já rodou
+
+    categoriasAcesso.forEach(c => {
+        c.emailAdmin = EMAIL_ADMIN_GRUPOS;
+        if (!String(c.descricao || '').trim()) c.descricao = _descricaoPadraoGrupo(c.nome);
+    });
+    // Marca na memória já, pra não rodar de novo nesta sessão; no banco, só
+    // depois que os grupos foram gravados — se a gravação falhar, tenta de
+    // novo na próxima vez que o inventário abrir.
+    modelSettings.migracoes = { ...(modelSettings.migracoes || {}), gruposAdminDescricao: true };
+    DB.set('itCategoriasAcesso', categoriasAcesso)
+        .then(() => DB.set('itSettings/migracoes/gruposAdminDescricao', true))
+        .catch(e => console.error('[migrarGruposAdminDescricao]', e));
+    return true;
+}
+
 function _corDaCategoriaAcesso(nome) {
     const c = categoriasAcesso.find(x => (x.nome || '').toLowerCase() === (nome || '').toLowerCase());
     return (c && c.cor) || '#334155';
@@ -3741,33 +4448,71 @@ function renderCategoriasAcesso() {
     const ul = document.getElementById('list-categorias-acesso');
     if (!ul) return;
     if (!categoriasAcesso.length) {
-        ul.innerHTML = '<li class="ecl-empty">Nenhum setor cadastrado ainda.</li>';
+        ul.innerHTML = '<li class="cf-vazio">Nenhum grupo cadastrado ainda.</li>';
         return;
     }
+    // Linha da lista das Configurações: selo na cor do grupo, nome, quantos acessos e ações
     ul.innerHTML = categoriasAcesso.map(c => {
         const usados = (globalAccessData || []).filter(a => (a.categoria || '') === c.nome).length;
+        const nome = _cfEsc(c.nome);
         return `
-        <li class="cat-acesso-item">
-            <span class="cat-acesso-cor-dot" style="background:${c.cor || '#334155'}"></span>
-            <span class="cat-acesso-nome">${c.nome}</span>
-            <span class="cat-acesso-count">${usados} acesso${usados !== 1 ? 's' : ''}</span>
-            <span class="cat-acesso-acts">
-                <button class="btn-icon" onclick="abrirCategoriaAcesso('${c.id}')" title="Editar setor"><i class="ph ph-pencil-simple"></i></button>
-                <button class="btn-icon btn-delete" onclick="excluirCategoriaAcesso('${c.id}')" title="Excluir setor"><i class="ph ph-trash"></i></button>
+        <li><div class="cf-row">
+            <span class="cf-selo cf-selo-cor" style="--cf-selo-cor:${_cfEsc(c.cor || '#334155')}">${_cfEsc(_cfInicial(c.nome))}</span>
+            <span class="cf-row-txt"><span class="cf-row-tit">${nome}</span><span class="cf-row-leg">${usados} acesso${usados !== 1 ? 's' : ''}</span></span>
+            <span class="cf-row-acoes">
+                <button type="button" class="cf-iconbtn" onclick="abrirCategoriaAcesso('${c.id}')" title="Editar grupo" aria-label="Editar grupo ${nome}">${_cfIcone('lapis')}</button>
+                <button type="button" class="cf-iconbtn cf-iconbtn-del" onclick="excluirCategoriaAcesso('${c.id}')" title="Excluir grupo" aria-label="Excluir grupo ${nome}">${_cfIcone('lixo')}</button>
             </span>
-        </li>`;
+        </div></li>`;
+    }).join('');
+}
+
+/* Configurações › Convênios: o MESMO cadastro (itConvenios) do card
+   "Convênios atendidos" das unidades. Editar e excluir usam os pop-ups de
+   lá (_uvAbrirConvenio / _uvExcluirConvenio), então as regras são as mesmas. */
+function renderConveniosConfig() {
+    const ul = document.getElementById('list-convenios-cfg');
+    if (!ul) return;
+    const lista = _conveniosOrdenados();
+    if (!lista.length) {
+        ul.innerHTML = '<li class="cf-vazio">Nenhum convênio cadastrado ainda.</li>';
+        return;
+    }
+    // Quantos guichês (de todas as unidades) atendem cada convênio
+    const usos = {};
+    (inventoryData || []).forEach(u => (u.computers || []).forEach(x => {
+        (Array.isArray(x && x.plans) ? x.plans : []).forEach(k => { usos[k] = (usos[k] || 0) + 1; });
+    }));
+    ul.innerHTML = lista.map(c => {
+        const n = usos[c.key] || 0;
+        const exige = (Array.isArray(c.exige) ? c.exige : []).map(t => TIPO_LABEL[t] || t).join(' e ');
+        const nome = _cfEsc(c.nome);
+        const key = _uvJs(c.key);   // mesmo escape do card do Dashboard (_uvAbrirConvenio('...'))
+        return `
+        <li><div class="cf-row">
+            <span class="cf-selo cf-selo-cor" style="--cf-selo-cor:${_cfEsc(c.cor || '#334155')}">${_cfEsc(_cfInicial(c.nome))}</span>
+            <span class="cf-row-txt"><span class="cf-row-tit">${nome}</span><span class="cf-row-leg">${n ? `${n} guichê${n !== 1 ? 's' : ''} atende${n !== 1 ? 'm' : ''}` : 'Nenhum guichê atende'}${exige ? ` · exige ${_cfEsc(exige)}` : ''}</span></span>
+            <span class="cf-row-acoes">
+                <button type="button" class="cf-iconbtn" onclick="_uvAbrirConvenio('${key}')" title="Editar convênio" aria-label="Editar convênio ${nome}">${_cfIcone('lapis')}</button>
+                <button type="button" class="cf-iconbtn cf-iconbtn-del" onclick="_uvExcluirConvenio('${key}')" title="Excluir convênio" aria-label="Excluir convênio ${nome}">${_cfIcone('lixo')}</button>
+            </span>
+        </div></li>`;
     }).join('');
 }
 
 function abrirCategoriaAcesso(id) {
     const c = id ? categoriasAcesso.find(x => x.id === id) : null;
-    document.getElementById('cat-acesso-title').textContent = c ? 'Editar Setor / Categoria' : 'Novo Setor / Categoria';
+    // Setor/Categoria agora é o GRUPO da tela de Acessos (js/inv_grupos.js)
+    document.getElementById('cat-acesso-title').textContent = c ? 'Editar grupo' : 'Novo grupo';
     document.getElementById('cat-acesso-id').value = c ? c.id : '';
     document.getElementById('cat-acesso-nome').value = c ? c.nome : '';
+    const em = document.getElementById('cat-acesso-email-admin'); if (em) em.value = c ? (c.emailAdmin || '') : '';
+    const ds = document.getElementById('cat-acesso-descricao');   if (ds) ds.value = c ? (c.descricao || '') : '';
     const cor = c ? (c.cor || '#334155') : CORES_CATEGORIA_ACESSO[0];
     document.getElementById('cat-acesso-cor').value = cor;
     _renderSwatchesCatAcesso(cor);
     document.getElementById('cat-acesso-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('cat-acesso-nome').focus(), 30);
 }
 
 function fecharCategoriaAcesso() {
@@ -3793,17 +4538,24 @@ function salvarCategoriaAcesso() {
     const id   = document.getElementById('cat-acesso-id').value;
     const nome = document.getElementById('cat-acesso-nome').value.trim();
     const cor  = document.getElementById('cat-acesso-cor').value || '#334155';
-    if (!nome) return alert('Informe o nome do setor / categoria.');
+    const emailAdmin = ((document.getElementById('cat-acesso-email-admin') || {}).value || '').trim().toLowerCase();
+    const descricao  = ((document.getElementById('cat-acesso-descricao') || {}).value || '').trim();
+    if (!nome) return alert('Informe o nome do grupo.');
+    if (emailAdmin && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAdmin)) return alert('O e-mail do administrador não é válido.');
 
     // Nome repetido (ignorando o próprio registro em edição)
     const repetido = categoriasAcesso.some(c => c.id !== id && (c.nome || '').toLowerCase() === nome.toLowerCase());
-    if (repetido) return alert(`Já existe um setor chamado "${nome}".`);
+    if (repetido) return alert(`Já existe um grupo chamado "${nome}".`);
 
+    let novoId = null;
     if (id) {
         const c = categoriasAcesso.find(x => x.id === id);
         if (!c) return;
         const nomeAntigo = c.nome;
         c.nome = nome; c.cor = cor;
+        // Campo vazio sai do registro (o Firebase não guarda string vazia à toa)
+        if (emailAdmin) c.emailAdmin = emailAdmin; else delete c.emailAdmin;
+        if (descricao)  c.descricao  = descricao;  else delete c.descricao;
         // Renomear precisa levar junto os acessos: cada acesso guarda o NOME da
         // categoria (acc.categoria), não o id — sem isto eles ficariam órfãos e
         // cairiam em "Outros".
@@ -3818,7 +4570,11 @@ function salvarCategoriaAcesso() {
             }
         }
     } else {
-        categoriasAcesso.push({ id: _novoIdCatAcesso(), nome, cor });
+        const nova = { id: _novoIdCatAcesso(), nome, cor };
+        if (emailAdmin) nova.emailAdmin = emailAdmin;
+        if (descricao)  nova.descricao  = descricao;
+        categoriasAcesso.push(nova);
+        novoId = nova.id;
         accessToggleStates[nome] = true;   // nasce fechada, como as demais
     }
 
@@ -3826,20 +4582,36 @@ function salvarCategoriaAcesso() {
     fecharCategoriaAcesso();
     renderCategoriasAcesso();
     renderAccesses();
+    // Tela de Acessos: grupo recém-criado já abre
+    if (novoId && typeof gpAposCriarGrupo === 'function') gpAposCriarGrupo(novoId);
 }
 
 function excluirCategoriaAcesso(id) {
     const c = categoriasAcesso.find(x => x.id === id);
     if (!c) return;
-    const usados = (globalAccessData || []).filter(a => (a.categoria || '') === c.nome).length;
     if ((c.nome || '').toLowerCase() === 'outros') {
-        return alert('"Outros" não pode ser excluído — é onde os acessos sem setor ficam guardados.');
+        return alert('"Outros" não pode ser excluído — é onde os acessos sem grupo ficam guardados.');
     }
-    const msg = usados
-        ? `Excluir o setor "${c.nome}"?\n\n${usados} acesso(s) estão nele e serão movidos para "Outros" — nenhum acesso é apagado.`
-        : `Excluir o setor "${c.nome}"?`;
-    if (!confirm(msg)) return;
+    // Pergunta num pop-up do sistema (antes era o confirm() do navegador);
+    // a exclusão só roda no "Sim, excluir"
+    // Aviso conta como a tela do grupo conta (sem diferenciar maiúsculas): todos acabam em "Outros"
+    const naTela = (globalAccessData || []).filter(a => String(a.categoria || '').toLowerCase() === String(c.nome || '').toLowerCase()).length;
+    const plural = naTela !== 1;
+    invConfirmar({
+        id: 'cat-acesso-excluir-modal',
+        titulo: 'Excluir grupo',
+        sub: 'Essa ação não pode ser desfeita.',
+        pergunta: `Tem certeza que deseja excluir o grupo <b>${_uvEsc(c.nome)}</b>?`,
+        aviso: naTela ? `<b>${naTela} acesso${plural ? 's' : ''}</b> ${plural ? 'estão' : 'está'} neste grupo e ${plural ? 'vão' : 'vai'} para "Outros". Nenhum acesso é apagado.` : '',
+        nota: naTela ? '' : 'O grupo está vazio: nenhum acesso é afetado.',
+        aoConfirmar: () => _excluirCategoriaAcessoConfirmado(id)
+    });
+}
 
+function _excluirCategoriaAcessoConfirmado(id) {
+    const c = categoriasAcesso.find(x => x.id === id);
+    if (!c) return;
+    const usados = (globalAccessData || []).filter(a => (a.categoria || '') === c.nome).length;
     if (usados) {
         (globalAccessData || []).forEach(a => { if (a.categoria === c.nome) a.categoria = 'Outros'; });
         DB.set('itAccesses', globalAccessData);
@@ -4070,7 +4842,7 @@ function openAccessModal(id = null) {
 function saveAccess() {
     const id = document.getElementById('access-id').value;
     const data = {
-        id: id || Date.now().toString(),
+        id: id || _novoId(),
         categoria: document.getElementById('acc-categoria').value,
         setor: document.getElementById('acc-setor').value,
         funcao: document.getElementById('acc-funcao').value,
@@ -4097,12 +4869,23 @@ function saveAccess() {
     renderAccesses(); // o eco local do Firebase é ignorado — renderiza aqui
     closeModals();
 }
+// Pergunta num pop-up do sistema (antes era o confirm() do navegador);
+// o acesso só é apagado no "Sim, excluir"
 function deleteAccess(id) {
-    if (confirm('Excluir este acesso?')) {
-        globalAccessData = globalAccessData.filter(x => x.id !== id);
-        DB.set('itAccesses', globalAccessData);
-        renderAccesses();
-    }
+    const acc = (globalAccessData || []).find(x => x.id === id);
+    const quem = acc ? (acc.setor || acc.emailCorp || acc.emailRedir || '') : '';
+    invConfirmar({
+        id: 'acc-excluir-modal',
+        titulo: 'Excluir acesso',
+        sub: 'Essa ação não pode ser desfeita.',
+        pergunta: quem ? `Tem certeza que deseja excluir o acesso de <b>${_uvEsc(quem)}</b>?` : 'Tem certeza que deseja excluir este acesso?',
+        nota: 'O acesso é apagado de vez, junto com os e-mails e as senhas dele.',
+        aoConfirmar: () => {
+            globalAccessData = globalAccessData.filter(x => x.id !== id);
+            DB.set('itAccesses', globalAccessData);
+            renderAccesses();
+        }
+    });
 }
 
 // Fecha o tooltip "i" (informação do acesso) ao clicar fora ou apertar ESC
@@ -4371,10 +5154,25 @@ function deativarNavs(btnAtivo) {
 // ── MONITOR DE PERFIL DE ALTA PRECISÃO (Substitua no final do seu inv_script.js) ──
 function sincronizarUsuarioLogado() {
     let nomeUsuario = null;
+    let nivelUsuario = null;   // "Administrador", "Técnico"... (vazio = não deu pra saber)
+
+    // 0. Sessão do login do menu principal (o Inventário abre num iframe dele):
+    //    a MESMA que pinta o card de conta de lá — nome completo e nível de verdade
+    //    (window.GT de js/login.js: GT.sessao = {nome, email, perfil}).
+    try {
+        const gtPai = window.parent && window.parent.GT;
+        const sessao = gtPai && gtPai.sessao;
+        if (sessao) {
+            nomeUsuario = String(sessao.nome || sessao.email || '').trim() || null;
+            nivelUsuario = (gtPai.PERFIL_TXT && gtPai.PERFIL_TXT[sessao.perfil]) || null;
+        }
+    } catch (e) {
+        // Ignora erros de Cross-Origin se houver instabilidade local
+    }
 
     // 1. Tenta buscar o usuário ativo na memória viva do sistema master (Compras)
     try {
-        if (window.parent && window.parent.State && window.parent.State.adminUser) {
+        if (!nomeUsuario && window.parent && window.parent.State && window.parent.State.adminUser) {
             nomeUsuario = window.parent.State.adminUser;
         }
     } catch (e) {
@@ -4412,8 +5210,10 @@ function sincronizarUsuarioLogado() {
             }
         }
 
-        if (elRole && elRole.textContent !== "Administrador") {
-            elRole.textContent = "Administrador";
+        // Nível do login; sem ele (só o nome no localStorage) fica o de sempre
+        const rotuloNivel = nivelUsuario || "Administrador";
+        if (elRole && elRole.textContent !== rotuloNivel) {
+            elRole.textContent = rotuloNivel;
         }
     } 
     // 4. FLUXO B (O AJUSTE QUE FALTAVA): Se não houver ninguém logado, reseta o painel
@@ -4689,46 +5489,37 @@ function renderCategoriasSettings() {
     list.innerHTML = '';
     const cats = Object.entries(categoriasEquip).sort(([a],[b]) => a.localeCompare(b));
     if (!cats.length) {
-        list.innerHTML = '<li class="ecl-empty">Nenhuma categoria cadastrada</li>';
+        list.innerHTML = '<li class="cf-vazio">Nenhuma categoria cadastrada.</li>';
         return;
     }
     cats.forEach(([nome, cat]) => {
         const li = document.createElement('li');
-        li.className = 'ecl-clickable';
-        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:5px 4px;border-bottom:1px solid #f1f5f9;font-size:.78rem;gap:6px;';
         li.onclick = () => openCatInfo(nome);
-        li.innerHTML = `
-            <span style="flex:1;">
-                <strong>${cat.nome}</strong>
-                <span style="color:var(--text-muted);margin-left:5px;">${cat.prefixo}</span>
-            </span>
-            <i class="ph ph-caret-right ecl-caret"></i>`;
+        // Selo = prefixo do código; legenda = subtipo
+        li.innerHTML = _cfLinhaClicavel(cat.prefixo, cat.nome, cat.subtipo);
         list.appendChild(li);
     });
 }
 
 // ── Popup de ações (Editar / Excluir) ao clicar numa linha de config ──
 // Reaproveita as funções de editar/excluir já existentes (não altera lógica).
+// Janela pequena do padrão (js/inv_janela.js): Esc e clique fora fecham por ela.
 function _closeRowActions() {
     document.getElementById('inv-row-actions')?.remove();
-    document.removeEventListener('keydown', _rowActionsEsc);
 }
-function _rowActionsEsc(e) { if (e.key === 'Escape') _closeRowActions(); }
 function openRowActions(kind, a, b, name) {
     _closeRowActions();
-    const ov = document.createElement('div');
-    ov.id = 'inv-row-actions';
-    ov.className = 'inv-ra-overlay';
-    ov.onclick = e => { if (e.target === ov) _closeRowActions(); };
-    ov.innerHTML = `<div class="inv-ra-card">
-        <div class="inv-ra-name">${name}</div>
-        <button class="inv-ra-btn" data-act="edit"><i class="ph ph-pencil-simple"></i> Editar</button>
-        <button class="inv-ra-btn del" data-act="del"><i class="ph ph-trash"></i> Excluir</button>
-    </div>`;
-    document.body.appendChild(ov);
-    ov.querySelector('[data-act="edit"]').onclick = () => { _closeRowActions(); _rowEdit(kind, a, b); };
-    ov.querySelector('[data-act="del"]').onclick  = () => { _closeRowActions(); _rowDelete(kind, a, b); };
-    document.addEventListener('keydown', _rowActionsEsc);
+    const m = invJanela({
+        id: 'inv-row-actions', tamanho: 'p',
+        titulo: name, sub: 'O que você quer fazer com este item?',
+        fechar: _closeRowActions,
+        conteudo: `<div class="inv-ra-lista">
+            <button type="button" class="inv-ra-btn" data-act="edit"><i class="ph ph-pencil-simple"></i> Editar</button>
+            <button type="button" class="inv-ra-btn del" data-act="del"><i class="ph ph-trash"></i> Excluir</button>
+        </div>`
+    });
+    m.querySelector('[data-act="edit"]').onclick = () => { _closeRowActions(); _rowEdit(kind, a, b); };
+    m.querySelector('[data-act="del"]').onclick  = () => { _closeRowActions(); _rowDelete(kind, a, b); };
 }
 function _rowEdit(kind, a, b) {
     if (kind === 'catsub') editCatSubItem(a, b);
@@ -4747,28 +5538,56 @@ function _rowDelete(kind, a, b) {
 
 // ── Modelos e Templates: master-detail (clica no tipo → vê itens + adicionar) ──
 let _selectedModelType = 'printer';
-// AC usa 'md-list-ac' (não 'list-ac') — 'list-ac' é o <tbody> do dashboard
-// da unidade; ID duplicado fazia a lista de modelos vazar pra tabela de ACs
-// da unidade e quebrar o layout a cada save.
-const _MODEL_UL = { printer:'list-printer', label:'list-label', thermal:'list-thermal', webcam:'list-webcam', tv:'list-tv', mobile:'list-mobile', ac:'md-list-ac' };
+const _MODEL_UL = { printer:'list-printer', label:'list-label', thermal:'list-thermal', webcam:'list-webcam', bio:'list-bio', card:'list-card', tv:'list-tv', mobile:'list-mobile' };
 const _MODEL_META = {
     printer:{ title:'Impressoras',   add:() => addNewModel('printer') },
     label:{   title:'Etiquetadoras', add:() => addNewModel('label') },
     thermal:{ title:'Térmicas',      add:() => addNewModel('thermal') },
     webcam:{  title:'Webcams',       add:() => addNewModel('webcam') },
+    bio:{     title:'Leitores Biométricos', add:() => addNewModel('bio') },
+    card:{    title:'Leitores de Cartão',   add:() => addNewModel('card') },
     tv:{      title:'TVs',           add:() => addNewModel('tv') },
-    mobile:{  title:'Celulares',     add:() => openInlineForm('mobile') },
-    ac:{      title:'Ar-Condicionados', add:() => addNewModel('ac') }
+    mobile:{  title:'Celulares',     add:() => openInlineForm('mobile') }
 };
 function selectModelType(type, btn) {
     _selectedModelType = type;
     Object.values(_MODEL_UL).forEach(id => document.getElementById(id)?.classList.add('hidden'));
     document.getElementById(_MODEL_UL[type])?.classList.remove('hidden');
     const t = document.getElementById('md-detail-title'); if (t) t.textContent = _MODEL_META[type].title;
-    document.querySelectorAll('.cfg-md-tab').forEach(b => b.classList.remove('active'));
-    (btn || document.querySelector(`.cfg-md-tab[data-mt="${type}"]`))?.classList.add('active');
+    // Sub-aba ativa: .active (quem já usava) + aria-current (o visual sai dele)
+    document.querySelectorAll('.cfg-md-tab').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
+    const aba = btn || document.querySelector(`.cfg-md-tab[data-mt="${type}"]`);
+    if (aba) { aba.classList.add('active'); aba.setAttribute('aria-current', 'page'); }
 }
 function addSelectedModel() { _MODEL_META[_selectedModelType].add(); }
+
+// ── Configurações: seções (controle segmentado) e sub-abas de Dados ──
+// Só trocam o que aparece na página; nenhuma regra muda.
+const CF_SECOES = {
+    modelos:      { titulo: 'Modelos e Templates',          sub: 'Os modelos que aparecem nos cadastros dos guichês.',                 dica: 'Periféricos, TVs e celulares.' },
+    equipamentos: { titulo: 'Informações dos Equipamentos', sub: 'As categorias da seção Equipamentos, com o prefixo do código.',     dica: 'Categorias e prefixos.' },
+    acessos:      { titulo: 'Grupos de Acessos',            sub: 'Os grupos dos Acessos Corporativos e quantos acessos cada um tem.', dica: 'Grupos dos acessos.' },
+    convenios:    { titulo: 'Convênios',                    sub: 'Os convênios que os guichês podem atender, com a cor e o que cada um exige.', dica: 'Nome, cor e exigências.' },
+    dados:        { titulo: 'Dados',                        sub: 'Backup, restauração e logs do inventário.',                        dica: 'Backup e logs.' }
+};
+function cfSecao(nome) {
+    const s = CF_SECOES[nome];
+    if (!s) return;
+    document.querySelectorAll('#settings-modal [data-cf-secao]').forEach(b => {
+        if (b.dataset.cfSecao === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#settings-modal [data-cf-view]').forEach(v => v.classList.toggle('hidden', v.dataset.cfView !== nome));
+    const t = document.getElementById('cf-titulo'); if (t) t.textContent = s.titulo;
+    const u = document.getElementById('cf-sub');    if (u) u.textContent = s.sub;
+    const d = document.getElementById('cf-seg-dica'); if (d) d.textContent = s.dica;
+    if (nome === 'convenios') renderConveniosConfig();   // contagem de guichês sempre atual ao abrir
+}
+function cfDados(aba) {
+    document.querySelectorAll('#settings-modal [data-cf-dados]').forEach(b => {
+        if (b.dataset.cfDados === aba) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#settings-modal [data-cf-dados-view]').forEach(v => v.classList.toggle('hidden', v.dataset.cfDadosView !== aba));
+}
 
 // ── Modal de informações da categoria (Tipo/Fabricante/Fornecedor) ──
 let _catInfoNome = null;
@@ -4912,45 +5731,191 @@ function _setTipoLockIcon(locked) {
 
 // ══════════════════════════════════════════════════════════════
 
-function handleEquipImgUpload(input) {
+/* ── Imagens do equipamento: link em vez de Base64 ──────────────────────
+   Antes a foto ia inteira (Base64) pra dentro do itEquipamentos — cada
+   leitura do nó baixava todas as fotos de todos os equipamentos. Agora:
+     1. a imagem é reduzida no navegador (lado maior 1600px, JPEG);
+     2. sobe pro Google Drive pelo mesmo Apps Script dos Documentos;
+     3. no banco fica só o LINK da imagem.
+   Se o Drive falhar, ou a imagem não abrir pelo link (arquivo sem
+   compartilhamento público), guarda a versão REDUZIDA em Base64 — bem
+   menor que antes, e a foto não se perde. Também dá pra colar um link.
+   Imagens antigas em Base64 continuam aparecendo normalmente; o botão
+   "Otimizar imagens" em Configurações converte as antigas. */
+const IMG_LADO_MAX   = 1600;
+const IMG_QUALIDADE  = 0.82;
+const IMG_LIMITE_MB  = 15;
+let _imgsEnviando = 0;   // uploads em andamento — Salvar espera por eles
+
+function _urlImagemDrive(id) { return `https://lh3.googleusercontent.com/d/${id}=w${IMG_LADO_MAX}`; }
+
+// Reduz a imagem (File, Blob ou dataURL) → dataURL JPEG
+function _comprimirImagem(origem) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+            const escala = Math.min(1, IMG_LADO_MAX / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);   // PNG transparente → fundo branco
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            if (typeof origem !== 'string') URL.revokeObjectURL(img.src);
+            resolve(c.toDataURL('image/jpeg', IMG_QUALIDADE));
+        };
+        img.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+        img.src = typeof origem === 'string' ? origem : URL.createObjectURL(origem);
+    });
+}
+
+// A imagem abre por este endereço? (link do Drive sem permissão pública não abre)
+function _imagemAbre(url, ms = 10000) {
+    return new Promise(resolve => {
+        const img = new Image();
+        const t = setTimeout(() => { img.src = ''; resolve(false); }, ms);
+        img.onload  = () => { clearTimeout(t); resolve(img.naturalWidth > 0); };
+        img.onerror = () => { clearTimeout(t); resolve(false); };
+        img.src = url;
+    });
+}
+
+// dataURL reduzido → link do Drive; se não der, devolve o próprio dataURL
+async function _guardarImagem(dataUrl, nome) {
+    try {
+        const id = await _enviarParaDrive(nome.replace(/\.[^.]+$/, '') + '.jpg', 'image/jpeg', dataUrl.split(',')[1]);
+        if (id) {
+            const url = _urlImagemDrive(id);
+            if (await _imagemAbre(url)) return url;
+            console.warn('[Imagem] Enviada ao Drive, mas o link não abre (compartilhamento). Guardando a versão reduzida.');
+        }
+    } catch (e) { console.warn('[Imagem] Falha no envio ao Drive, guardando a versão reduzida:', e); }
+    return dataUrl;
+}
+
+async function handleEquipImgUpload(input) {
     const file = input.files[0];
     if (!file) return;
     input.value = '';
 
-    if (file.size > 1 * 1024 * 1024) {
+    if (file.size > IMG_LIMITE_MB * 1024 * 1024) {
         alert('⚠️ Imagem muito grande!\n\n' +
               '"' + file.name + '" tem ' + (file.size / (1024*1024)).toFixed(2) + ' MB.\n\n' +
-              'O limite é 1 MB. Redimensione e tente novamente.');
+              'O limite é ' + IMG_LIMITE_MB + ' MB.');
         return;
     }
 
-    const reader = new FileReader();
-    reader.onload = ev => {
-        _equipImagens.push(ev.target.result);
+    // Lista do formulário aberto AGORA: se ele for fechado/trocado durante o
+    // envio, a imagem não cai no formulário de outro equipamento.
+    const alvo = _equipImagens;
+    _imgsEnviando++; _renderEquipThumbs();
+    try {
+        const reduzida = await _comprimirImagem(file);
+        alvo.push(await _guardarImagem(reduzida, file.name));
+    } catch (e) {
+        alert('Erro ao processar a imagem: ' + e.message);
+    } finally {
+        _imgsEnviando--; _renderEquipThumbs();
+        if (typeof _checkEquipChanges === 'function') _checkEquipChanges();
+    }
+}
+
+// Link do Drive colado ("…/file/d/ID/view", "open?id=ID") vira link direto de imagem
+function _normalizarLinkImagem(url) {
+    const m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([A-Za-z0-9_-]{10,})/);
+    return m ? _urlImagemDrive(m[1]) : url;
+}
+
+async function adicionarImagemPorLink() {
+    const bruto = (prompt('Cole o link da imagem (endereço da imagem ou link de compartilhamento do Google Drive):') || '').trim();
+    if (!bruto) return;
+    if (!/^https?:\/\//i.test(bruto)) return alert('O link precisa começar com http:// ou https://');
+    const url = _normalizarLinkImagem(bruto);
+    const alvo = _equipImagens;
+    _imgsEnviando++; _renderEquipThumbs();
+    const abre = await _imagemAbre(url);
+    _imgsEnviando--;
+    if (!abre) {
         _renderEquipThumbs();
-    };
-    reader.readAsDataURL(file);
+        return alert('Não foi possível abrir a imagem por esse link.\n\nSe for do Google Drive, deixe o arquivo como "Qualquer pessoa com o link".');
+    }
+    alvo.push(url);
+    _renderEquipThumbs();
+    if (typeof _checkEquipChanges === 'function') _checkEquipChanges();
 }
 
 function _renderEquipThumbs() {
     const grid = document.getElementById('equip-thumbs-grid');
     if (!grid) return;
     grid.innerHTML = '';
-    _equipImagens.forEach((b64, i) => {
+    _equipImagens.forEach((src, i) => {
         const item = document.createElement('div');
         item.className = 'equip-thumb-item';
-        item.innerHTML = `<img src="${b64}" alt="img ${i+1}">
+        item.innerHTML = `<img src="${src}" alt="img ${i+1}">
             <button class="equip-thumb-del" onclick="_removeEquipImg(${i})" title="Remover">
                 <i class="ph ph-x"></i>
             </button>`;
         grid.appendChild(item);
     });
+    // Imagens ainda sendo enviadas
+    for (let i = 0; i < _imgsEnviando; i++) {
+        const pend = document.createElement('div');
+        pend.className = 'equip-thumb-add equip-thumb-enviando';
+        pend.innerHTML = '<i class="ph ph-spinner"></i><span>Enviando...</span>';
+        grid.appendChild(pend);
+    }
     // Botão "Adicionar"
     const add = document.createElement('div');
     add.className = 'equip-thumb-add';
     add.onclick   = () => document.getElementById('equip-img-file').click();
     add.innerHTML = '<i class="ph ph-plus"></i><span>Adicionar</span>';
     grid.appendChild(add);
+    // Botão "Por link"
+    const link = document.createElement('div');
+    link.className = 'equip-thumb-add';
+    link.onclick   = adicionarImagemPorLink;
+    link.innerHTML = '<i class="ph ph-link"></i><span>Por link</span>';
+    grid.appendChild(link);
+}
+
+/* Otimizar imagens antigas: converte as fotos Base64 que já estão no banco
+   (enviadas antes desta mudança) em link do Drive — ou, se o Drive não
+   aceitar, pelo menos na versão reduzida. Grava equipamento por equipamento,
+   só o campo imagens, então não atropela quem estiver editando outra coisa. */
+async function otimizarImagensEquipamentos(btn) {
+    const alvos = equipData.filter(e => (Array.isArray(e.imagens) && e.imagens.some(s => typeof s === 'string' && s.startsWith('data:'))) || e.imagemB64);
+    if (!alvos.length) return alert('Nenhuma imagem antiga em Base64 — tudo já otimizado.');
+    if (!confirm(`${alvos.length} equipamento(s) têm imagens antigas guardadas dentro do banco.\n\nConverter agora? Pode levar alguns minutos; não feche o Inventário.`)) return;
+    const rotulo = btn ? btn.innerHTML : '';
+    let feitos = 0, imgs = 0, antes = 0, depois = 0;
+    try {
+        for (const e of alvos) {
+            if (btn) { btn.disabled = true; btn.textContent = `Otimizando ${feitos + 1}/${alvos.length}...`; }
+            const lista = Array.isArray(e.imagens) && e.imagens.length ? e.imagens : [e.imagemB64];
+            const novas = [];
+            for (const src of lista) {
+                if (typeof src !== 'string' || !src.startsWith('data:')) { novas.push(src); continue; }
+                antes += src.length;
+                let nova = src;
+                try { nova = await _guardarImagem(await _comprimirImagem(src), (e.codigo || e.nome || 'equipamento') + '-' + (novas.length + 1)); }
+                catch (err) { console.warn('[Otimizar] imagem mantida como estava:', err); }
+                // Só troca se ficou menor (link, ou Base64 reduzido de verdade)
+                if (nova.length >= src.length) nova = src;
+                depois += nova.length; imgs++;
+                novas.push(nova);
+            }
+            e.imagens = novas;
+            await DB.set(`itEquipamentos/${e.id}/imagens`, novas);
+            if (e.imagemB64) { delete e.imagemB64; await DB.remove(`itEquipamentos/${e.id}/imagemB64`); }
+            feitos++;
+        }
+        const mb = n => (n / (1024 * 1024)).toFixed(1);
+        alert(`Pronto: ${imgs} imagem(ns) em ${feitos} equipamento(s).\nTamanho no banco: ${mb(antes)} MB → ${mb(depois)} MB.`);
+        if (typeof registrarLog === 'function') registrarLog('', 'equip-analitico', 'Imagens otimizadas', `${imgs} imagem(ns), ${mb(antes)} MB → ${mb(depois)} MB`);
+    } catch (err) {
+        alert(`Parou no meio (${feitos} de ${alvos.length} concluídos): ${err.message}\nPode rodar de novo — continua de onde parou.`);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = rotulo; }
+    }
 }
 
 function _removeEquipImg(idx) {
@@ -5332,6 +6297,8 @@ function _syncPresetToComputer(preset) {
     comp.hw_disk = preset.hw_disk || '';
     comp.hw_gpu = preset.hw_gpu || '';
     comp.hw_monitor = preset.hw_monitor || '';
+    comp.hw_nic = preset.hw_nic || '';
+    comp.hw_pci = preset.hw_pci || '';
     // Tipo do guichê (contagem do dashboard) acompanha o Modelo da Máquina
     comp.type = _tipoFromModeloSpec(preset.hw_model);
     if (preset.os) comp.os = preset.os;
@@ -5435,7 +6402,7 @@ function renderEstoqueUnits() {
 }
 
 // Computadores da unidade selecionada (coluna da direita) + demais
-// equipamentos (impressoras, celulares, ACs etc.) já cadastrados nela.
+// equipamentos (impressoras, celulares etc.) já cadastrados nela.
 // Computadores + demais equipamentos da unidade selecionada.
 function renderEstoqueComps() {
     const panel = document.getElementById('estoque-comps-panel');
@@ -5490,7 +6457,7 @@ function renderEstoqueComps() {
     // Demais tipos de equipamento já cadastrados nesta unidade
     const todosOsTipos = [
         ['printer', 'printers'], ['label', 'labels'], ['thermal', 'thermals'],
-        ['webcam', 'webcams'], ['tv', 'tvs'], ['mobile', 'mobiles'], ['ac', 'acs']
+        ['webcam', 'webcams'], ['bio', 'bios'], ['card', 'cards'], ['tv', 'tvs'], ['mobile', 'mobiles']
     ];
     todosOsTipos.forEach(([type, arrKey]) => {
         const regs = unit[arrKey] || [];
@@ -5690,15 +6657,15 @@ function gerarModeloEstoque(unitId, compId, fromEstoqueView = false) {
 }
 
 // =============================================
-// ESTOQUE — Impressoras / Etiquetadoras / Térmicas / Webcams / TVs / Celulares / ACs
+// ESTOQUE — Impressoras / Etiquetadoras / Térmicas / Webcams / TVs / Celulares
 // =============================================
 
-const EQUIP_SERIAL_PREFIX = { printer: 'IMP', label: 'ETI', thermal: 'IMPT', webcam: 'CAM', tv: 'TVS', mobile: 'CEL', ac: 'ARC' };
-const PERIF_TYPES     = ['printer', 'label', 'thermal', 'webcam', 'tv'];
-const PERIF_ARRAY_KEY = { printer: 'printers', label: 'labels', thermal: 'thermals', webcam: 'webcams', tv: 'tvs' };
-const PERIF_FIELD     = { printer: 'per_printer', label: 'per_label', thermal: 'per_thermal', webcam: 'per_webcam', tv: 'per_tv' };
-const TIPO_LABEL = { printer: 'Impressora', label: 'Etiquetadora', thermal: 'Impressora Térmica', webcam: 'Webcam', tv: 'TV', mobile: 'Celular', ac: 'Ar-Condicionado' };
-const TIPO_ICON  = { printer: 'ph-printer', label: 'ph-tag', thermal: 'ph-scroll', webcam: 'ph-camera', tv: 'ph-television', mobile: 'ph-device-mobile', ac: 'ph-snowflake' };
+const EQUIP_SERIAL_PREFIX = { printer: 'IMP', label: 'ETI', thermal: 'IMPT', webcam: 'CAM', bio: 'BIO', card: 'LTC', tv: 'TVS', mobile: 'CEL' };
+const PERIF_TYPES     = ['printer', 'label', 'thermal', 'webcam', 'bio', 'card', 'tv'];
+const PERIF_ARRAY_KEY = { printer: 'printers', label: 'labels', thermal: 'thermals', webcam: 'webcams', bio: 'bios', card: 'cards', tv: 'tvs' };
+const PERIF_FIELD     = { printer: 'per_printer', label: 'per_label', thermal: 'per_thermal', webcam: 'per_webcam', bio: 'per_bio', card: 'per_card', tv: 'per_tv' };
+const TIPO_LABEL = { printer: 'Impressora', label: 'Etiquetadora', thermal: 'Impressora Térmica', webcam: 'Webcam', bio: 'Leitor Biométrico', card: 'Leitor de Cartão', tv: 'TV', mobile: 'Celular' };
+const TIPO_ICON  = { printer: 'ph-printer', label: 'ph-tag', thermal: 'ph-scroll', webcam: 'ph-camera', bio: 'ph-fingerprint', card: 'ph-credit-card', tv: 'ph-television', mobile: 'ph-device-mobile' };
 
 // ── Peças avulsas de PC (almoxarifado da Lista) ──────────────────────────
 // Cada peça é 1 item físico com código próprio; o Template de PC é montado
@@ -5710,8 +6677,28 @@ const PART_TIPOS = {
     ram:     { label: 'RAM',               prefix: 'RAM', icon: 'ph-database',      field: 'hw_ram',     multi: true  },
     disk:    { label: 'Armazenamento',     prefix: 'DSK', icon: 'ph-hard-drives',   field: 'hw_disk',    multi: true  },
     gpu:     { label: 'Placa de Vídeo',    prefix: 'GPU', icon: 'ph-cube',          field: 'hw_gpu',     multi: false },
-    monitor: { label: 'Monitor',           prefix: 'MON', icon: 'ph-monitor',       field: 'hw_monitor', multi: false }
+    // Monitor: até 2 (principal + 2º monitor), escolhidos dos Disponíveis
+    monitor: { label: 'Monitor',           prefix: 'MON', icon: 'ph-monitor',       field: 'hw_monitor', multi: true, max: 2 },
+    nic:     { label: 'Placa de Rede',     prefix: 'NIC', icon: 'ph-network',       field: 'hw_nic',     multi: false },
+    pci:     { label: 'Placa PCI',         prefix: 'PCI', icon: 'ph-cards',         field: 'hw_pci',     multi: false }
 };
+
+// partIds vazio com TODOS os tipos de peça (lista vem de PART_TIPOS: peça
+// nova entra aqui sozinha). Multi = lista; único = null.
+function _partIdsVazio() {
+    const o = {};
+    Object.entries(PART_TIPOS).forEach(([t, cfg]) => { o[t] = cfg.multi ? [] : null; });
+    return o;
+}
+// Ids de um tipo como lista, qualquer que seja o formato salvo (monitor era
+// um id só e passou a aceitar 2 — registros antigos ainda têm string).
+function _idsDoTipo(partIds, tipo) {
+    const v = partIds ? partIds[tipo] : null;
+    if (!v) return [];
+    if (Array.isArray(v)) return v.filter(Boolean);
+    if (typeof v === 'object') return Object.values(v).filter(Boolean);
+    return [v];
+}
 
 function _partsStore() {
     if (!modelSettings.parts) modelSettings.parts = {};
@@ -5737,7 +6724,7 @@ function migrarPecasDosTemplates() {
     let changed = false;
     presets.forEach(preset => {
         if (preset.partIds) return;
-        const partIds = { model: null, cpu: null, mobo: null, ram: [], disk: [], gpu: null, monitor: null };
+        const partIds = _partIdsVazio();
         let criouAlguma = false;
         Object.entries(PART_TIPOS).forEach(([tipo, cfg]) => {
             const valor = preset[cfg.field];
@@ -5804,7 +6791,7 @@ function migrarModelosMaquina() {
 function _derivarHwStringsDePecas(preset) {
     if (!preset.partIds) return;
     Object.entries(PART_TIPOS).forEach(([tipo, cfg]) => {
-        const ids = cfg.multi ? (preset.partIds[tipo] || []) : (preset.partIds[tipo] ? [preset.partIds[tipo]] : []);
+        const ids = _idsDoTipo(preset.partIds, tipo);
         const specs = ids.map(id => _acharPeca(tipo, id)?.spec).filter(Boolean);
         preset[cfg.field] = specs.join(' + ');
     });
@@ -5842,7 +6829,7 @@ function _sincronizarStatusPecas(preset, oldPartIds) {
 // ── UI de montagem do Template: escolher peças disponíveis da Lista ───────
 // Estado das peças escolhidas enquanto o modal do Template está aberto;
 // só é aplicado (status/usedBy) no Salvar.
-let _pcPresetParts = { model: null, cpu: null, mobo: null, ram: [], disk: [], gpu: null, monitor: null };
+let _pcPresetParts = _partIdsVazio();
 let _partPickerTipo = null;
 
 function abrirSeletorPeca(tipo) {
@@ -5874,6 +6861,9 @@ function _escolherPeca(id) {
     const cfg = PART_TIPOS[tipo];
     if (cfg.multi) {
         const arr = _pcPresetParts[tipo];
+        if (!arr.includes(id) && cfg.max && arr.length >= cfg.max) {
+            return alert(`${cfg.label}: no máximo ${cfg.max}. Retire um antes de escolher outro.`);
+        }
         if (arr.includes(id)) arr.splice(arr.indexOf(id), 1); else arr.push(id);
         _renderPecasDoTemplate();
         abrirSeletorPeca(tipo); // multi: modal fica aberto pra escolher mais
@@ -5958,7 +6948,7 @@ function _removerPecaMulti(tipo, id) {
 // todos presentes e nenhuma peça danificada/em manutenção.
 function _faltasDoTemplate(p) {
     const faltas = [];
-    const ids = (t) => PART_TIPOS[t].multi ? (p.partIds?.[t] || []) : (p.partIds?.[t] ? [p.partIds[t]] : []);
+    const ids = (t) => _idsDoTipo(p.partIds, t);
     ['model', 'cpu', 'mobo', 'ram', 'disk'].forEach(t => {
         if (!ids(t).length) faltas.push(`${PART_TIPOS[t].label} — faltando`);
     });
@@ -5981,7 +6971,7 @@ function _recalcularStatusTemplate(preset) {
     const un = inventoryData.find(u => u.id === preset.unitId);
     const cp = un && (un.computers || []).find(c => c.id === preset.compId);
     if (!cp) return;
-    const idsOf = (t) => PART_TIPOS[t].multi ? (preset.partIds?.[t] || []) : (preset.partIds?.[t] ? [preset.partIds[t]] : []);
+    const idsOf = (t) => _idsDoTipo(preset.partIds, t);
     // Peças principais obrigatórias em falta → PC Inativo
     const faltando = [];
     ['model', 'cpu', 'mobo', 'ram', 'disk'].forEach(t => { if (!idsOf(t).length) faltando.push(PART_TIPOS[t].label); });
@@ -6023,7 +7013,7 @@ function _desvincularTemplateDoGuiche(preset, motivo) {
     // Limpa SÓ o hardware do guichê (Modelo de PC) — periféricos ficam, guichê
     // continua cadastrado (não é apagado).
     if (comp) {
-        ['hw_model', 'hw_cpu', 'hw_mobo', 'hw_ram', 'hw_disk', 'hw_gpu', 'hw_monitor', 'os', 'os_arch',
+        ['hw_model', 'hw_cpu', 'hw_mobo', 'hw_ram', 'hw_disk', 'hw_gpu', 'hw_monitor', 'hw_nic', 'hw_pci', 'os', 'os_arch',
          'access_pc_pass', 'access_any_id', 'access_any_pass', 'access_rdp_user', 'access_rdp_pass', 'license'].forEach(f => comp[f] = '');
         comp.status = 'ativo'; comp.type = 'desktop';
     }
@@ -6157,7 +7147,8 @@ function abrirLixeira(categoria) {
     _trashModalFiltro = categoria || null;
     const titleEl = document.getElementById('trash-modal-title');
     if (titleEl) {
-        titleEl.innerHTML = `<i class="ph ph-trash"></i> ${_TRASH_TITULOS[categoria] || 'Lixeira'} <span style="font-weight:400;color:#94a3b8;font-size:.72rem;">(itens ficam 30 dias antes de sumir de vez)</span>`;
+        // O aviso dos 30 dias fica no subtítulo fixo do topo (inventario.html)
+        titleEl.textContent = _TRASH_TITULOS[categoria] || 'Lixeira';
     }
     const body = document.getElementById('trash-modal-body');
     // Sem categoria (botão de Estoque) mostra tudo, MENOS equipamentos — essa
@@ -6292,17 +7283,6 @@ function restaurarDaLixeira(trashId) {
             item.status = 'disponivel'; item.number = ''; item.user = '';
             _stockStore().mobiles.push(item);
         }
-    } else if (t.categoria === 'ac') {
-        item.stockCode = _nextSerialFor(EQUIP_SERIAL_PREFIX.ac, _flattenUnitArray('acs'), 'stockCode');
-        const un = meta.unitId ? inventoryData.find(u => u.id === meta.unitId) : null;
-        if (un) {
-            if (!un.acs) un.acs = [];
-            un.acs.push(item);
-            voltouProLugar = true;
-        } else {
-            item.status = 'disponivel'; item.location = '';
-            _stockStore().acs.push(item);
-        }
     } else if (t.categoria.startsWith('periph:')) {
         const type = t.categoria.split(':')[1];
         const arrKey = PERIF_ARRAY_KEY[type];
@@ -6392,12 +7372,11 @@ function reindexarCodigos() {
     Object.entries(PART_TIPOS).forEach(([t, cfg]) => {
         if (_reindexFamilia(_partsStore()[t], cfg.prefix, 'serial', true)) changed = true;
     });
-    // Periféricos, celulares, ACs (espalhados por unidades + depósito)
+    // Periféricos e celulares (espalhados por unidades + depósito)
     PERIF_TYPES.forEach(type => {
         if (_reindexFamilia(_flattenUnitArray(PERIF_ARRAY_KEY[type]), EQUIP_SERIAL_PREFIX[type], 'serial', true)) changed = true;
     });
     if (_reindexFamilia(_flattenUnitArray('mobiles'), EQUIP_SERIAL_PREFIX.mobile, 'serial', true)) changed = true;
-    if (_reindexFamilia(_flattenUnitArray('acs'), EQUIP_SERIAL_PREFIX.ac, 'stockCode', true)) changed = true;
     // Licenças do depósito
     if (_reindexFamilia(_stockLicenses(), 'LIC', 'serial', true)) changed = true;
     if (changed) { saveSettings(); saveToStorage(); }
@@ -6409,6 +7388,8 @@ function reindexarCodigos() {
 // em itLogs com quem fez (nome + se é administrador), quando e o quê.
 // ══════════════════════════════════════════════════════════════
 let invLogs = [];
+let _logChaves = [];     // chave no Firebase de cada item de invLogs (mesma ordem)
+const LOGS_MAX = 2000;
 
 function _usuarioAtual() {
     let nome = null;
@@ -6429,7 +7410,7 @@ function _usuarioAtual() {
 // então as chamadas antigas (sem ele) continuam funcionando exatamente igual.
 function registrarLog(equipCode, tipo, acao, detalhe, unitId) {
     const u = _usuarioAtual();
-    invLogs.unshift({
+    const log = {
         ts: new Date().toISOString(),
         user: u.nome,
         admin: u.admin,
@@ -6438,9 +7419,20 @@ function registrarLog(equipCode, tipo, acao, detalhe, unitId) {
         acao: acao || '',
         detalhe: detalhe || '',
         unitId: unitId || null
-    });
-    if (invLogs.length > 2000) invLogs.length = 2000; // não cresce pra sempre
-    DB.set('itLogs', invLogs);
+    };
+    // Grava SÓ este log, na chave dele. Antes o array inteiro era regravado
+    // a cada log (e o unshift deslocava as 2000 posições): dois logs ao mesmo
+    // tempo, de pessoas diferentes, e um sumia.
+    const chave = 'l' + _novoId();
+    invLogs.unshift(log);
+    _logChaves.unshift(chave);
+    DB.set('itLogs/' + chave, log);
+    // Não cresce pra sempre: passou de 2000, apaga os mais antigos
+    while (invLogs.length > LOGS_MAX) {
+        invLogs.pop();
+        const velha = _logChaves.pop();
+        if (velha) DB.remove('itLogs/' + velha);
+    }
 }
 
 /* ── Seção de origem de cada log ─────────────────────────────────────────
@@ -6459,7 +7451,7 @@ function _secaoDoLog(l) {
     if (fixa) return fixa;
     if (_LOG_RE_UNIDADE.test(l.acao || '')) return 'dashboard';   // entrou/saiu de um guichê
     // Todo o resto é movimento DENTRO do Estoque: Templates de PC, celulares,
-    // ACs, periféricos, licenças — cada equipamento de lá, como pedido.
+    // Periféricos, celulares, licenças — cada equipamento de lá, como pedido.
     return 'estoque';
 }
 
@@ -6776,7 +7768,7 @@ function _salvarEntradaLicenca() {
 
 // Depósito global do estoque: equipamento novo entra AQUI (sem unidade) e só
 // ganha unidade quando for vinculado a um Guichê/Unidade. Vive em itSettings.
-const STOCK_EQUIP_KEYS = ['printers', 'labels', 'thermals', 'webcams', 'tvs', 'mobiles', 'acs'];
+const STOCK_EQUIP_KEYS = ['printers', 'labels', 'thermals', 'webcams', 'bios', 'cards', 'tvs', 'mobiles'];
 function _stockStore() {
     if (!modelSettings.stockEquip) modelSettings.stockEquip = {};
     STOCK_EQUIP_KEYS.forEach(k => { if (!modelSettings.stockEquip[k]) modelSettings.stockEquip[k] = []; });
@@ -6793,7 +7785,7 @@ function _flattenUnitArray(key) {
 }
 
 // Traduz os 2 vocabulários de status já usados no app (ativo/manutencao/inativo
-// dos PCs e ACs; em_uso/manutencao/sem_uso dos demais periféricos) pro
+// dos PCs; em_uso/manutencao/sem_uso dos demais periféricos) pro
 // semáforo de 3 cores.
 function _statusToLed(status) {
     if (status === 'disponivel') return 'azul';
@@ -6971,38 +7963,19 @@ function migrarCodigosCelular() {
     return changed;
 }
 
-// Backfill: garante que todo AC já cadastrado tenha um Código de Estoque
-// (ARC-########) — NÃO mexe no campo `serial` do AC (número de série do
-// fabricante, digitado pelo usuário); usa um campo separado `stockCode`.
-function migrarStockCodeAcs() {
-    if (!inventoryData.length) return false;
-    let changed = false;
-    const all = _flattenUnitArray('acs');
-    inventoryData.forEach(u => {
-        (u.acs || []).forEach(a => {
-            if (!new RegExp(`^${EQUIP_SERIAL_PREFIX.ac}-\\d{8}$`).test(a.stockCode || '')) {
-                a.stockCode = _nextSerialFor(EQUIP_SERIAL_PREFIX.ac, all, 'stockCode');
-                changed = true;
-            }
-        });
-    });
-    return changed;
-}
-
-// Card compartilhado do Estoque pra Impressora/Etiquetadora/Térmica/Webcam/TV/Celular/AC
+// Card compartilhado do Estoque pra Impressora/Etiquetadora/Térmica/Webcam/TV/Celular
 function _renderEquipCard(reg, type, unit, soLeitura = false) {
     const dotClass = _ledToDotClass(_statusToLed(reg.status));
-    const serial = type === 'ac' ? reg.stockCode : reg.serial;
-    const titulo = type === 'ac' ? `${reg.brand || ''} ${reg.model || ''}`.trim() : (reg.model || '');
+    const serial = reg.serial;
+    const titulo = reg.model || '';
     const localizacao = unit
-        ? unit.name + (reg.sourceCompName ? ' · ' + reg.sourceCompName : (type === 'ac' && reg.location ? ' · ' + reg.location : ''))
+        ? unit.name + (reg.sourceCompName ? ' · ' + reg.sourceCompName : '')
         : 'Estoque';
     const unitId = unit ? unit.id : '';
     // soLeitura (Gráfico): abre em visualização sem lápis e sem lixeira —
     // edição e exclusão são pela Lista
     let clickAction, delAction;
     if (type === 'mobile') { clickAction = `_openMobileFromEstoque('${unitId}','${reg.id}',${soLeitura})`; delAction = `_deleteMobileFromEstoque('${unitId}','${reg.id}')`; }
-    else if (type === 'ac') { clickAction = `_openAcFromEstoque('${unitId}','${reg.id}',${soLeitura})`; delAction = `_deleteAcFromEstoque('${unitId}','${reg.id}')`; }
     else { clickAction = `openEquipPresetModal('${type}','${unitId}','${reg.id}',false,${soLeitura})`; delAction = `_deleteEquipRegistro('${type}','${unitId}','${reg.id}')`; }
     return `
     <div class="estoque-modelo-card${soLeitura ? ' card-grafico' : ''}" onclick="${clickAction}" title="${soLeitura ? 'Visualização (somente leitura — editar é pela Lista)' : 'Clique para ver / editar'}">
@@ -7030,7 +8003,7 @@ function _renderEquipCard(reg, type, unit, soLeitura = false) {
 // 3- vinculado a um guichê → status do guichê
 // 4- completo e livre → azul (disponível)
 function _dotLedTemplate(preset) {
-    const idsOf = (t) => PART_TIPOS[t].multi ? (preset.partIds?.[t] || []) : (preset.partIds?.[t] ? [preset.partIds[t]] : []);
+    const idsOf = (t) => _idsDoTipo(preset.partIds, t);
     let temDefeito = false;
     Object.keys(PART_TIPOS).forEach(t => idsOf(t).forEach(id => {
         const pc = _acharPeca(t, id);
@@ -7091,7 +8064,7 @@ function abrirInfoTemplate(idx) {
     // Peças montadas
     const pecasHtml = [];
     Object.entries(PART_TIPOS).forEach(([t, cfg]) => {
-        const ids = cfg.multi ? (p.partIds?.[t] || []) : (p.partIds?.[t] ? [p.partIds[t]] : []);
+        const ids = _idsDoTipo(p.partIds, t);
         ids.forEach(pid => {
             const pc = _acharPeca(t, pid);
             if (!pc) return;
@@ -7129,7 +8102,7 @@ function abrirInfoTemplate(idx) {
 }
 
 // Catálogo único — TODOS os equipamentos de TODAS as unidades juntos
-// (PCs + Impressoras/Etiquetadoras/Térmicas/Webcams/TVs + Celulares + ACs).
+// (PCs + Impressoras/Etiquetadoras/Térmicas/Webcams/TVs + Celulares).
 // Coleta os PCs (Modelos de compPresets) que passam pelo filtro de Status —
 // reaproveitado pelo Gráfico (1 card por PC) e pela Lista (6 linhas de
 // componente por PC). Filtro de Status olha o status do computador de
@@ -7148,12 +8121,12 @@ function _coletarPcsFiltrados(statusFiltro) {
     });
 }
 
-// Coleta os registros de Impressora/Etiquetadora/Térmica/Webcam/TV/Celular/AC
+// Coleta os registros de Impressora/Etiquetadora/Térmica/Webcam/TV/Celular
 // que passam pelos filtros de Tipo e Status — reaproveitado pelo Gráfico e pela Lista.
 function _coletarPerifericosMobileAc(tipoFiltro, statusFiltro) {
     const todosOsTipos = [
         ['printer', 'printers'], ['label', 'labels'], ['thermal', 'thermals'],
-        ['webcam', 'webcams'], ['tv', 'tvs'], ['mobile', 'mobiles'], ['ac', 'acs']
+        ['webcam', 'webcams'], ['bio', 'bios'], ['card', 'cards'], ['tv', 'tvs'], ['mobile', 'mobiles']
     ];
     const tiposParaMostrar = tipoFiltro === 'todos' ? todosOsTipos : todosOsTipos.filter(([type]) => type === tipoFiltro);
     const out = [];
@@ -7174,7 +8147,7 @@ function _coletarPerifericosMobileAc(tipoFiltro, statusFiltro) {
 let _graficoBusca = '';
 /* Conta por cor do semáforo respeitando o TIPO filtrado no Gráfico, usando as
    mesmas fontes que montam os cards — Templates de PC, periféricos/celulares/
-   ACs e licenças. Sempre ignora o filtro de status: os números mostram a
+   celulares e licenças. Sempre ignora o filtro de status: os números mostram a
    composição completa daquele tipo, que é o que o usuário clica pra filtrar. */
 function _contarPorLedGrafico(tipoFiltro) {
     const c = { azul: 0, verde: 0, amarelo: 0, vermelho: 0 };
@@ -7222,8 +8195,7 @@ function renderEstoqueCatalogo() {
 
     if (tipoFiltro !== 'pc' && tipoFiltro !== 'licenca') {
         _coletarPerifericosMobileAc(tipoFiltro, statusFiltro).forEach(({ type, reg, unit }) => {
-            const codigo = type === 'ac' ? reg.stockCode : reg.serial;
-            if (!bate(codigo, reg.model, reg.brand, unit ? unit.name : 'Estoque')) return;
+            if (!bate(reg.serial, reg.model, reg.brand, unit ? unit.name : 'Estoque')) return;
             cards.push({ led: _statusToLed(reg.status), html: _renderEquipCard(reg, type, unit, true) });
         });
     }
@@ -7368,11 +8340,10 @@ function _coletarLinhasLista() {
 
     if (tipoFiltro !== 'pc') {
         _coletarPerifericosMobileAc(tipoFiltro, statusFiltro).forEach(({ type, reg }) => {
-            const especificacao = type === 'ac' ? `${reg.brand || ''} ${reg.model || ''}`.trim() : (reg.model || '');
-            const codigo = type === 'ac' ? reg.stockCode : reg.serial;
+            const especificacao = reg.model || '';
+            const codigo = reg.serial;
             let onClick, onDelete;
             if (type === 'mobile') { onClick = `openMobileModal('${reg.id}','estoque')`; onDelete = `deleteMobile('${reg.id}')`; }
-            else if (type === 'ac') { onClick = `openAcModal('${reg.id}','estoque')`; onDelete = `deleteAc('${reg.id}')`; }
             else { onClick = `openEquipPresetModal('${type}','','${reg.id}')`; onDelete = `_deleteEquipRegistro('${type}','','${reg.id}')`; }
             out.push({
                 icon: TIPO_ICON[type], label: TIPO_LABEL[type], codigo,
@@ -7510,13 +8481,13 @@ function repararLicencasDuplicadasEstoque() {
 }
 
 // Reparo unificado dos DEMAIS dados — mesmos padrões de erro das licenças:
-// duplicatas por código (peças/celulares/ACs) e referências quebradas
+// duplicatas por código (peças/celulares) e referências quebradas
 // (template apontando pra peça/licença apagada; peça presa a template que
 // não existe mais). Idempotente, roda no carregamento.
 function repararReferenciasQuebradas() {
     let changed = false;
 
-    // 1. Duplicatas por código: peças por tipo, celulares e ACs
+    // 1. Duplicatas por código: peças por tipo e celulares
     const dedup = (itens, campo, onDescartar) => {
         const vistos = {};
         const remover = [];
@@ -7564,7 +8535,6 @@ function repararReferenciasQuebradas() {
         return out;
     };
     dedup(coletaGlobal('mobiles'), 'serial');
-    dedup(coletaGlobal('acs'), 'stockCode');
 
     // 2. Template apontando pra peça apagada — partIds pendurado
     (modelSettings.compPresets || []).forEach(p => {
@@ -8138,12 +9108,10 @@ function _deleteEquipRegistro(type, unitId, regId) {
     if (typeof _refreshEstoquePanel === 'function') _refreshEstoquePanel();
 }
 
-// Wrappers pra abrir/apagar Celular ou AC a partir do Estoque — os registros
-// são achados globalmente (unidade OU depósito), sem depender da unidade atual.
+// Wrappers pra abrir/apagar Celular a partir do Estoque — os registros são
+// achados globalmente (unidade OU depósito), sem depender da unidade atual.
 function _openMobileFromEstoque(unitId, id, soLeitura = false) { openMobileModal(id, 'estoque', false, soLeitura); }
 function _deleteMobileFromEstoque(unitId, id) { deleteMobile(id); }
-function _openAcFromEstoque(unitId, id, soLeitura = false) { openAcModal(id, 'estoque', false, soLeitura); }
-function _deleteAcFromEstoque(unitId, id) { deleteAc(id); }
 
 // ── "Adicionar Equipamento" — chooser que roteia pro formulário que já
 // existe de cada tipo (nenhum formulário novo é criado aqui). ──────────────
@@ -8187,11 +9155,10 @@ function _novoEquipamentoEscolher(tipo) {
         openEquipPresetModal(tipo, null, null);
         return;
     }
-    // Celular/AC: entram direto no depósito do estoque (sem unidade) — a
-    // unidade só é definida quando forem atribuídos lá no dashboard.
+    // Celular: entra direto no depósito do estoque (sem unidade) — a unidade
+    // só é definida quando for atribuído lá no dashboard.
     document.getElementById('add-equip-chooser-modal')?.classList.add('hidden');
     if (tipo === 'mobile') openMobileModal(null, 'estoque');
-    else if (tipo === 'ac') openAcModal(null, 'estoque');
 }
 
 function _novoEquipamentoVoltar() {
@@ -8424,7 +9391,7 @@ function _salvarEntradaPeca() {
         peca.spec = spec;
         (modelSettings.compPresets || []).forEach(p => {
             if (!p.partIds) return;
-            const usa = PART_TIPOS[tipo].multi ? (p.partIds[tipo] || []).includes(pecaId) : p.partIds[tipo] === pecaId;
+            const usa = _idsDoTipo(p.partIds, tipo).includes(pecaId);
             if (usa) { _derivarHwStringsDePecas(p); if (typeof _syncPresetToComputer === 'function') _syncPresetToComputer(p); }
         });
         if (typeof registrarLog === 'function') {
@@ -8645,8 +9612,9 @@ function saveEquipamento() {
     if (!nome)   return alert('O nome do equipamento é obrigatório!');
     if (!modelo) return alert('O modelo é obrigatório!');
     if (!serie)  return alert('O número de série é obrigatório!');
+    if (_imgsEnviando > 0) return alert('Aguarde: ainda há imagem sendo enviada.');
 
-    const id   = document.getElementById('equip-id').value || Date.now().toString(36);
+    const id   = document.getElementById('equip-id').value || _novoId();
     const data = {
         id,
         nome,
@@ -8964,6 +9932,38 @@ function closeEquipModal() {
 function initGDriveAndUpload() {}
 async function enviarAnexosPendentes() {}
 
+// Resposta do Apps Script: vem por redirect e nem sempre é JSON puro
+function _lerRespostaDrive(text) {
+    // Tentativa 1: parse direto
+    try { return JSON.parse(text); } catch(_) {}
+    // Tentativa 2: procura JSON com campo "id" dentro da resposta
+    const m = text.match(/\{[^{}]*"id"\s*:\s*"([^"]{10,})"[^{}]*\}/);
+    if (m) {
+        try { return JSON.parse(m[0]); }
+        catch(_) { return { id: m[1] }; }
+    }
+    // Tentativa 3: procura apenas o id isolado
+    const idMatch = text.match(/"id"\s*:\s*"([A-Za-z0-9_\-]{10,})"/);
+    return idMatch ? { id: idMatch[1] } : {};
+}
+
+// Erro de permissão de compartilhamento: o arquivo foi criado mesmo assim
+function _ehErroDeCompartilhamento(msg) {
+    return msg.includes('Acesso negado') || msg.includes('setSharing') ||
+           msg.includes('Access denied') || msg.includes('DriveApp');
+}
+
+// Envia um arquivo (base64 sem o prefixo data:) pro Drive; devolve o id ou null
+async function _enviarParaDrive(nome, mime, base64) {
+    const res = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST', redirect: 'follow',
+        body: JSON.stringify({ name: nome, mimeType: mime, data: base64 })
+    });
+    const result = _lerRespostaDrive(await res.text());
+    if (result.error && !_ehErroDeCompartilhamento(result.error)) throw new Error(result.error);
+    return result.id || null;
+}
+
 function _uploadViaScript(file, targetEquipId, displayName) {
     const eqId = targetEquipId || equipDetailId;
     return new Promise((resolve) => {
@@ -8995,34 +9995,9 @@ function _uploadViaScript(file, targetEquipId, displayName) {
                 const text = await res.text();
                 console.log('[Apps Script] Resposta bruta:', text.slice(0, 400));
 
-                let result = {};
-
-                // Tentativa 1: parse direto
-                try {
-                    result = JSON.parse(text);
-                } catch(_) {
-                    // Tentativa 2: procura JSON com campo "id" dentro da resposta
-                    const m = text.match(/\{[^{}]*"id"\s*:\s*"([^"]{10,})"[^{}]*\}/);
-                    if (m) {
-                        try { result = JSON.parse(m[0]); }
-                        catch(_) { result = { id: m[1] }; }
-                    } else {
-                        // Tentativa 3: procura apenas o id isolado
-                        const idMatch = text.match(/"id"\s*:\s*"([A-Za-z0-9_\-]{10,})"/);
-                        if (idMatch) result = { id: idMatch[1] };
-                    }
-                }
-
+                const result = _lerRespostaDrive(text);
                 console.log('[Apps Script] Resultado:', result);
-
-                // Ignora erros de permissão de sharing — arquivo foi criado com sucesso
-                const isShareError = result.error && (
-                    result.error.includes('Acesso negado') ||
-                    result.error.includes('setSharing') ||
-                    result.error.includes('Access denied') ||
-                    result.error.includes('DriveApp')
-                );
-                if (result.error && !isShareError) throw new Error(result.error);
+                if (result.error && !_ehErroDeCompartilhamento(result.error)) throw new Error(result.error);
 
                 if (progressBar) progressBar.style.setProperty('--pct', '100%');
 
@@ -9269,19 +10244,2743 @@ function uploadNewImg(input) {
 }
 
 // ── CONFIGURAÇÃO DO BOTÃO HAMBÚRGUER (Recolher / Expandir) ──
+// A escolha fica salva no localStorage ('inv_sidebar_recolhida') e é restaurada
+// pelo script logo depois de <main id="app"> (inventario.html), antes da 1ª pintura.
+// No celular (até 768px) a barra é uma gaveta: o hambúrguer de dentro dela só fecha.
 window.App = {
   toggleSidebar: function() {
     const sidebar = document.getElementById('main-sidebar');
-    const mainContent = document.querySelector('main'); // Pega a tag <main id="app">
-    
+    const mainContent = document.getElementById('app');
+
     if (!sidebar) return;
-    
-    // Liga/Desliga a classe de colapso na barra lateral
-    sidebar.classList.toggle('sb-collapsed');
-    
-    // Liga/Desliga a classe de expansão do conteúdo principal
-    if (mainContent) {
-      mainContent.classList.toggle('main-expanded');
+
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      if (typeof invMenuCelular === 'function') invMenuCelular(false);
+      return;
     }
+
+    // Barra recolhida e conteúdo expandido andam sempre juntos
+    const recolhida = sidebar.classList.toggle('sb-collapsed');
+    if (mainContent) mainContent.classList.toggle('main-expanded', recolhida);
+
+    try { localStorage.setItem('inv_sidebar_recolhida', recolhida ? '1' : '0'); } catch (_) {}
+    if (typeof invSidebarAria === 'function') invSidebarAria();
+    if (typeof closeInvUserMenu === 'function') closeInvUserMenu();
+    if (typeof _sbTipEsconder === 'function') _sbTipEsconder();
   }
 };
+
+// ============================================================
+// TELA DA UNIDADE — NOVO LAYOUT (só visual)
+// ============================================================
+/* Lê os MESMOS dados das tabelas antigas (unit.computers, mobiles,
+   licenses) e desenha o layout novo: faixa com o botão Dashboard + os
+   guichês → Dashboard da unidade OU cabeçalho do guichê + abas, Métricas,
+   Alertas e Logs.
+   Todo botão chama a função que já existia (editComputer, desvincularGuiche,
+   openMobileModal...). As tabelas antigas continuam no HTML,
+   ocultas em #unit-legacy, e seguem sendo preenchidas por renderComputers()
+   — por isso nada da lógica precisou mudar. O único dado novo é o status da
+   unidade (unit.status: ativa | inativa | fechada). */
+
+const UV_STATUS_UNIDADE = {
+    ativa:   { rotulo: 'Ativa',                    cls: 'uv-st-ativa' },
+    inativa: { rotulo: 'Inativa',                  cls: 'uv-st-inativa' },
+    fechada: { rotulo: 'Fechada temporariamente',  cls: 'uv-st-fechada' }
+};
+const UV_ABAS = [
+    { id: 'geral',       rotulo: 'Geral' },
+    { id: 'hardware',    rotulo: 'Hardware' },
+    { id: 'perif',       rotulo: 'Periféricos' },
+    { id: 'perifericos', rotulo: 'Impressoras' },
+    { id: 'sistema',     rotulo: 'Sistema' },
+    { id: 'acessos',     rotulo: 'Acessos' },
+    { id: 'celulares',   rotulo: 'Celulares' },
+    { id: 'status',      rotulo: 'Status' }
+];
+
+const _uvGuicheSel = {};     // unitId → compId do guichê aberto
+let _uvAba = 'geral';
+let _uvLogBusca = '';
+// A faixa do topo tem o botão Dashboard ao lado dos guichês: 'dash' mostra os
+// números da unidade inteira, 'guiche' a ficha do guichê selecionado.
+let _uvModo = 'dash';
+
+const _uvEsc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+// Para valores que vão dentro de onclick="fn('...')"
+const _uvJs = s => _uvEsc(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
+function _uvUnidade() { return inventoryData.find(u => u.id === currentUnitId) || null; }
+function _uvStatusUnidade(u) { return UV_STATUS_UNIDADE[u && u.status] ? u.status : 'ativa'; }
+function _uvIconeTipo(comp) {
+    return comp.type === 'notebook' ? 'ph-laptop' : (comp.type === 'aio' ? 'ph-monitor' : 'ph-desktop-tower');
+}
+function _uvTemHw(c) { return !!(c.hw_model || c.hw_cpu || c.hw_mobo || c.hw_ram || c.hw_disk || c.hw_gpu || c.hw_monitor); }
+function _uvTemplateDo(comp) { return (modelSettings.compPresets || []).find(p => p && p.compId === comp.id) || null; }
+
+// Linha "rótulo : valor" dos painéis
+function _uvLinha(rotulo, valor, html) {
+    const v = html ? valor : _uvEsc(valor);
+    return `<div class="uv-row"><span>${_uvEsc(rotulo)}</span><b>${(valor === '' || valor == null) ? '<i class="uv-vazio">—</i>' : v}</b></div>`;
+}
+// Senha mascarada (mesmo padrão das tabelas: togglePass / copyValue)
+function _uvSenha(p) {
+    if (!p) return '<i class="uv-vazio">—</i>';
+    return `<span class="password-mask inline"><span class="pass-text" data-pass="${_uvEsc(p)}">••••••</span>` +
+        `<button class="btn-mini btn-mini-eye" onclick="togglePass(this)" title="Mostrar/Ocultar"><i class="ph ph-eye"></i></button>` +
+        `<button class="btn-mini btn-mini-copy" onclick="copyValue('${_uvJs(p)}')" title="Copiar"><i class="ph ph-copy"></i></button></span>`;
+}
+function _uvVazio(icone, texto) {
+    return `<div class="uv-empty"><i class="ph ${icone}"></i><p>${_uvEsc(texto)}</p></div>`;
+}
+
+/* ── Render principal ─────────────────────────────────────────── */
+let _uvAgendado = false;
+function _uvAgendarRender() {
+    if (_uvAgendado) return;
+    _uvAgendado = true;
+    requestAnimationFrame(() => { _uvAgendado = false; _uvRender(); });
+}
+
+function _uvRender() {
+    const u = _uvUnidade();
+    const faixa = document.getElementById('uv-guiches');
+    const area  = document.getElementById('uv-guiche-area');
+    if (!faixa || !area) return;
+    _uvRenderStatusUnidade(u);
+    if (!u) { faixa.innerHTML = ''; area.innerHTML = ''; return; }
+
+    const busca = (document.getElementById('unit-search-input')?.value || '').trim().toLowerCase();
+    const comps = [...(u.computers || [])].filter(Boolean).sort(_pcCompare);
+    let sel = comps.find(c => c.id === _uvGuicheSel[u.id]) || comps[0] || null;
+    if (sel) _uvGuicheSel[u.id] = sel.id;
+
+    // Barra da unidade, no mesmo desenho da barra lilás das Configurações
+    // (.cf-segbar): rótulo + controle segmentado + dica do que está aberto +
+    // "Novo guichê". No começo do controle, presos (não rolam com a lista):
+    // Logs e Wi-Fi (só o ícone) e o Dashboard; depois um botão por guichê.
+    // Os botões dos guichês e o "Novo guichê" chamam as mesmas funções de antes.
+    const visiveis = busca ? comps.filter(c => JSON.stringify(c).toLowerCase().includes(busca)) : comps;
+    const navAntes = faixa.querySelector('.uv-seg');
+    const rolagem = navAntes ? navAntes.scrollLeft : 0;   // ao redesenhar, a lista de guichês não volta para o começo
+    const modo = _uvModo;
+    const tiposDica = { desktop: 'Desktop', notebook: 'Notebook', aio: 'All in One' };
+    const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+    let dica;
+    if (modo === 'logs') {
+        const n = _uvLogsDaUnidade(u).length;
+        dica = n ? `${plural(n, 'registro', 'registros')} de atividade.` : 'Nenhuma atividade registrada.';
+    } else if (modo === 'wifi') {
+        const n = (u.wifis || []).filter(Boolean).length;
+        dica = n ? `${plural(n, 'rede Wi-Fi cadastrada', 'redes Wi-Fi cadastradas')}.` : 'Nenhuma rede Wi-Fi cadastrada.';
+    } else if (modo === 'guiche') {
+        dica = !sel ? ''
+            : !_uvTemHw(sel) ? 'Sem equipamento vinculado.'
+            : ([tiposDica[sel.type] || sel.type, sel.hw_model].filter(Boolean).join(' · ') || sel.name);
+    } else {
+        dica = `${plural(comps.length, 'guichê cadastrado', 'guichês cadastrados')}.`;
+    }
+    const botaoFixo = (m, ico, rotulo, fn) =>
+        `<button type="button" class="uv-chip uv-chip-ico ${modo === m ? 'active' : ''}"${modo === m ? ' aria-current="page"' : ''} onclick="${fn}" title="${rotulo}" aria-label="${rotulo}"><i class="ph ${ico}"></i></button>`;
+    faixa.innerHTML =
+        `<span class="cf-seg-rotulo" id="uv-seg-rotulo">Unidade</span>
+        <nav class="uv-seg" aria-labelledby="uv-seg-rotulo">
+            <span class="uv-seg-fixos">
+                ${botaoFixo('logs', 'ph-clock-counter-clockwise', 'Logs de atividade da unidade', '_uvAbrirLogs()')}
+                ${botaoFixo('wifi', 'ph-wifi-high', 'Redes Wi-Fi da unidade', '_uvAbrirWifiTela()')}
+                <button type="button" class="uv-chip uv-chip-dash ${modo === 'dash' ? 'active' : ''}"${modo === 'dash' ? ' aria-current="page"' : ''} onclick="_uvAbrirDashboard()" title="Números da unidade inteira">
+                    <i class="ph ph-squares-four"></i><span class="uv-chip-nome">Dashboard</span>
+                </button>
+            </span><span class="uv-chip-div"></span>` +
+    visiveis.map(c => {
+        const st = c.status || 'ativo';
+        const vazio = !_uvTemHw(c);
+        const ativo = modo === 'guiche' && sel && c.id === sel.id;
+        return `<button type="button" class="uv-chip ${ativo ? 'active' : ''} ${vazio ? 'uv-chip-vazio' : ''}"${ativo ? ' aria-current="page"' : ''} onclick="_uvSelecionarGuiche('${_uvJs(c.id)}')" title="${_uvEsc(c.name)}${vazio ? ' · sem equipamento' : ''}">
+            <i class="ph ${_uvIconeTipo(c)}"></i>
+            <span class="uv-chip-nome">${_uvEsc(c.name)}</span>
+            <span class="uv-dot uv-dot-${st}" title="${_uvEsc(getStatusLabel(st))}"></span>
+        </button>`;
+    }).join('') + (busca && !visiveis.length ? '<span class="uv-chip-nada">Nenhum guichê encontrado</span>' : '') +
+        `</nav>
+        <span class="cf-seg-dica uv-seg-dica" title="${_uvEsc(dica)}">${_uvEsc(dica)}</span>
+        <button type="button" class="uv-seg-novo" onclick="openComputerModal()" title="Novo Guichê"><i class="ph ph-plus"></i>Novo guichê</button>`;
+    // Muitos guichês: a lista rola de lado. Mantém onde estava e garante que o
+    // aberto apareça (descontando Logs, Wi-Fi e Dashboard, presos no começo).
+    const nav = faixa.querySelector('.uv-seg');
+    if (nav) {
+        nav.scrollLeft = rolagem;
+        const at = nav.querySelector('.uv-chip.active:not(.uv-chip-dash):not(.uv-chip-ico)');
+        const fixo = nav.querySelector('.uv-seg-fixos')?.offsetWidth || 0;
+        if (at && (at.offsetLeft < nav.scrollLeft + fixo + 8 || at.offsetLeft + at.offsetWidth > nav.scrollLeft + nav.clientWidth)) {
+            nav.scrollLeft = Math.max(0, at.offsetLeft - fixo - 16);
+        }
+    }
+
+    // Dashboard = o que é da unidade inteira. Os cards de Convênios aceitos e
+    // Dados da unidade saíram do guichê e vivem lá: no guichê fica só o que
+    // é dele. Logs e Wi-Fi da unidade têm tela própria (botões da barra).
+    if (modo === 'dash') { area.innerHTML = _uvHtmlDashboard(u); return; }
+    if (modo === 'logs') { area.innerHTML = _uvHtmlLogs(u); return; }
+    if (modo === 'wifi') { area.innerHTML = _uvHtmlWifiTela(u); return; }
+
+    // Guichê: os dados (abas) ocupam a coluna da esquerda inteira e mostram
+    // tudo; Métricas e Alertas ficam na da direita.
+    area.innerHTML =
+        _uvHtmlCabecalhoGuiche(u, sel) +
+        `<div class="uv-grid">
+            <div class="uv-col-main">
+                ${_uvHtmlAbas(u, sel)}
+            </div>
+            <div class="uv-col-side">
+                ${_uvHtmlMetricas(u, sel)}
+                ${_uvHtmlAlertas(u, sel)}
+            </div>
+        </div>`;
+}
+
+/* ── Status da unidade (ao lado do título) ────────────────────── */
+function _uvRenderStatusUnidade(u) {
+    const wrap = document.getElementById('uv-status-wrap');
+    if (!wrap) return;
+    if (!u) { wrap.innerHTML = ''; return; }
+    const st = _uvStatusUnidade(u);
+    wrap.innerHTML = `
+        <button class="uv-status-pill ${UV_STATUS_UNIDADE[st].cls}" onclick="_uvToggleMenuStatus(event)" title="Alterar status da unidade">
+            <span class="uv-status-bolinha"></span>${UV_STATUS_UNIDADE[st].rotulo}<i class="ph ph-caret-down"></i>
+        </button>
+        <div class="uv-menu hidden" id="uv-status-menu">
+            ${Object.keys(UV_STATUS_UNIDADE).map(k => `
+                <button class="uv-menu-item ${k === st ? 'active' : ''}" onclick="_uvDefinirStatusUnidade('${k}')">
+                    <span class="uv-status-bolinha ${UV_STATUS_UNIDADE[k].cls}"></span>${UV_STATUS_UNIDADE[k].rotulo}
+                </button>`).join('')}
+        </div>`;
+}
+function _uvToggleMenuStatus(ev) {
+    if (ev) ev.stopPropagation();
+    document.getElementById('uv-status-menu')?.classList.toggle('hidden');
+}
+function _uvDefinirStatusUnidade(st) {
+    const u = _uvUnidade();
+    if (!u || !UV_STATUS_UNIDADE[st]) return;
+    const antes = _uvStatusUnidade(u);
+    document.getElementById('uv-status-menu')?.classList.add('hidden');
+    if (antes === st) return;
+    u.status = st;
+    saveToStorage();
+    if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Status da unidade alterado',
+        `${u.name}: ${UV_STATUS_UNIDADE[antes].rotulo} → ${UV_STATUS_UNIDADE[st].rotulo}`, u.id);
+    _uvRender();
+    if (typeof renderUnits === 'function') renderUnits();
+}
+
+/* ── Seleção de Dashboard, guichê e abas ──────────────────────── */
+function _uvSelecionarGuiche(compId) {
+    const u = _uvUnidade(); if (!u) return;
+    _uvGuicheSel[u.id] = compId;
+    _uvModo = 'guiche';
+    _uvRender();
+}
+function _uvAbrirDashboard() { _uvModo = 'dash'; _uvRender(); }
+function _uvAbrirLogs()      { _uvModo = 'logs'; _uvRender(); }   // botão de Logs (só o ícone) da barra da unidade
+function _uvAbrirWifiTela()  { _uvModo = 'wifi'; _uvRender(); }   // botão de Wi-Fi (só o ícone) da barra da unidade
+function _uvSelecionarAba(aba) { _uvAba = aba; _uvRender(); }
+
+/* ── Cabeçalho do guichê: nome, status e ações ────────────────── */
+function _uvHtmlCabecalhoGuiche(u, comp) {
+    if (!comp) {
+        return `<div class="uv-card uv-guiche-head">${_uvVazio('ph-desktop-tower', 'Nenhum guichê cadastrado nesta unidade. Use "Novo Guichê" para começar.')}</div>`;
+    }
+    const st = comp.status || 'ativo';
+    const tpl = _uvTemplateDo(comp);
+    const id = _uvJs(comp.id);
+    return `
+    <div class="uv-guiche-head">
+        <div class="uv-gh-titulo">
+            <i class="ph ${_uvIconeTipo(comp)} uv-gh-ico"></i>
+            <h3>${_uvEsc(comp.name)}</h3>
+            <span class="uv-gh-status uv-gh-${st}"><span class="uv-dot uv-dot-${st}"></span>${_uvEsc(getStatusLabel(st))}</span>
+            ${tpl ? `<span class="uv-gh-sep">|</span><span class="uv-gh-tpl" title="Template (hardware montado)">${_uvEsc(tpl.serial || tpl.name || '')}</span>` : ''}
+            <button class="uv-icon-btn" onclick="editComputer('${id}')" title="Editar guichê"><i class="ph ph-pencil-simple"></i></button>
+        </div>
+        <div class="uv-gh-acoes">
+            <button class="uv-btn uv-btn-acoes" onclick="_uvAbrirAcoes('${id}')" title="Ações remotas neste PC"><i class="ph ph-terminal-window"></i> Ações</button>
+            <div class="uv-drop">
+                <button class="uv-btn" onclick="_uvToggleDrop(event, 'uv-drop-connect')"><i class="ph ph-plugs-connected"></i> Conectar <i class="ph ph-caret-down"></i></button>
+                <div class="uv-menu uv-menu-dir hidden" id="uv-drop-connect">
+                    ${comp.access_any_id
+                        ? `<button class="uv-menu-item" onclick="_uvConectarAnyDesk('${id}')"><i class="ph ph-desktop"></i> Conectar via AnyDesk</button>`
+                        : `<button class="uv-menu-item" disabled title="Cadastre o ID do AnyDesk no Template do PC"><i class="ph ph-desktop"></i> AnyDesk <small>sem ID</small></button>`}
+                    <button class="uv-menu-item" onclick="_uvEmBreve('Acesso remoto pelo sistema')"><i class="ph ph-monitor-play"></i> Acesso remoto (pelo sistema) <small>em breve</small></button>
+                    ${comp.access_rdp_user ? `<button class="uv-menu-item" onclick="copyValue('${_uvJs(comp.access_rdp_user)}')"><i class="ph ph-copy"></i> Copiar usuário RDP</button>` : ''}
+                </div>
+            </div>
+            <div class="uv-drop">
+                <button class="uv-btn" onclick="_uvToggleDrop(event, 'uv-drop-manage')">Gerenciar <i class="ph ph-caret-down"></i></button>
+                <div class="uv-menu uv-menu-dir hidden" id="uv-drop-manage">
+                    <button class="uv-menu-item" onclick="editComputer('${id}')"><i class="ph ph-pencil-simple"></i> Editar guichê</button>
+                    ${_uvTemHw(comp) ? `<button class="uv-menu-item" onclick="desvincularGuiche('${id}')"><i class="ph ph-arrow-u-up-left"></i> Desvincular equipamentos</button>` : ''}
+                    <button class="uv-menu-item" onclick="_uvAbrirSenhaUnidade()"><i class="ph ph-key"></i> Senha de ações da unidade</button>
+                    <button class="uv-menu-item" onclick="abrirLogsUnidade('${_uvJs(u.id)}')"><i class="ph ph-clock-counter-clockwise"></i> Histórico da unidade</button>
+                </div>
+            </div>
+            <button class="uv-btn" onclick="_uvEmBreve('Abrir chamado')"><i class="ph ph-ticket"></i> Abrir chamado</button>
+        </div>
+    </div>`;
+}
+function _uvToggleDrop(ev, id) {
+    if (ev) ev.stopPropagation();
+    document.querySelectorAll('#uv-root .uv-menu').forEach(m => { if (m.id !== id) m.classList.add('hidden'); });
+    document.getElementById(id)?.classList.toggle('hidden');
+}
+// Aviso rápido no mesmo estilo do "Copiado!" (.copy-toast)
+function _uvAviso(html, ms) {
+    document.querySelectorAll('#uv-root .uv-menu').forEach(m => m.classList.add('hidden'));
+    document.querySelectorAll('.copy-toast').forEach(t => t.remove());
+    const t = document.createElement('div');
+    t.className = 'copy-toast';
+    t.innerHTML = html;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), ms || 2200);
+}
+function _uvEmBreve(nome) { _uvAviso(`<i class="ph ph-info"></i> ${_uvEsc(nome)} — em desenvolvimento`); }
+
+/* ── Conectar via AnyDesk ─────────────────────────────────────────
+   O AnyDesk instalado no computador do TI registra o endereço
+   "anydesk:<ID>" no Windows: abrir esse endereço abre o AnyDesk já
+   chamando o PC do guichê. O navegador NÃO consegue digitar a senha
+   dentro do AnyDesk (ele não deixa passar senha pelo endereço), então a
+   senha vai para a área de transferência: quando o AnyDesk pedir, Ctrl+V.
+   Marcando "Entrar automaticamente" no AnyDesk na 1ª vez, das próximas
+   ele nem pede. O acesso fica no log e em "Último acesso" do guichê. */
+async function _uvConectarAnyDesk(compId) {
+    const u = _uvUnidade();
+    const comp = u && (u.computers || []).find(c => c.id === compId);
+    if (!comp || !comp.access_any_id) return;
+    const idAny = String(comp.access_any_id).replace(/\s+/g, '');
+
+    let senhaCopiada = false;
+    if (comp.access_any_pass) {
+        try { await navigator.clipboard.writeText(comp.access_any_pass); senhaCopiada = true; } catch (e) {}
+    }
+
+    // Abre o AnyDesk (link com o protocolo anydesk:)
+    const a = document.createElement('a');
+    a.href = 'anydesk:' + encodeURIComponent(idAny);
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    _uvAviso(`<i class="ph ph-desktop"></i> Abrindo AnyDesk em ${_uvEsc(comp.name)} (${_uvEsc(comp.access_any_id)})` +
+        (senhaCopiada ? ' — senha copiada: cole com <b>Ctrl+V</b>' : (comp.access_any_pass ? '' : ' — sem senha cadastrada')), 6000);
+
+    comp.ultimo_acesso = new Date().toISOString();
+    if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Acesso remoto via AnyDesk', `${comp.name} (${u.name}) · ID ${comp.access_any_id}`, u.id);
+    saveToStorage();
+}
+// Clique fora fecha os menus da tela da unidade
+document.addEventListener('click', e => {
+    if (e.target.closest('.uv-drop') || e.target.closest('.uv-status-wrap')) return;
+    document.querySelectorAll('.uv-menu').forEach(m => m.classList.add('hidden'));
+});
+
+/* ══ DASHBOARD DA UNIDADE ══════════════════════════════════════════
+   Botão "Dashboard" na faixa, ao lado dos guichês. Junta aqui tudo que é
+   da UNIDADE INTEIRA — convênios atendidos, totais de equipamento e os
+   contadores de alertas e de ações somando todos os guichês. Assim o
+   guichê fica só com o que é dele.
+
+   Lê os mesmos dados de sempre (u.computers, u.licenses, u.mobiles,
+   u.wifis e o agente de cada PC), então vale igual pra toda unidade —
+   não tem nada pra cadastrar por unidade.
+
+   Dois cards abrem pop-up: Redes Wi-Fi (as redes da unidade) e
+   Instalador de agente (os arquivos da pasta agente/ + a chave desta
+   unidade). */
+
+// Tudo que o Dashboard conta, num lugar só.
+function _uvTotaisUnidade(u) {
+    const comps = (u.computers || []).filter(Boolean);
+    const conta = f => comps.filter(f).length;
+
+    // Um item por convênio CADASTRADO, com quantos guichês da unidade autorizam
+    const porConvenio = _conveniosOrdenados().map(c => ({
+        ...c, n: comps.filter(x => Array.isArray(x.plans) && x.plans.includes(c.key)).length
+    }));
+
+    // Guichê com hardware vinculado = computador que existe de verdade.
+    // Guichê vazio (desvinculado) não entra na contagem de máquinas.
+    const comHw = comps.filter(_uvTemHw);
+    const porTipo = { desktop: 0, notebook: 0, aio: 0 };
+    comHw.forEach(c => {
+        const t = c.type === 'notebook' ? 'notebook' : (c.type === 'aio' ? 'aio' : 'desktop');
+        porTipo[t]++;
+    });
+
+    // Alertas e ações de TODOS os guichês. Só PC com agente instalado tem o
+    // que somar — os outros não entram na conta nem como zero.
+    let alertas = 0, acoes = 0, comAgente = 0;
+    comps.forEach(c => {
+        const ag = _uvAgenteDo(c);
+        if (!ag) return;
+        comAgente++;
+        alertas += _uvAlertasVisiveis(_uvAlertasDo(u, c, ag)).length;   // so o que esta a mostra
+        acoes   += _uvAcoesDoPC(ag).length;
+    });
+
+    return {
+        guiches:       comps.length,
+        computadores:  comHw.length,
+        porTipo,
+        porConvenio,
+        convAtendidos: porConvenio.filter(c => c.n > 0).length,
+        convCadastrados: porConvenio.length,
+        // Leitor biométrico: guichê novo grava em per_bio; o antigo, em bio_reader
+        bios:          conta(c => c.per_bio || c.bio_reader),
+        webcams:       conta(c => c.per_webcam),
+        impressoras:   conta(c => c.per_printer) + conta(c => c.per_label) + conta(c => c.per_thermal),
+        licencas:      (u.licenses || []).filter(Boolean).length,
+        celulares:     (u.mobiles  || []).filter(Boolean).length,
+        wifis:         (u.wifis    || []).filter(Boolean).length,
+        alertas, acoes, comAgente
+    };
+}
+
+/* ── Desempenho da unidade ────────────────────────────────────────
+   Responde "os equipamentos estão dando conta?". Carga alta e sustentada
+   em vários guichês é o sinal de que o parque precisa de melhoria geral.
+
+   Por PC: quando o histórico de 24h (itAgenteHist) já carregou, vale a
+   MÉDIA das 24h de CPU e de memória; sem histórico, vale a leitura atual.
+   Índice do PC  = média de CPU e memória, peso igual.
+   Índice da unidade = média dos índices dos PCs com agente.
+
+   PC sem agente não entra na conta (não tem como medir) — o card diz
+   quantos ficaram de fora. */
+const UV_DESEMPENHO_FAIXAS = [
+    { ate: 50,       cls: 'folga',   rotulo: 'Folgado',  frase: 'Os equipamentos dão conta com sobra.' },
+    { ate: 75,       cls: 'ok',      rotulo: 'Adequado', frase: 'Uso saudável — sem necessidade de upgrade.' },
+    { ate: 90,       cls: 'aperto',  rotulo: 'Apertado', frase: 'Já trabalha perto do limite. Vale avaliar upgrade nos guichês mais carregados.' },
+    { ate: Infinity, cls: 'critico', rotulo: 'Saturado', frase: 'O parque está no limite do que entrega — precisa de melhoria geral.' }
+];
+
+const _uvMedia = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+
+/* ── Diagnóstico de upgrade de um guichê ──────────────────────────
+   O índice de carga sozinho é AMBÍGUO: 90% de uso num PC de 4 GB e num de
+   16 GB pedem coisas diferentes — um é hardware curto, o outro é software
+   pesado. Aqui a carga é cruzada com os números ABSOLUTOS que o agente já
+   manda hoje (memTotalGB, discos, so), então nada muda nos PCs: nenhum
+   campo novo, nenhuma reinstalação.
+
+   O que NÃO entra aqui, de propósito: disco cheio e memória estourada no
+   momento já são Alertas. Isto é decisão de troca/ampliação, não plantão.
+
+   Níveis: trocar (vermelho) · atencao (amarelo) · ok (verde) */
+const UV_RAM_MINIMA    = 4;     // GB — igual ou abaixo disso não dá conta
+const UV_RAM_JUSTA     = 8;     // GB — dá conta, mas satura fácil
+const UV_DISCO_PEQUENO = 128;   // GB — disco de sistema apertado
+
+const UV_DIAG_VEREDITO = {
+    trocar:  { rotulo: 'Precisa de melhoria', cls: 'critico' },
+    atencao: { rotulo: 'Vale acompanhar',     cls: 'aperto' },
+    ok:      { rotulo: 'Dá conta da rotina',  cls: 'folga' }
+};
+
+function _uvDiagnosticoPC(ag, carga, mem) {
+    const motivos = [];
+    let nivel = 'ok';
+    // Só sobe de nível, nunca desce: o pior motivo manda no veredito
+    const sobe = n => { if (n === 'trocar' || (n === 'atencao' && nivel === 'ok')) nivel = n; };
+
+    const ram      = Number(ag.memTotalGB);
+    const temRam   = Number.isFinite(ram) && ram > 0;
+    const memUso   = mem == null ? null : Math.round(mem);
+    const cargaPct = carga == null ? null : Math.round(carga);
+
+    // 1. RAM — o gargalo mais comum num guichê e o mais barato de resolver
+    if (temRam) {
+        if (ram <= UV_RAM_MINIMA) {
+            sobe('trocar');
+            motivos.push({ ico: 'ph-memory', txt: `Só ${ram} GB de RAM — abaixo do mínimo para o Windows de hoje. Ampliar a memória já resolve boa parte.` });
+        } else if (ram <= UV_RAM_JUSTA && memUso != null && memUso >= 85) {
+            sobe('trocar');
+            motivos.push({ ico: 'ph-memory', txt: `${ram} GB de RAM com ${memUso}% em uso na média — está faltando memória. Ampliar resolve sem trocar o PC.` });
+        } else if (ram <= UV_RAM_JUSTA && memUso != null && memUso >= 70) {
+            sobe('atencao');
+            motivos.push({ ico: 'ph-memory', txt: `${ram} GB de RAM com ${memUso}% em uso na média — no limite, sem folga para crescer.` });
+        } else if (memUso != null && memUso >= 90) {
+            sobe('atencao');
+            motivos.push({ ico: 'ph-memory', txt: `Memória em ${memUso}% na média mesmo com ${ram} GB — vale ver o que está consumindo.` });
+        }
+    }
+
+    // 2. Disco de SISTEMA pequeno — limitação de hardware, diferente de
+    //    disco cheio (que é limpeza e já está nos Alertas).
+    const disco = (ag.discos || []).find(d => d && d.letra === 'C:') || (ag.discos || [])[0];
+    const discoGB = disco ? Number(disco.totalGB) : NaN;
+    if (Number.isFinite(discoGB) && discoGB > 0 && discoGB <= UV_DISCO_PEQUENO) {
+        sobe('atencao');
+        motivos.push({ ico: 'ph-hard-drives', txt: `Disco de sistema de só ${discoGB} GB — aperta para Windows mais programas.` });
+    }
+
+    // 3. Windows sem suporte — gatilho objetivo, não depende de carga
+    const so = String(ag.so || '').trim();
+    if (/Windows\s*(XP|Vista|7|8)\b/i.test(so)) {
+        sobe('trocar');
+        motivos.push({ ico: 'ph-windows-logo', txt: `${so} não recebe mais atualização de segurança.` });
+    } else if (/Windows\s*10\b/i.test(so)) {
+        sobe('atencao');
+        motivos.push({ ico: 'ph-windows-logo', txt: 'Windows 10 saiu do suporte em outubro de 2025 — planejar a migração para o 11.' });
+    }
+
+    // 4. Carga alta: o que decide é se SOBRA hardware ou não.
+    //    É esta combinação que desfaz a ambiguidade do índice.
+    if (cargaPct != null && cargaPct >= 75) {
+        if (!temRam) {
+            sobe('atencao');
+            motivos.push({ ico: 'ph-magnifying-glass', txt: `${cargaPct}% de uso na média. Sem a RAM total não dá para dizer se o gargalo é hardware.` });
+        } else if (ram > UV_RAM_JUSTA) {
+            sobe('atencao');
+            motivos.push({ ico: 'ph-magnifying-glass', txt: `${cargaPct}% de uso com ${ram} GB de RAM — o hardware não parece ser o gargalo. Ver o que está rodando antes de trocar.` });
+        } else {
+            sobe('trocar');
+            motivos.push({ ico: 'ph-trend-up', txt: `${cargaPct}% de uso na média sem folga de hardware — a máquina não dá conta da rotina.` });
+        }
+    }
+
+    return { nivel, ...UV_DIAG_VEREDITO[nivel], motivos };
+}
+
+/* Médias de UM PC. Usa a janela de 24h do histórico quando ela já chegou;
+   sem histórico ainda, vale a leitura atual — e aí `janela` fica false, que
+   é como quem exibe sabe que não é média de verdade.
+   Compartilhado pelo Dashboard (média da unidade) e pela ficha do guichê,
+   pra não existirem duas contas diferentes do mesmo número. */
+function _uvMediasDoPC(ag) {
+    const hist = ag ? _uvHistDo(ag.chave) : null;
+    let cpu = null, mem = null, janela = false;
+    if (hist && hist.length) {
+        cpu = _uvMedia(hist.map(p => p.c).filter(Number.isFinite));
+        mem = _uvMedia(hist.map(p => p.m).filter(Number.isFinite));
+        janela = cpu != null || mem != null;
+    }
+    if (cpu == null && Number.isFinite(Number(ag && ag.cpuPct))) cpu = Number(ag.cpuPct);
+    if (mem == null && Number.isFinite(Number(ag && ag.memPct))) mem = Number(ag.memPct);
+    const indice = (cpu != null && mem != null) ? (cpu + mem) / 2 : (cpu != null ? cpu : mem);
+    return { cpu, mem, indice, janela };
+}
+
+// Diagnóstico de um guichê só — a ficha dele usa isto; o Dashboard faz a
+// mesma coisa para todos dentro de _uvDesempenhoUnidade().
+function _uvDiagnosticoDoGuiche(comp) {
+    const ag = _uvAgenteDo(comp);
+    if (!ag) return null;
+    const m = _uvMediasDoPC(ag);
+    if (m.indice == null) return null;
+    return { ag, ...m, diag: _uvDiagnosticoPC(ag, m.indice, m.mem) };
+}
+
+function _uvDesempenhoUnidade(u) {
+    const comps = (u.computers || []).filter(Boolean);
+    const pcs = [];
+    let semAgente = 0;
+
+    comps.forEach(c => {
+        const ag = _uvAgenteDo(c);
+        if (!ag) { if (_uvTemHw(c)) semAgente++; return; }
+        const { cpu, mem, indice, janela } = _uvMediasDoPC(ag);
+        if (indice == null) return;
+        pcs.push({
+            nome: c.name, id: c.id, cpu, mem, indice, janela,
+            ramGB: Number.isFinite(Number(ag.memTotalGB)) ? Number(ag.memTotalGB) : null,
+            diag: _uvDiagnosticoPC(ag, indice, mem)
+        });
+    });
+
+    const indice = _uvMedia(pcs.map(p => p.indice));
+    const faixa = indice == null ? null : UV_DESEMPENHO_FAIXAS.find(f => indice < f.ate);
+    return {
+        pcs: pcs.sort((a, b) => b.indice - a.indice),
+        semAgente,
+        indice,
+        faixa,
+        cpu: _uvMedia(pcs.map(p => p.cpu).filter(v => v != null)),
+        mem: _uvMedia(pcs.map(p => p.mem).filter(v => v != null)),
+        trocar:  pcs.filter(p => p.diag.nivel === 'trocar').length,
+        atencao: pcs.filter(p => p.diag.nivel === 'atencao').length
+    };
+}
+
+/* Série de 24h da UNIDADE: junta o histórico de todos os PCs em faixas de
+   30 min e tira a média de cada faixa. Devolve null enquanto algum
+   histórico ainda está chegando (aí o gráfico mostra "Carregando"). */
+function _uvSerieUnidade(u) {
+    const PASSO = 30 * 60000;
+    const fim = Date.now(), ini = fim - 24 * 3600 * 1000;
+    const baldes = new Map();
+    let algum = false, carregando = false;
+
+    (u.computers || []).filter(Boolean).forEach(cp => {
+        const ag = _uvAgenteDo(cp);
+        if (!ag) return;
+        const hist = _uvHistDo(ag.chave);
+        if (hist == null) { carregando = true; return; }   // ainda buscando
+        if (!hist.length) return;
+        algum = true;
+        hist.forEach(p => {
+            if (!(p.t >= ini)) return;
+            const k = Math.floor((p.t - ini) / PASSO);
+            const b = baldes.get(k) || { c: 0, m: 0, nc: 0, nm: 0 };
+            if (Number.isFinite(p.c)) { b.c += p.c; b.nc++; }
+            if (Number.isFinite(p.m)) { b.m += p.m; b.nm++; }
+            baldes.set(k, b);
+        });
+    });
+
+    if (!algum) return carregando ? null : [];
+    return [...baldes.entries()].sort((a, b) => a[0] - b[0]).map(([k, b]) => ({
+        t: ini + k * PASSO + PASSO / 2,
+        c: b.nc ? b.c / b.nc : 0,
+        m: b.nm ? b.m / b.nm : 0
+    }));
+}
+
+// Card do Dashboard. Com `onclick` vira botão e ganha a setinha de "abre algo".
+function _uvDashCard({ ico, rotulo, valor, sub, cls, onclick, texto }) {
+    const tag = onclick ? 'button' : 'div';
+    return `<${tag} class="uv-dc ${cls || ''}${onclick ? ' uv-dc-click' : ''}"${onclick ? ` onclick="${onclick}"` : ''}>
+        <span class="uv-dc-ico"><i class="ph ${ico}"></i></span>
+        <span class="uv-dc-corpo">
+            <span class="uv-dc-rot">${_uvEsc(rotulo)}</span>
+            <strong class="uv-dc-val${texto ? ' uv-dc-val-txt' : ''}">${_uvEsc(valor)}</strong>
+            ${sub ? `<small class="uv-dc-sub">${_uvEsc(sub)}</small>` : ''}
+        </span>
+        ${onclick ? '<i class="ph ph-arrow-up-right uv-dc-seta"></i>' : ''}
+    </${tag}>`;
+}
+
+/* Card 1 de "Equipamentos da unidade": quantas máquinas tem, por tipo, e o
+   desempenho médio delas. Notebook e All in One só aparecem se existirem. */
+function _uvCardComputadores(u, t) {
+    const d = _uvDesempenhoUnidade(u);
+
+    const tipo = (rotulo, n, ico) => !n ? '' : `
+        <div class="uv-tipo">
+            <i class="ph ${ico}"></i>
+            <span class="uv-tipo-n">${n}</span>
+            <span class="uv-tipo-rot">${rotulo}</span>
+        </div>`;
+    const tipos = tipo('Desktops', t.porTipo.desktop, 'ph-desktop-tower') +
+                  tipo('Notebooks', t.porTipo.notebook, 'ph-laptop') +
+                  tipo('All in One', t.porTipo.aio, 'ph-monitor');
+
+    let desempenho;
+    if (!t.computadores) {
+        desempenho = _uvVazio('ph-desktop-tower', 'Nenhum computador vinculado aos guichês desta unidade.');
+    } else if (d.indice == null) {
+        desempenho = _uvVazio('ph-chart-line', t.comAgente
+            ? 'O agente ainda não enviou métricas destes PCs.'
+            : 'Instale o agente nos PCs para medir o desempenho da unidade.');
+    } else {
+        const pct = Math.round(d.indice);
+        const lista = d.pcs.map(p => {
+            const v = Math.round(p.indice);
+            const cls = v >= 90 ? 'critico' : (v >= 75 ? 'aperto' : (v >= 50 ? 'ok' : 'folga'));
+            return `<div class="uv-desemp-pc">
+                <span class="uv-desemp-nome" title="${_uvEsc(p.nome)}">${_uvEsc(p.nome)}</span>
+                <span class="uv-desemp-tr"><span class="uv-desemp-fill uv-df-${cls}" style="width:${v}%"></span></span>
+                <b class="uv-desemp-v">${v}%</b>
+                <span class="uv-desemp-ram">${p.ramGB != null ? p.ramGB + ' GB' : '—'}</span>
+                <span class="uv-diag-pin uv-dt-${p.diag.cls}" title="${_uvEsc(p.diag.rotulo)}"></span>
+            </div>`;
+        }).join('');
+
+        // Diagnóstico: só os PCs que pedem alguma coisa, pior primeiro
+        const ordem = { trocar: 0, atencao: 1 };
+        const pedem = d.pcs.filter(p => p.diag.nivel !== 'ok')
+            .sort((a, b) => ordem[a.diag.nivel] - ordem[b.diag.nivel]);
+        const diagLista = pedem.map(p => `
+            <div class="uv-diag uv-diag-${p.diag.cls}">
+                <div class="uv-diag-top">
+                    <strong>${_uvEsc(p.nome)}</strong>
+                    <span class="uv-desemp-tag uv-dt-${p.diag.cls}">${p.diag.rotulo}</span>
+                </div>
+                ${p.diag.motivos.map(m => `<div class="uv-diag-motivo"><i class="ph ${m.ico}"></i><span>${_uvEsc(m.txt)}</span></div>`).join('')}
+            </div>`).join('');
+        const diagnostico = `
+            <div class="uv-diag-bloco">
+                <div class="uv-desemp-lista-tit">Diagnóstico de upgrade
+                    <small>${d.trocar ? `${d.trocar} precisa de melhoria` : ''}${d.trocar && d.atencao ? ' · ' : ''}${d.atencao ? `${d.atencao} para acompanhar` : ''}${!d.trocar && !d.atencao ? 'nenhum PC pedindo melhoria' : ''}</small>
+                </div>
+                ${pedem.length ? diagLista : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Todos os ${d.pcs.length} PC(s) medidos dão conta da rotina.</div>`}
+                ${d.semAgente ? `<p class="uv-nota">${d.semAgente} PC(s) sem agente não entram no diagnóstico — instale o agente neles para serem avaliados.</p>` : ''}
+            </div>`;
+        desempenho = `
+            <div class="uv-desemp-topo">
+                <div class="uv-desemp-aro uv-da-${d.faixa.cls}">
+                    <strong>${pct}%</strong>
+                    <small>de uso</small>
+                </div>
+                <div class="uv-desemp-txt">
+                    <span class="uv-desemp-tag uv-dt-${d.faixa.cls}">${d.faixa.rotulo}</span>
+                    <p>${d.faixa.frase}</p>
+                    <small>Média de ${d.pcs.length} PC(s) com agente${d.semAgente ? ` · ${d.semAgente} sem agente ficaram de fora` : ''}</small>
+                </div>
+            </div>
+            <div class="uv-met-grid uv-met-grid-2">
+                ${_uvBarra('CPU média', d.cpu == null ? null : Math.round(d.cpu))}
+                ${_uvBarra('Memória média', d.mem == null ? null : Math.round(d.mem))}
+            </div>
+            <div class="uv-desemp-graf">
+                <div class="uv-graf-leg"><span class="cpu">CPU</span><span class="mem">Memória</span></div>
+                ${_uvGrafico(_uvSerieUnidade(u))}
+            </div>
+            <div class="uv-desemp-lista">
+                <div class="uv-desemp-lista-tit">Por guichê <small>uso · RAM · situação</small></div>
+                ${lista}
+            </div>
+            ${diagnostico}`;
+    }
+
+    return `<div class="uv-card uv-dash-pcs">
+        <div class="uv-card-title">Computadores da unidade <small>${t.computadores} com hardware vinculado</small></div>
+        ${tipos ? `<div class="uv-tipos">${tipos}</div>` : ''}
+        <div class="uv-desemp">
+            <div class="uv-desemp-tit">Desempenho <small>média das últimas 24h</small></div>
+            ${desempenho}
+        </div>
+    </div>`;
+}
+
+// Card 2: o resto dos totais de todos os guichês
+function _uvCardOutrosEquip(t) {
+    // Só aparece o que a unidade tem (valor 0 não entra); sem nada, o card some.
+    // O Wi-Fi não entra aqui: tem tela própria (botão de Wi-Fi da barra da unidade).
+    const lista = [
+        { ico: 'ph-fingerprint',   rotulo: 'Leitores biométricos', valor: t.bios,        sub: 'nos guichês' },
+        { ico: 'ph-webcam',        rotulo: 'Webcams',              valor: t.webcams,     sub: 'nos guichês' },
+        { ico: 'ph-printer',       rotulo: 'Impressoras',          valor: t.impressoras, sub: 'comum, etiqueta e térmica' },
+        { ico: 'ph-certificate',   rotulo: 'Licenças',             valor: t.licencas,    sub: 'de software' },
+        { ico: 'ph-device-mobile', rotulo: 'Celulares',            valor: t.celulares,   sub: 'da unidade' }
+    ].filter(c => Number(c.valor) > 0);
+    if (!lista.length) return '';
+    const cards = lista.map(_uvDashCard).join('');
+    return `<div class="uv-card">
+        <div class="uv-card-title">Outros equipamentos <small>todos os guichês somados</small></div>
+        <div class="uv-dc-grid uv-dc-grid-2">${cards}</div>
+    </div>`;
+}
+
+/* Card compacto de convênios — fica embaixo de "Outros equipamentos", na
+   coluna da direita. Só os que algum guichê da unidade atende, com quantos
+   guichês autorizam cada um; o total vai no subtítulo e clicar num chip abre o
+   cadastro dele (nome e cor). */
+function _uvCardConvenios(t) {
+    // Só os convênios que algum guichê da unidade atende. Nenhum? Fica só o
+    // título com o botão Adicionar (cadastrar também dá em Configurações › Convênios).
+    const tiles = t.porConvenio.filter(c => c.n > 0).map(c => _uvTileConvenio(c, {
+        n: c.n,
+        onclick: `_uvAbrirConvenio('${_uvJs(c.key)}')`,
+        title: `${c.n} guichê(s) desta unidade atendem ${c.nome} — clique para editar nome/cor`
+    })).join('');
+    return `<div class="uv-card uv-dash-conv${tiles ? '' : ' uv-dash-conv-vazio'}">
+        <div class="uv-card-title">Convênios atendidos
+            ${tiles ? `<small>${t.convAtendidos} de ${t.convCadastrados}</small>` : ''}
+            <button class="uv-btn uv-btn-sm uv-conv-add" onclick="_uvAbrirConvenio()" title="Cadastrar um convênio novo"><i class="ph ph-plus"></i> Adicionar</button>
+        </div>
+        ${tiles ? `<div class="uv-cvt-grid">${tiles}</div>` : ''}
+    </div>`;
+}
+
+// Alertas + ações + instalador do agente — último card da coluna da direita
+function _uvCardMonitoramento(t) {
+    const cards =
+        _uvDashCard({
+            ico: 'ph-bell-ringing', rotulo: 'Alertas', valor: t.alertas,
+            sub: t.comAgente ? `somando ${t.comAgente} PC(s) com agente` : 'nenhum PC com agente ainda',
+            cls: t.alertas ? 'uv-dc-alerta' : 'uv-dc-ok'
+        }) +
+        _uvDashCard({
+            ico: 'ph-terminal-window', rotulo: 'Ações remotas', valor: t.acoes,
+            sub: 'enviadas nos últimos 30 dias', cls: 'uv-dc-acoes'
+        }) +
+        _uvDashCard({
+            // Só primeira instalação: PC já instalado se atualiza pela ação
+            // "Atualizar agente", então aqui não se fala em desatualizado.
+            ico: 'ph-download-simple', rotulo: 'Instalador de agente', valor: `v${AGENTE_VERSAO}`, texto: true,
+            sub: 'primeira instalação no PC', cls: 'uv-dc-agente', onclick: '_uvAbrirInstalador()'
+        });
+    return `<div class="uv-card">
+        <div class="uv-card-title">Agente e monitoramento <small>todos os guichês somados</small></div>
+        <div class="uv-dc-grid uv-dc-grid-2">${cards}</div>
+    </div>`;
+}
+
+/* Duas colunas: Computadores manda na altura e os três cards da direita
+   (Outros equipamentos, Convênios, Agente e monitoramento) dividem essa
+   mesma altura entre si — quem não couber rola por dentro do card. */
+function _uvHtmlDashboard(u) {
+    const t = _uvTotaisUnidade(u);
+    return `
+    <div class="uv-dash">
+        <div class="uv-dash-equip">
+            ${_uvCardComputadores(u, t)}
+            <div class="uv-dash-col">
+                ${_uvCardOutrosEquip(t)}
+                ${_uvCardConvenios(t)}
+                ${_uvCardMonitoramento(t)}
+            </div>
+        </div>
+    </div>`;   // logs da unidade: tela própria, no botão de Logs da barra
+}
+
+/* ── Card grande com abas ─────────────────────────────────────── */
+function _uvHtmlAbas(u, comp) {
+    const abas = UV_ABAS.map(a => `<button class="uv-tab ${a.id === _uvAba ? 'active' : ''}" onclick="_uvSelecionarAba('${a.id}')">${a.rotulo}</button>`).join('');
+    let corpo;
+    // Celulares é da unidade; as demais abas, do guichê. Wi-Fi saiu daqui
+    // pro pop-up do Dashboard (é da unidade, não do guichê).
+    if (_uvAba === 'celulares') corpo = _uvAbaCelulares(u);
+    else if (!comp) corpo = _uvVazio('ph-desktop-tower', 'Selecione ou cadastre um guichê.');
+    else corpo = ({
+        geral: _uvAbaGeral, hardware: _uvAbaHardware, perif: _uvAbaPerif, perifericos: _uvAbaPerifericos, status: _uvAbaStatus,
+        sistema: _uvAbaSistema, acessos: _uvAbaAcessos
+    }[_uvAba] || _uvAbaGeral)(u, comp);
+    return `<div class="uv-card uv-card-tabs"><div class="uv-tabs">${abas}</div><div class="uv-tab-body">${corpo}</div></div>`;
+}
+
+function _uvPainel(titulo, conteudo, acaoHtml) {
+    return `<div class="uv-panel"><div class="uv-panel-head"><h4>${_uvEsc(titulo)}</h4>${acaoHtml || ''}</div>${conteudo}</div>`;
+}
+
+// Link do WhatsApp: número com DDD vira wa.me/55DDDNÚMERO
+function _uvLinkWhats(numero) {
+    let d = String(numero || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.length <= 11) d = '55' + d;
+    return 'https://wa.me/' + d;
+}
+function _uvData(iso) {
+    if (!iso) return '';
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T00:00:00') : new Date(iso);
+    return isNaN(d) ? String(iso) : d.toLocaleDateString('pt-BR');
+}
+function _uvIndiceTemplate(tpl) { return (modelSettings.compPresets || []).indexOf(tpl); }
+
+function _uvAbaGeral(u, comp) {
+    const tpl = _uvTemplateDo(comp);
+    const tipos = { desktop: 'Desktop', notebook: 'Notebook', aio: 'All in One' };
+    const zap = _uvLinkWhats(u.whatsapp);
+    const zapHtml = zap
+        ? `<a class="uv-a uv-a-zap" href="${_uvEsc(zap)}" target="_blank" rel="noopener"><i class="ph ph-whatsapp-logo"></i>${_uvEsc(u.whatsapp)}</a>`
+        : `<button class="uv-a" onclick="editUnit('${_uvJs(u.id)}')">cadastrar número</button>`;
+    // Último acesso vem do agente de acesso remoto (comp.ultimo_acesso) — por enquanto ninguém grava
+    const ultAcesso = comp.ultimo_acesso ? _uvEsc(new Date(comp.ultimo_acesso).toLocaleString('pt-BR')) : '<i class="uv-vazio">automático (agente de acesso)</i>';
+    // Com o agente instalado, IPv4 / MAC / formatação vêm do próprio PC
+    // (automático); sem ele, vale o que foi digitado no Template.
+    const ag = _uvAgenteDo(comp);
+    const online = _uvAgenteOnline(ag);
+    const situacao = ag
+        ? `<span class="uv-online ${online ? 'on' : 'off'}"><span class="uv-dot"></span>${online ? 'Online' : 'Offline'}</span> <small class="uv-vazio">visto ${_uvEsc(_uvHa(ag.visto))}</small>`
+        : '<i class="uv-vazio">agente não instalado</i>';
+    const formatacao = (tpl && tpl.ultima_formatacao) ? _uvData(tpl.ultima_formatacao) : (ag && ag.instaladoEm ? _uvData(ag.instaladoEm) : '');
+    const info =
+        _uvLinha('Nome do guichê', comp.name) +
+        _uvLinha('Situação', situacao, true) +
+        _uvLinha('Tipo', tipos[comp.type] || comp.type || '') +
+        _uvLinha('Modelo', comp.hw_model) +
+        _uvLinha('Sistema', [comp.os, comp.os_arch].filter(Boolean).join(' · ')) +
+        _uvLinha('Windows', comp.license ? (comp.license === 'original' ? 'Original' : 'Não genuíno') : '') +
+        _uvLinha('AnyDesk ID', comp.access_any_id) +
+        _uvLinha('IPv4', (ag && ag.ipv4) || (tpl && tpl.net_ipv4)) +
+        _uvLinha('MAC', (ag && ag.mac) || (tpl && tpl.net_mac)) +
+        _uvLinha('Usuário logado', ag && ag.usuario) +
+        _uvLinha('Último acesso', ultAcesso, true) +
+        _uvLinha('Última formatação', formatacao) +
+        _uvLinha('WhatsApp', zapHtml, true);
+
+    const idxTpl = tpl ? _uvIndiceTemplate(tpl) : -1;
+    const local =
+        _uvLinha('Unidade', `<button class="uv-a" onclick="editUnit('${_uvJs(u.id)}')" title="Editar unidade">${_uvEsc(u.name)}</button>`, true) +
+        _uvLinha('Guichê', comp.name) +
+        _uvLinha('Template', idxTpl > -1
+            ? `<button class="uv-a" onclick="openInlineForm('compPreset', ${idxTpl})" title="Editar / atualizar o Template">${_uvEsc(tpl.serial || tpl.name)}<i class="ph ph-pencil-simple"></i></button>`
+            : '', true) +
+        _uvLinha('Entrada no estoque', tpl && tpl.dataEntrada ? _uvData(tpl.dataEntrada) : '');
+
+    /* Esquerda: Informações do PC e, logo abaixo, o Diagnóstico de upgrade —
+       o diagnóstico é lido a partir do hardware que está acima dele, então
+       os dois juntos contam a mesma história. Direita: Localização e
+       Convênios, que são do guichê e não da máquina. */
+    return `<div class="uv-two">
+        <div class="uv-stack">
+            ${_uvPainel('Informações do PC', info)}
+            ${_uvPainelDiagnostico(comp)}
+        </div>
+        <div class="uv-stack">
+            ${_uvPainel('Localização', local)}
+            ${_uvPainelConveniosGuiche(u, comp)}
+        </div>
+    </div>`;
+}
+
+/* Diagnóstico de upgrade DESTE PC. É o mesmo cálculo do Dashboard
+   (_uvDiagnosticoPC), só que de um guichê — antes só dava pra ver no
+   Dashboard, que é justamente onde não se está olhando o guichê. */
+function _uvPainelDiagnostico(comp) {
+    const r = _uvDiagnosticoDoGuiche(comp);
+    if (!r) {
+        return _uvPainel('Diagnóstico de upgrade',
+            _uvVazio('ph-chart-line', 'Precisa do agente instalado neste PC para avaliar.'));
+    }
+    const { diag } = r;
+    const ram = Number(r.ag.memTotalGB);
+    const resumo = [
+        Number.isFinite(ram) && ram > 0 ? `${ram} GB de RAM` : null,
+        r.indice != null ? `${Math.round(r.indice)}% de uso${r.janela ? ' na média de 24h' : ' agora'}` : null
+    ].filter(Boolean).join(' · ');
+
+    const corpo = `
+        <div class="uv-diag-head">
+            <span class="uv-desemp-tag uv-dt-${diag.cls}">${diag.rotulo}</span>
+            ${resumo ? `<small>${_uvEsc(resumo)}</small>` : ''}
+        </div>
+        ${diag.motivos.length
+            ? diag.motivos.map(mo => `<div class="uv-diag-motivo"><i class="ph ${mo.ico}"></i><span>${_uvEsc(mo.txt)}</span></div>`).join('')
+            : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Este PC dá conta da rotina — nada a trocar ou ampliar.</div>`}
+        ${r.janela ? '' : '<p class="uv-nota">Baseado na leitura atual: a média de 24h ainda está sendo juntada.</p>'}`;
+    return _uvPainel('Diagnóstico de upgrade', corpo);
+}
+
+/* Convênios que ESTE guichê atende. O total da unidade fica no Dashboard;
+   aqui é a autorização do guichê, que é onde ela é cadastrada (Editar
+   guichê › Autorizações). */
+function _uvPainelConveniosGuiche(u, comp) {
+    const meus = _conveniosDoGuiche(comp);
+    const editar = `<button class="uv-btn uv-btn-sm" onclick="editComputer('${_uvJs(comp.id)}')" title="Editar as autorizações deste guichê"><i class="ph ph-pencil-simple"></i> Alterar</button>`;
+    const corpo = meus.length
+        ? `<div class="uv-cvt-grid">${meus.map(c => _uvTileConvenio(c)).join('')}</div>`
+        : _uvVazio('ph-identification-badge', 'Este guichê não atende nenhum convênio ainda.');
+    return _uvPainel(`Convênios atendidos${meus.length ? ` (${meus.length})` : ''}`, corpo, editar);
+}
+
+// Status do guichê (aba própria, depois do Wi-Fi)
+function _uvAbaStatus(u, comp) {
+    const tpl = _uvTemplateDo(comp);
+    const st = comp.status || 'ativo';
+    const faltas = tpl && typeof _faltasDoTemplate === 'function' ? _faltasDoTemplate(tpl) : [];
+    const selos = [
+        comp.per_thermal ? '<span class="uv-tag uv-tag-red">Servidor Unisenhas</span>' : '',
+        comp.per_tv ? '<span class="uv-tag uv-tag-purple">Painel de senhas</span>' : ''
+    ].join('');
+    const status =
+        _uvLinha('Status do guichê', `<span class="status-badge status-${st}">${_uvEsc(getStatusLabel(st))}</span>`, true) +
+        _uvLinha('Equipamento', _uvTemHw(comp) ? 'Montado' : 'Guichê vazio') +
+        _uvLinha('Template', tpl ? (tpl.serial || tpl.name) : '') +
+        _uvLinha('Pendências do Template', Array.isArray(faltas) && faltas.length ? faltas.map(_uvEsc).join('<br>') : (tpl ? 'Nenhuma' : ''), true) +
+        (selos ? _uvLinha('Função', selos, true) : '');
+    return _uvPainel('Status', status);
+}
+
+/* Hardware: o Modelo da máquina é o título; abaixo, um bloco por peça.
+   RAM, armazenamento e monitor podem ter mais de uma (o Template junta as
+   peças com " + " em hw_ram/hw_disk/hw_monitor) — cada uma vira um bloco
+   próprio (Memória RAM 1, Memória RAM 2...). Sempre aparecem pelo menos 2
+   blocos desses; o que não tiver fica cinza, "Não informado". */
+function _uvAbaHardware(u, comp) {
+    const partes = s => String(s || '').split(' + ').map(x => x.trim()).filter(Boolean);
+    const bloco = (ico, rot, val) => `
+        <div class="uv-spec ${val ? '' : 'uv-spec-vazio'}">
+            <span class="uv-spec-ico"><i class="ph ${ico}"></i></span>
+            <span class="uv-spec-txt"><small>${_uvEsc(rot)}</small><strong>${val ? _uvEsc(val) : 'Não informado'}</strong></span>
+        </div>`;
+    // Blocos numerados: mínimo `min`, ou quantos houver
+    const serie = (ico, nomes, lista, min) => {
+        const n = Math.max(min, lista.length);
+        let h = '';
+        for (let i = 0; i < n; i++) h += bloco(ico, nomes(i), lista[i]);
+        return h;
+    };
+    const monitores = partes(comp.hw_monitor);
+    const rams = partes(comp.hw_ram);
+    const discos = partes(comp.hw_disk);
+    const blocos =
+        bloco('ph-circuitry', 'Placa-mãe', comp.hw_mobo) +
+        bloco('ph-cpu', 'Processador', comp.hw_cpu) +
+        serie('ph-memory', i => `Memória RAM ${i + 1}`, rams, 2) +
+        serie('ph-hard-drives', i => `Armazenamento ${i + 1}`, discos, 2) +
+        serie('ph-monitor', i => i === 0 ? 'Monitor' : `${i + 1}º Monitor`, monitores, 2) +
+        bloco('ph-graphics-card', 'Placa de vídeo', comp.hw_gpu) +
+        bloco('ph-network', 'Placa de rede (Ethernet)', comp.hw_nic) +
+        bloco('ph-cards', 'Placa PCI', comp.hw_pci);
+    const aviso = _uvTemHw(comp) ? '' : '<p class="uv-nota uv-nota-topo">Guichê sem hardware vinculado — edite o guichê e escolha um Template do Estoque.</p>';
+    const titulo = `<div class="uv-hw-titulo"><i class="ph ph-desktop"></i><div><small>Modelo</small><h4>${comp.hw_model ? _uvEsc(comp.hw_model) : 'Não informado'}</h4></div></div>`;
+    return `${aviso}${titulo}<div class="uv-spec-grid">${blocos}</div>`;
+}
+
+const _UV_CONEXAO = {
+    usb: ['USB', 'bg-usb'], network: ['REDE', 'bg-net'], shared: ['COMPART.', 'bg-shared'],
+    hdmi: ['HDMI', 'bg-hdmi'], vga: ['VGA', 'bg-vga'], chromecast: ['CHROMECAST', 'bg-chromecast']
+};
+// Um cartão de periférico do guichê (modelo + conexão + IP/origem)
+function _uvCardPerif(comp, type, sempre) {
+    const f = PERIF_FIELD[type];
+    const modelo = comp[f];
+    if (!modelo && !sempre) return '';
+    const t = comp[f + '_type'];
+    const cx = modelo ? _UV_CONEXAO[t] : null;
+    const extra = !modelo ? '' : ((t === 'network' || t === 'chromecast') && comp['ip_' + type] ? `<span class="ip-display">${_uvEsc(comp['ip_' + type])}</span>`
+        : (t === 'shared' && comp['host_' + type] ? `<span class="host-display">De: ${_uvEsc(comp['host_' + type])}</span>` : ''));
+    return `<div class="uv-perif ${modelo ? '' : 'uv-perif-vazio'}">
+        <i class="ph ${TIPO_ICON[type] || 'ph-plug'} uv-perif-ico"></i>
+        <div class="uv-perif-info"><small>${_uvEsc(TIPO_LABEL[type] || type)}</small><strong>${modelo ? _uvEsc(modelo) : 'Não possui'}</strong></div>
+        <div class="uv-perif-cx">${cx ? `<span class="conn-badge ${cx[1]}">${cx[0]}</span>` : ''}${extra}</div>
+    </div>`;
+}
+
+// Impressoras: impressora, etiquetadora e térmica
+function _uvAbaPerifericos(u, comp) {
+    const cards = ['printer', 'label', 'thermal'].map(t => _uvCardPerif(comp, t, false)).join('');
+    return cards ? `<div class="uv-perif-grid">${cards}</div>` : _uvVazio('ph-printer', 'Nenhuma impressora neste guichê.');
+}
+
+// Periféricos do GUICHÊ: webcam, leitor biométrico e leitor de cartão (e TV
+// do painel, se houver). Vêm do Estoque pelo mesmo seletor e ficam no guichê
+// mesmo quando o PC/Template é trocado.
+function _uvAbaPerif(u, comp) {
+    // Guichê salvo com o leitor em texto solto (versão anterior): mostra igual
+    const c = (!comp.per_bio && comp.bio_reader) ? { ...comp, per_bio: comp.bio_reader, per_bio_type: 'usb' } : comp;
+    const cards = _uvCardPerif(c, 'webcam', true) + _uvCardPerif(c, 'bio', true) +
+                  _uvCardPerif(c, 'card', true) + _uvCardPerif(c, 'tv', false);
+    return `<div class="uv-perif-grid">${cards}</div>`;
+}
+
+function _uvAbaSistema(u, comp) {
+    const so =
+        _uvLinha('Sistema operacional', comp.os) + _uvLinha('Arquitetura', comp.os_arch) +
+        _uvLinha('Licença do Windows', comp.license ? (comp.license === 'original' ? '<span class="license-badge lic-original">Original</span>' : '<span class="license-badge lic-pirata">Não Genuíno</span>') : '', true);
+    const lics = (u.licenses || []).filter(l => l && (l.computer === comp.name || !l.computer));
+    const lista = lics.length ? lics.map(l => `
+        <div class="uv-lic">
+            <div><strong>${_uvEsc(l.software || '—')}</strong><small>${_uvEsc(l.type || '')}${l.computer ? '' : ' · uso geral da unidade'}</small></div>
+            <div class="uv-lic-key">${l.key ? _uvSenha(l.key) : '<i class="uv-vazio">sem chave</i>'}</div>
+            <div class="uv-lic-val">${l.expiry ? 'Validade: ' + _uvEsc(formatDate(l.expiry)) : ''}</div>
+        </div>`).join('') : _uvVazio('ph-certificate', 'Nenhuma licença atribuída a este guichê.');
+    return `<div class="uv-two">${_uvPainel('Sistema', so)}${_uvPainel('Licenças de software', lista)}</div>`;
+}
+
+// Acessos: um cartão por tipo (guichê, AnyDesk, RDP)
+function _uvCampoAcesso(rotulo, valor, secreto) {
+    let corpo;
+    if (!valor) corpo = '<i class="uv-vazio">não cadastrado</i>';
+    else if (secreto) corpo = _uvSenha(valor);
+    else corpo = `<span class="uv-acc-val">${_uvEsc(valor)}</span>
+        <button class="btn-mini btn-mini-copy" onclick="copyValue('${_uvJs(valor)}')" title="Copiar"><i class="ph ph-copy"></i></button>`;
+    return `<div class="uv-acc-campo"><small>${_uvEsc(rotulo)}</small><div class="uv-acc-linha">${corpo}</div></div>`;
+}
+function _uvAbaAcessos(u, comp) {
+    const card = (cls, ico, titulo, campos) => `
+        <div class="uv-acc ${cls}">
+            <div class="uv-acc-head"><span class="uv-acc-ico"><i class="ph ${ico}"></i></span><h4>${titulo}</h4></div>
+            ${campos}
+        </div>`;
+    return `<div class="uv-acc-grid">
+        ${card('uv-acc-pc',   'ph-lock-key',        'Guichê', _uvCampoAcesso('Senha do Windows', comp.access_pc_pass, true))}
+        ${card('uv-acc-any',  'ph-desktop',         'AnyDesk', _uvCampoAcesso('ID', comp.access_any_id) + _uvCampoAcesso('Senha', comp.access_any_pass, true))}
+        ${card('uv-acc-rdp',  'ph-terminal-window', 'Área de Trabalho Remota (RDP)', _uvCampoAcesso('Usuário', comp.access_rdp_user) + _uvCampoAcesso('Senha', comp.access_rdp_pass, true))}
+    </div>
+    <p class="uv-nota">Os acessos seguem o Template do PC — para trocar, edite o guichê ou o Template.</p>`;
+}
+
+// Máscaras dos campos novos (WhatsApp da unidade, MAC do Template)
+function _mascaraTelefone(el) {
+    const d = el.value.replace(/\D/g, '').slice(0, 11);
+    let v = d;
+    if (d.length > 2)  v = `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    if (d.length > 3)  v = `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3)}`;
+    if (d.length > 7)  v = `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}`;
+    el.value = v;
+}
+function _mascaraMac(el) {
+    const h = el.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 12).toUpperCase();
+    el.value = h.match(/.{1,2}/g)?.join(':') || '';
+}
+
+function _uvAbaCelulares(u) {
+    const lista = (u.mobiles || []).filter(Boolean);
+    const add = `<button class="uv-btn uv-btn-sm" onclick="openMobileModal()"><i class="ph ph-plus"></i> Novo celular</button>`;
+    if (!lista.length) return _uvPainel('Celulares da unidade', _uvVazio('ph-device-mobile', 'Nenhum celular nesta unidade.'), add);
+    const cards = lista.map(m => `
+        <div class="uv-item">
+            <i class="ph ph-device-mobile uv-item-ico"></i>
+            <div class="uv-item-info">
+                <strong>${_uvEsc(m.model || '—')}</strong>
+                <small>${_uvEsc(m.user || 'sem usuário')} · ${_uvEsc(m.number || 'sem número')}</small>
+                <small class="uv-item-sub">${[m.cpu && 'CPU ' + m.cpu, m.ram && 'RAM ' + m.ram, m.rom && 'ROM ' + m.rom].filter(Boolean).map(_uvEsc).join(' · ')}</small>
+            </div>
+            ${m.wa_temp ? '<span class="wa-badge">WhatsApp 90 Dias</span>' : ''}
+            <div class="uv-item-acoes">
+                <button class="uv-icon-btn" onclick="openMobileModal('${_uvJs(m.id)}')" title="Editar"><i class="ph ph-pencil-simple"></i></button>
+                <button class="uv-icon-btn" onclick="desvincularMobile('${_uvJs(m.id)}')" title="Desvincular — volta pro estoque"><i class="ph ph-arrow-u-up-left"></i></button>
+            </div>
+        </div>`).join('');
+    return _uvPainel('Celulares da unidade', `<div class="uv-list">${cards}</div>`, add);
+}
+
+/* ── Pop-up das redes Wi-Fi (card de Wi-Fi do Dashboard) ──────────
+   Era uma aba do guichê, mas Wi-Fi é da unidade: agora abre daqui, com
+   todas as informações de cada rede. */
+function _uvAbrirWifi() {
+    const u = _uvUnidade(); if (!u) return;
+    invJanela({
+        id: 'uv-wifi-modal', tamanho: 'g', classe: 'uv-wifi-box',
+        titulo: 'Redes Wi-Fi', sub: u.name,
+        fechar: "_uvFecharModal('uv-wifi-modal')",
+        conteudo: _uvHtmlWifi(u),
+        acoes: `
+            <button class="btn-secondary" onclick="_uvFecharModal('uv-wifi-modal'); openWifiModal()"><i class="ph ph-gear"></i> Configurar redes</button>
+            <button class="btn-primary" onclick="_uvFecharModal('uv-wifi-modal')">Fechar</button>`
+    });
+}
+
+function _uvHtmlWifi(u) {
+    const redes = (u.wifis || []).filter(Boolean);
+    if (!redes.length) return _uvVazio('ph-wifi-slash', 'Nenhuma rede configurada nesta unidade.');
+    return `<div class="uv-wifi-grid">${redes.map(w => `
+        <div class="uv-wifi">
+            <div class="uv-wifi-top">
+                <span class="uv-wifi-ssid"><i class="ph ph-wifi-high"></i>${_uvEsc(w.ssid || '—')}</span>
+                ${w.access ? `<span class="uv-tag ${w.access === 'Público' ? 'uv-tag-amber' : 'uv-tag-blue'}">${_uvEsc(w.access)}</span>` : ''}
+            </div>
+            ${_uvLinha('Provedor', w.isp)}
+            ${_uvLinha('Plano', w.plan)}
+            ${_uvLinha('Função', w.func)}
+            ${_uvLinha('Equipamento', w.equip)}
+            ${_uvLinha('Localização', w.loc)}
+            ${_uvLinha('Senha', _uvSenha(w.pass), true)}
+        </div>`).join('')}</div>`;
+}
+
+/* QR code do Wi-Fi: a câmera do celular lê e conecta direto. Formato padrão
+   WIFI:T:WPA;S:<rede>;P:<senha>;; — o cadastro não guarda o tipo de
+   segurança, então vale WPA/WPA2 (o de quase toda rede); rede sem senha
+   sai como nopass. Gerado no próprio navegador pela biblioteca
+   qrcode-generator (carregada no inventario.html): a senha não vai para
+   nenhum servidor. */
+function _uvQrWifi(w, i) {
+    if (typeof qrcode !== 'function') {
+        return '<span class="uv-wifi-qr-off"><i class="ph ph-qr-code"></i>QR code indisponível: o gerador não carregou (sem internet?).</span>';
+    }
+    const esc = v => String(v || '').replace(/([\\;,:"])/g, '\\$1');
+    const texto = `WIFI:T:${w.pass ? 'WPA' : 'nopass'};S:${esc(w.ssid)};${w.pass ? `P:${esc(w.pass)};` : ''};`;
+    try {
+        if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF-8']) qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];   // rede com acento
+        const qr = qrcode(0, 'M');
+        qr.addData(texto);
+        qr.make();
+        return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true,
+            title: { text: `QR code da rede ${w.ssid || ''}`, id: `uv-qr-tit-${i}` } });
+    } catch (e) {
+        return '<span class="uv-wifi-qr-off"><i class="ph ph-qr-code"></i>Não foi possível gerar o QR code desta rede.</span>';
+    }
+}
+
+/* Tela de Wi-Fi da unidade (botão de Wi-Fi da barra): um cartão por rede,
+   com os dados e o QR code para conectar. Cadastrar e editar continuam no
+   pop-up de sempre (openWifiModal). */
+function _uvHtmlWifiTela(u) {
+    const redes = (u.wifis || []).filter(Boolean);
+    const cab = `<div class="uv-card-title">Redes Wi-Fi <small>${redes.length} ${redes.length === 1 ? 'rede' : 'redes'}</small>
+            <button class="uv-btn uv-btn-sm uv-wifi-config" onclick="openWifiModal()"><i class="ph ph-gear"></i> Configurar redes</button>
+        </div>`;
+    if (!redes.length) {
+        return `<div class="uv-card uv-wifi-tela">${cab}
+            ${_uvVazio('ph-wifi-slash', 'Nenhuma rede Wi-Fi cadastrada nesta unidade. Use "Configurar redes" para cadastrar.')}
+        </div>`;
+    }
+    return `<div class="uv-card uv-wifi-tela">${cab}
+        <div class="uv-wifi-cards">${redes.map((w, i) => `
+            <article class="uv-wifi-card">
+                <div class="uv-wifi-card-top">
+                    <span class="uv-wifi-card-ico"><i class="ph ph-wifi-high"></i></span>
+                    <span class="uv-wifi-card-nome"><strong>${_uvEsc(w.ssid || '—')}</strong>${w.func ? `<small>${_uvEsc(w.func)}</small>` : ''}</span>
+                    ${w.access ? `<span class="uv-tag ${w.access === 'Público' ? 'uv-tag-amber' : 'uv-tag-blue'}">${_uvEsc(w.access)}</span>` : ''}
+                </div>
+                <div class="uv-wifi-card-corpo">
+                    <!-- Senha num bloco próprio, na largura toda do cartão: cabe a senha inteira à mostra -->
+                    <div class="uv-wifi-senha">
+                        <span class="uv-wifi-senha-rot">Senha</span>
+                        ${w.pass ? _uvSenha(w.pass) : '<span class="uv-wifi-senha-sem">Sem senha cadastrada</span>'}
+                    </div>
+                    <div class="uv-wifi-card-dados">
+                        ${_uvLinha('Provedor', w.isp)}
+                        ${_uvLinha('Plano', w.plan)}
+                        ${_uvLinha('Equipamento', w.equip)}
+                        ${_uvLinha('Localização', w.loc)}
+                    </div>
+                    <figure class="uv-wifi-qr">
+                        <div class="uv-wifi-qr-img">${_uvQrWifi(w, i)}</div>
+                        <figcaption>Aponte a câmera do celular para conectar</figcaption>
+                    </figure>
+                </div>
+            </article>`).join('')}
+        </div>
+    </div>`;
+}
+
+/* ── Pop-up do Instalador de agente ───────────────────────────────
+   O sistema é só front-end, não tem servidor pra montar um .zip na hora:
+   o pop-up entrega os arquivos da pasta agente/ um a um, mais o
+   chave-publica.txt DESTA unidade (que é o que decide quais ações o PC
+   aceita) e o passo a passo. */
+/* Versão do agente que está na pasta agente/ deste projeto.
+   ────────────────────────────────────────────────────────────────
+   ATENÇÃO AO MEXER NO AGENTE: ao editar agente/lamic-agente.ps1,
+   suba o $VERSAO lá E este número aqui, sempre os dois juntos.
+   Os downloads do pop-up "Instalador de agente" apontam direto pros
+   arquivos da pasta, então já servem a versão nova sozinhos — mas é
+   daqui que sai o aviso de "PC com agente desatualizado". Se os dois
+   números saírem de sincronia, ou nenhum PC aparece desatualizado
+   (número velho aqui) ou todos aparecem (número novo sem o .ps1
+   atualizado na pasta). */
+const AGENTE_VERSAO = '3.3';
+
+const AGENTE_ARQUIVOS = [
+    { arq: 'instalar.bat',     ico: 'ph-play-circle', txt: 'Instala — é só dar duplo clique (pede administrador sozinho)' },
+    { arq: 'instalar.ps1',     ico: 'ph-file-code',   txt: 'Usado pelo instalar.bat' },
+    { arq: 'lamic-agente.ps1', ico: 'ph-file-code',   txt: 'O agente em si' },
+    { arq: 'desinstalar.bat',  ico: 'ph-trash',       txt: 'Remove o agente do PC' },
+    { arq: 'LEIA-ME.txt',      ico: 'ph-file-text',   txt: 'Manual completo' }
+];
+
+function _uvAbrirInstalador() {
+    const u = _uvUnidade(); if (!u) return;
+
+    /* O href aponta pro arquivo da pasta do projeto, não pra uma cópia:
+       editar agente/lamic-agente.ps1 já faz este botão servir a versão
+       nova, sem passar por aqui. */
+    const arquivos = AGENTE_ARQUIVOS.map(a => `
+        <a class="uv-ag-arq" href="agente/${a.arq}" download>
+            <i class="ph ${a.ico} uv-ag-ico"></i>
+            <span class="uv-ag-txt"><strong>${a.arq}</strong><small>${_uvEsc(a.txt)}</small></span>
+            <i class="ph ph-download-simple uv-ag-dl"></i>
+        </a>`).join('');
+    const chave = acoesChaves[u.id]
+        ? `<button class="uv-btn uv-btn-sm" onclick="_uvBaixarCodigo()"><i class="ph ph-key"></i> Baixar chave-publica.txt desta unidade</button>`
+        : `<p class="uv-nota uv-nota-aviso"><i class="ph ph-warning"></i> Esta unidade ainda não tem senha de ações, então não tem chave.
+             Sem o <b>chave-publica.txt</b> o PC só envia dados — não aceita ação remota nenhuma.
+             Cadastre em <b>Gerenciar › Senha de ações da unidade</b>.</p>`;
+    invJanela({
+        id: 'uv-agente-modal', tamanho: 'm', classe: 'uv-ag-box',
+        titulo: 'Instalador de agente', sub: `${u.name} · versão ${AGENTE_VERSAO}`,
+        fechar: "_uvFecharModal('uv-agente-modal')",
+        conteudo: `
+        <div class="modal-body">
+            <p class="uv-nota uv-nota-topo">Os arquivos abaixo são sempre a <b>versão mais recente (v${AGENTE_VERSAO})</b>.
+                Baixe os ${AGENTE_ARQUIVOS.length} para uma pasta só, junte o
+                <b>chave-publica.txt</b> desta unidade e leve a pasta pro PC.</p>
+            <div class="uv-ag-lista">${arquivos}</div>
+            <div class="uv-ag-chave">${chave}</div>
+            <hr class="uv-sep">
+            <h4 class="uv-sn-tit">Passo a passo</h4>
+            <ol class="uv-ag-passos">
+                <li>Baixe os arquivos acima numa pasta — uma pasta <b>por unidade</b>.</li>
+                <li>Baixe o <b>chave-publica.txt</b> desta unidade e coloque dentro dessa pasta.</li>
+                <li>Leve a pasta pro PC (pendrive, rede ou AnyDesk) e dê duplo clique em <b>instalar.bat</b> → "Sim" no pedido de administrador.</li>
+                <li>Em uns 30 segundos aparece "OK" e "Acoes remotas: ATIVAS". O PC aparece no guichê no próximo envio (até 5 min).</li>
+            </ol>
+            <p class="uv-nota">Instalar com a chave da unidade errada não quebra nada: o sistema avisa no guichê
+                ("PC com o código de OUTRA unidade"). O passo a passo completo está no <b>LEIA-ME.txt</b>.</p>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-primary" onclick="_uvFecharModal('uv-agente-modal')">Fechar</button>
+        </div>`
+    });
+}
+
+/* ── Agente do PC (agente/lamic-agente.ps1) ────────────────────────
+   Cada PC com o agente grava itAgente/<NOME-DO-PC> a cada 5 min. O guichê
+   é ligado ao PC pelo ID do AnyDesk (cadastrado no Template); se não
+   houver, pelo MAC ou IPv4 do Template. */
+const AGENTE_ONLINE_MIN = 12;    // sem notícia há mais que isso = offline
+const _soDigitos = s => String(s || '').replace(/\D/g, '');
+
+function _uvAgenteDo(comp) {
+    if (!comp) return null;
+    const tpl = _uvTemplateDo(comp);
+    const any = _soDigitos(comp.access_any_id);
+    const mac = String((tpl && tpl.net_mac) || '').toUpperCase();
+    const ip  = String((tpl && tpl.net_ipv4) || '').trim();
+    const lista = Object.entries(agenteData || {}).filter(([, a]) => a && typeof a === 'object');
+    const achar = teste => { const e = lista.find(([, a]) => teste(a)); return e ? { chave: e[0], ...e[1] } : null; };
+    return (any && achar(a => _soDigitos(a.anydeskId) === any))
+        || (mac && achar(a => String(a.mac || '').toUpperCase() === mac))
+        || (ip && achar(a => a.ipv4 === ip))
+        || null;
+}
+function _uvAgenteOnline(ag) {
+    return !!(ag && ag.visto && (Date.now() - Date.parse(ag.visto)) < AGENTE_ONLINE_MIN * 60000);
+}
+function _uvHa(iso) {
+    if (!iso) return '';
+    const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (min < 1) return 'agora';
+    if (min < 60) return `há ${min} min`;
+    const h = Math.round(min / 60);
+    if (h < 48) return `há ${h} h`;
+    return `há ${Math.round(h / 24)} dias`;
+}
+
+// Histórico de 24h (itAgenteHist/<PC>): lido sob demanda, guardado por 1 min
+const _uvHistCache = {};
+function _uvHistDo(chave) {
+    const c = _uvHistCache[chave];
+    if (c && (c.carregando || Date.now() - c.t < 60000)) return c.pontos || null;
+    if (typeof window._get !== 'function') return null;   // Firebase ainda não pronto
+    _uvHistCache[chave] = { t: Date.now(), carregando: true, pontos: c ? c.pontos : null };
+    window._get(window._ref(window._db, 'itAgenteHist/' + chave)).then(s => {
+        const limite = Date.now() - 24 * 3600 * 1000;
+        const pontos = Object.values(s.val() || {})
+            .filter(p => p && p.t)
+            .map(p => ({ t: Date.parse(p.t), c: Number(p.c), m: Number(p.m) }))
+            .filter(p => p.t >= limite)
+            .sort((a, b) => a.t - b.t);
+        _uvHistCache[chave] = { t: Date.now(), pontos };
+        _uvAgendarRender();
+    }).catch(() => { _uvHistCache[chave] = { t: Date.now(), pontos: [] }; });
+    return c ? c.pontos : null;
+}
+
+/* Gráfico de linha — CPU e memória nas últimas 24h (guichê e Dashboard).
+   Para ler sem esforço: eixo de % à esquerda (0/50/100), o valor de agora
+   escrito no fim de cada linha e, passando o mouse, uma linha-guia com a
+   hora e os dois números daquele momento. O SVG estica (preserveAspectRatio
+   none), por isso todo texto fica em HTML por cima, nunca dentro dele. */
+function _uvGrafico(pontos) {
+    if (!pontos || pontos.length < 2) {
+        return `<div class="uv-graf-vazio">${pontos ? 'Juntando dados — o gráfico aparece após alguns envios.' : 'Carregando…'}</div>`;
+    }
+    const W = 300, H = 96, fim = Date.now(), ini = fim - 24 * 3600 * 1000;
+    const lim = v => Math.max(0, Math.min(100, Number(v) || 0));
+    const x = t => ((t - ini) / (fim - ini) * W).toFixed(1);
+    const y = v => (H - (lim(v) / 100) * H).toFixed(1);
+    const linha = k => pontos.map((p, i) => `${i ? 'L' : 'M'}${x(p.t)},${y(p[k])}`).join(' ');
+    const grade = [0, 25, 50, 75, 100].map(v =>
+        `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="uv-graf-grade${v === 0 ? ' uv-graf-base' : ''}"/>`).join('');
+    // Valor de agora no fim de cada linha; se os dois ficarem colados, abre espaço
+    const ult = pontos[pontos.length - 1];
+    const cpu = Math.round(lim(ult.c)), mem = Math.round(lim(ult.m));
+    let topoCpu = 100 - cpu, topoMem = 100 - mem;
+    const MIN = 22;   // % da altura entre os dois rótulos
+    if (Math.abs(topoCpu - topoMem) < MIN) {
+        const meio = (topoCpu + topoMem) / 2, cpuEmCima = topoCpu <= topoMem;
+        topoCpu = meio + (cpuEmCima ? -MIN / 2 : MIN / 2);
+        topoMem = meio + (cpuEmCima ? MIN / 2 : -MIN / 2);
+        const desloca = Math.max(0, -Math.min(topoCpu, topoMem)) - Math.max(0, Math.max(topoCpu, topoMem) - 100);
+        topoCpu += desloca; topoMem += desloca;
+    }
+    const dados = pontos.map(p => [p.t, Math.round(lim(p.c)), Math.round(lim(p.m))]);
+    return `<div class="uv-graf-wrap">
+        <div class="uv-graf-y" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+        <div class="uv-graf-plot" data-pontos='${JSON.stringify(dados)}' data-ini="${ini}" data-fim="${fim}"
+             onmousemove="_uvGrafHover(event, this)" onmouseleave="_uvGrafSair(this)">
+            <svg class="uv-graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+                 aria-label="CPU e memória nas últimas 24 horas. Agora: CPU ${cpu}%, memória ${mem}%.">
+                ${grade}
+                <path d="${linha('m')}" class="uv-graf-mem"/>
+                <path d="${linha('c')}" class="uv-graf-cpu"/>
+            </svg>
+            <span class="uv-graf-guia"></span>
+            <span class="uv-graf-pt cpu"></span><span class="uv-graf-pt mem"></span>
+            <div class="uv-graf-dica"></div>
+        </div>
+        <div class="uv-graf-fim" aria-hidden="true">
+            <span class="cpu" style="top:${topoCpu.toFixed(1)}%">CPU <b>${cpu}%</b></span>
+            <span class="mem" style="top:${topoMem.toFixed(1)}%">Memória <b>${mem}%</b></span>
+        </div>
+        <div class="uv-graf-eixo"><span>24h atrás</span><span>12h</span><span>agora</span></div>
+    </div>`;
+}
+// Mouse sobre o gráfico: guia vertical no ponto mais próximo + hora e valores
+function _uvGrafHover(ev, el) {
+    const dados = el._dados || (el._dados = JSON.parse(el.dataset.pontos || '[]'));
+    if (!dados.length) return;
+    const r = el.getBoundingClientRect();
+    const ini = Number(el.dataset.ini), fim = Number(el.dataset.fim);
+    const t = ini + Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * (fim - ini);
+    let p = dados[0];
+    for (const d of dados) if (Math.abs(d[0] - t) < Math.abs(p[0] - t)) p = d;
+    const left = Math.max(0, Math.min(100, (p[0] - ini) / (fim - ini) * 100));
+    el.querySelector('.uv-graf-guia').style.left = left + '%';
+    const pc = el.querySelector('.uv-graf-pt.cpu'), pm = el.querySelector('.uv-graf-pt.mem');
+    pc.style.left = pm.style.left = left + '%';
+    pc.style.top = (100 - p[1]) + '%';
+    pm.style.top = (100 - p[2]) + '%';
+    const dica = el.querySelector('.uv-graf-dica');
+    const quando = new Date(p[0]).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    dica.innerHTML = `<b>${_uvEsc(quando)}</b><span class="cpu">CPU ${p[1]}%</span><span class="mem">Memória ${p[2]}%</span>`;
+    // Perto das bordas a dica não sai do gráfico
+    dica.style.left = left + '%';
+    dica.style.transform = `translateX(${left < 22 ? '0' : left > 78 ? '-100%' : '-50%'})`;
+    el.classList.add('uv-graf-hover');
+}
+function _uvGrafSair(el) { el.classList.remove('uv-graf-hover'); }
+
+/* Medidor redondo (Métricas do guichê): o número grande no meio, o estado
+   escrito embaixo com ícone — a cor nunca diz o estado sozinha. As faixas
+   são as mesmas da barra de sempre (_uvBarra): 75% atenção, 90% alto.
+     media   — média das 24h: um risco no anel e o número embaixo;
+     inativa — PC offline: anel cinza, porque o número é do último envio. */
+const UV_MEDIDOR_ESTADO = [
+    { ate: 75,       cls: 'ok',      rotulo: 'Normal',  ico: 'ph-check-circle' },
+    { ate: 90,       cls: 'atencao', rotulo: 'Atenção', ico: 'ph-warning' },
+    { ate: Infinity, cls: 'alto',    rotulo: 'Alto',    ico: 'ph-warning-octagon' }
+];
+function _uvMedidor(rotulo, pct, detalhe, opts) {
+    const o = opts || {};
+    const tem = pct != null && pct !== '' && Number.isFinite(Number(pct));
+    const v = tem ? Math.max(0, Math.min(100, Math.round(Number(pct)))) : 0;
+    const est = tem ? UV_MEDIDOR_ESTADO.find(e => v < e.ate) : null;
+    const R = 34, C = 2 * Math.PI * R;
+    const med = (o.media == null || !tem) ? null : Math.max(0, Math.min(100, Math.round(o.media)));
+    let marca = '';
+    if (med != null) {
+        const a = (med / 100) * 2 * Math.PI - Math.PI / 2;
+        const p = r => `${(44 + r * Math.cos(a)).toFixed(1)},${(44 + r * Math.sin(a)).toFixed(1)}`;
+        const [x1, y1] = p(R - 5).split(','), [x2, y2] = p(R + 5).split(',');   // curto: não encosta no número do meio
+        marca = `<line class="uv-med-marca" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>Média das últimas 24h: ${med}%</title></line>`;
+    }
+    const aria = `${rotulo}: ${tem ? v + '%' : 'sem dado'}${est ? ', ' + est.rotulo : ''}${med != null ? `, média de 24 horas ${med}%` : ''}`;
+    return `<div class="uv-medidor ${est ? 'uv-med-' + est.cls : 'uv-med-vazio'}${o.inativa ? ' uv-med-off' : ''}">
+        <div class="uv-med-anel">
+            <svg viewBox="0 0 88 88" role="img" aria-label="${_uvEsc(aria)}">
+                <circle class="uv-med-trilho" cx="44" cy="44" r="${R}"/>
+                ${tem && v > 0 ? `<circle class="uv-med-arco" cx="44" cy="44" r="${R}" stroke-dasharray="${(v / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 44 44)"/>` : ''}
+                ${marca}
+            </svg>
+            <span class="uv-med-valor">${tem ? `${v}<small>%</small>` : '—'}</span>
+        </div>
+        <span class="uv-med-nome">${_uvEsc(rotulo)}</span>
+        <span class="uv-med-estado">${est ? `<i class="ph ${est.ico}"></i>${est.rotulo}` : 'Sem dado'}</span>
+        ${detalhe ? `<small class="uv-med-det">${_uvEsc(detalhe)}</small>` : ''}
+        ${med != null ? `<small class="uv-med-det">média 24h: ${med}%</small>` : ''}
+    </div>`;
+}
+
+/* Barra de métrica. `opts` é opcional:
+     media   — média das 24h daquele número: sai ao lado do valor e marca um
+               risquinho na barra, pra dizer se o valor de agora é o normal
+               daquele PC ou um pico fora do padrão;
+     inativa — PC offline: a barra fica cinza, porque o número NÃO é de
+               agora, é do último envio (podem ser dias). */
+function _uvBarra(rotulo, pct, detalhe, opts) {
+    const o = opts || {};
+    const v = Math.max(0, Math.min(100, Number(pct) || 0));
+    const carga = v >= 90 ? 'uv-barra-red' : (v >= 75 ? 'uv-barra-amber' : '');
+    const cls = o.inativa ? 'uv-barra-off' : carga;
+    const med = (o.media == null || pct == null) ? null : Math.max(0, Math.min(100, Math.round(o.media)));
+    return `<div class="uv-met">
+        <div class="uv-met-top">
+            <span>${rotulo}</span>
+            <b>${pct == null ? '—' : v + '%'}${med != null ? `<i class="uv-met-med">· 24h ${med}%</i>` : ''}</b>
+        </div>
+        <div class="uv-barra ${cls}">
+            <span style="width:${v}%"></span>
+            ${med != null ? `<em class="uv-barra-marca" style="left:${med}%" title="Média das últimas 24h: ${med}%"></em>` : ''}
+        </div>
+        ${detalhe ? `<small>${detalhe}</small>` : ''}
+    </div>`;
+}
+
+function _uvHtmlMetricas(u, comp) {
+    const ag = _uvAgenteDo(comp);
+    if (!ag) {
+        return `<div class="uv-card uv-card-metricas">
+            <div class="uv-card-title">Métricas</div>
+            <div class="uv-metricas-vazio">
+                <div class="uv-met-linhas"><span></span><span></span><span></span><span></span></div>
+                <p>${comp ? 'Agente não instalado neste PC (ou o ID do AnyDesk do Template não confere).' : 'Selecione um guichê.'}</p>
+            </div>
+        </div>`;
+    }
+    const online = _uvAgenteOnline(ag);
+    const discoC = (ag.discos || []).find(d => d && d.letra === 'C:') || (ag.discos || [])[0];
+    // Memória: total e o que está em uso (total - livre)
+    const memUsoGB = (ag.memTotalGB != null && ag.memLivreGB != null) ? Math.round((ag.memTotalGB - ag.memLivreGB) * 10) / 10 : null;
+    const memDet = ag.memTotalGB != null ? `${memUsoGB != null ? memUsoGB + ' de ' : ''}${ag.memTotalGB} GB em uso` : '';
+    // Disco: total e livre
+    const discoDet = discoC ? `${discoC.livreGB} GB livres de ${discoC.totalGB} GB` : '';
+    // Médias de 24h deste PC. Só valem como "média" depois que o histórico
+    // chega (janela); antes disso elas seriam só a leitura atual repetida.
+    const m = _uvMediasDoPC(ag);
+    const opts = { inativa: !online };
+    // Três medidores redondos (CPU, Memória, Disco) e, embaixo, o gráfico de
+    // 24h. O card tem a altura do conteúdo; offline, entra o aviso e os anéis
+    // ficam cinza (.uv-med-off): os números são do último envio.
+    return `<div class="uv-card uv-card-metricas${online ? '' : ' uv-met-off'}">
+        <div class="uv-card-title">Métricas
+            <span class="uv-online ${online ? 'on' : 'off'}"><span class="uv-dot"></span>${online ? 'Online' : 'Offline'}</span>
+            <small class="uv-met-visto">${_uvEsc(_uvHa(ag.visto))}</small>
+        </div>
+        ${online ? '' : `<p class="uv-met-aviso"><i class="ph ph-plugs"></i> PC offline — os números abaixo são do último envio, ${_uvEsc(_uvHa(ag.visto))}.</p>`}
+        <div class="uv-medidores">
+            ${_uvMedidor('CPU', ag.cpuPct, '', { ...opts, media: m.janela ? m.cpu : null })}
+            ${_uvMedidor('Memória', ag.memPct, memDet, { ...opts, media: m.janela ? m.mem : null })}
+            ${_uvMedidor('Disco ' + (discoC ? discoC.letra : ''), discoC ? discoC.usoPct : null, discoDet, opts)}
+        </div>
+        <div class="uv-graf-cab"><span>Últimas 24 horas</span>
+            <span class="uv-graf-leg"><span class="cpu">CPU</span><span class="mem">Memória</span></span></div>
+        ${_uvGrafico(_uvHistDo(ag.chave))}
+    </div>`;
+}
+
+// Alertas calculados a partir do agente (nada é gravado — só leitura)
+/* Alertas calculados a partir do agente (nada é gravado — só leitura).
+   Cores por categoria:
+     crit    (vermelho) — crítico: PC offline, ação recusada
+     hw      (amarelo)  — hardware: disco, memória, driver, tela azul,
+                          desligamento inesperado, reinício (com o motivo)
+     info    (azul)     — Windows não ativado, muitos dias sem reiniciar
+     laranja (laranja)  — ações expiradas */
+const _uvDataHora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+
+function _uvAlertasDo(u, comp, ag) {
+    const al = [];
+    if (!ag) return al;
+    const online = _uvAgenteOnline(ag);
+    const unidadeAtiva = _uvStatusUnidade(u) === 'ativa';
+
+    /* Cada alerta leva um id ESTÁVEL e um tipo. Sem o id não há como saber
+       que o alerta de agora é o mesmo de cinco minutos atrás: o texto muda
+       junto com o valor ("Disco C 91% cheio" → "92% cheio") e toda leitura
+       pareceria um problema novo, o que estragaria o histórico.
+         tipo 'cond'   = condição do PC agora (spooler parado, agente
+                         desatualizado, disco cheio). Fica FIXA no painel
+                         até ser sanada; sanada, sai na hora. O que resta
+                         dela é um log de "Problema resolvido".
+         tipo 'evento' = aconteceu no passado (tela azul, queda). Não se
+                         resolve. Aparece no painel por 24h — tempo de você
+                         ver que houve — e no log fica para sempre.
+
+       Esta função devolve TUDO, inclusive evento antigo: é ela que a
+       reconciliação usa para registrar o que aconteceu enquanto ninguém
+       olhava (o agente carrega 7 dias de eventos). O corte de 24h é só de
+       exibição e mora em _uvAlertasVisiveis — filtrar aqui cegaria a
+       reconciliação justamente para o que ela precisa ver. */
+
+    // ── Crítico ──
+    if (!online && unidadeAtiva && (comp.status || 'ativo') === 'ativo')
+        al.push({ id: 'offline', tipo: 'cond', nivel: 'crit', ico: 'ph-plugs', txt: `PC offline — sem sinal ${_uvHa(ag.visto)}` });
+
+    // ── Hardware ──
+    (ag.discos || []).forEach(d => {
+        if (d && d.usoPct >= 90) al.push({ id: 'disco:' + d.letra, tipo: 'cond', nivel: 'hw', ico: 'ph-hard-drives', txt: `Disco ${d.letra} ${d.usoPct}% cheio (${d.livreGB} GB livres)` });
+    });
+    if (online && ag.memPct >= 90) al.push({ id: 'memoria', tipo: 'cond', nivel: 'hw', ico: 'ph-memory', txt: `Memória RAM alta: ${ag.memPct}% em uso` });
+    const drivers = (ag.drivers || []).filter(Boolean);
+    if (drivers.length) al.push({ id: 'drivers', tipo: 'cond', nivel: 'hw', ico: 'ph-plug', txt: `Problema de driver em ${drivers.length} dispositivo(s): ${drivers.slice(0, 3).map(d => `${d.nome} (código ${d.codigo})`).join(', ')}${drivers.length > 3 ? '…' : ''}` });
+
+    // ── Serviços vigiados (spooler de impressão e cia) ──
+    // Só reclama do que está marcado pra subir sozinho: serviço em Manual
+    // parado é o normal dele. Spooler parado trava a impressão do guichê,
+    // então é crítico; os outros atrapalham mas não param o atendimento.
+    (ag.servicos || []).forEach(s => {
+        if (!s || !/^auto/i.test(s.modo || '')) return;
+        if (/^running$/i.test(s.status || '')) return;
+        const spooler = /spooler/i.test(s.nome || '');
+        al.push({
+            id: 'servico:' + (s.nome || '?'), tipo: 'cond',
+            nivel: spooler ? 'crit' : 'hw',
+            ico: spooler ? 'ph-printer' : 'ph-gear-six',
+            txt: `${s.rotulo || s.nome} parado${spooler ? ' — este PC não imprime' : ''} (deveria iniciar sozinho)`
+        });
+    });
+
+    // Eventos do Windows (últimos 7 dias). O Windows grava cada queda duas
+    // vezes (eventos 41 e 6008, com segundos de diferença) — viram um alerta só.
+    const eventos = (ag.eventos || []).filter(e => e && e.quando).sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+    const inesperados = [];
+    eventos.filter(e => e.tipo === 'inesperado').forEach(e => {
+        if (!inesperados.some(x => Math.abs(Date.parse(x.quando) - Date.parse(e.quando)) < 10 * 60000)) inesperados.push(e);
+    });
+    // Tela azul é CRÍTICO (vermelho), com o código do erro
+    eventos.filter(e => e.tipo === 'telaazul').slice(0, 3).forEach(e =>
+        al.push({ id: 'telaazul:' + e.quando, tipo: 'evento', quando: e.quando, nivel: 'crit', ico: 'ph-warning-octagon', txt: `Tela azul em ${_uvDataHora(e.quando)} — ${e.detalhe}` }));
+    // Tela preta: o Windows não caiu, mas travou o vídeo (LiveKernelEvent ou
+    // driver de vídeo que se recuperou). Para quem está no guichê é a mesma
+    // dor da tela azul, então também é crítico e também vem com o código.
+    eventos.filter(e => e.tipo === 'telapreta').slice(0, 3).forEach(e =>
+        al.push({ id: 'telapreta:' + e.quando, tipo: 'evento', quando: e.quando, nivel: 'crit', ico: 'ph-monitor-x', txt: `Tela preta em ${_uvDataHora(e.quando)} — ${e.detalhe}` }));
+    // Serviço que caiu sozinho (evento 7031/7034 do Windows)
+    eventos.filter(e => e.tipo === 'servico').slice(0, 3).forEach(e =>
+        al.push({ id: 'servcaiu:' + e.quando, tipo: 'evento', quando: e.quando, nivel: 'hw', ico: 'ph-gear-six', txt: `Serviço caiu em ${_uvDataHora(e.quando)} — ${e.detalhe}` }));
+    inesperados.slice(0, 3).forEach(e =>
+        al.push({ id: 'queda:' + e.quando, tipo: 'evento', quando: e.quando, nivel: 'hw', ico: 'ph-lightning-slash', txt: `Desligou/reiniciou sem aviso em ${_uvDataHora(e.quando)} — queda de energia ou travamento` }));
+    eventos.filter(e => e.tipo === 'reinicio' && Date.now() - Date.parse(e.quando) < 24 * 3600000).slice(0, 2).forEach(e =>
+        al.push({ id: 'reinicio:' + e.quando, tipo: 'evento', quando: e.quando, nivel: 'hw', ico: 'ph-arrow-clockwise', txt: `Reiniciou/desligou em ${_uvDataHora(e.quando)} — motivo: ${e.detalhe || 'não informado'}` }));
+
+    // ── Informativos ──
+    /* Agente defasado. Não é falha do PC — é tarefa do TI: o agente não se
+       atualiza sozinho, então quem instalou uma versão antiga continua com
+       ela (sem os alertas novos) até alguém rodar o instalar.bat de novo. */
+    if (ag.versao && String(ag.versao) !== AGENTE_VERSAO)
+        al.push({ id: 'versao', tipo: 'cond', nivel: 'info', ico: 'ph-arrow-circle-up', txt: `Agente desatualizado: v${ag.versao} neste PC, v${AGENTE_VERSAO} disponível — use a ação "Atualizar o agente"` });
+    /* "Agente atualizado" NÃO entra aqui. Alertas é lista de pendência:
+       o que está nela é o que ainda pede mão. Uma atualização concluída é
+       o DESFECHO de um alerta ("Agente desatualizado"), e desfecho mora na
+       aba Ações — onde o próprio agente registra "Agente atualizado: v3.0
+       para v3.3". Mostrar nos dois lugares duplicava a informação e ainda
+       somava +1 no contador de Problemas, que não é o que ela é. */
+    if (ag.windowsAtivado === false) al.push({ id: 'windows', tipo: 'cond', nivel: 'info', ico: 'ph-windows-logo', txt: 'Windows não ativado' });
+    if (ag.ligadoDesde) {
+        const dias = Math.floor((Date.now() - Date.parse(ag.ligadoDesde)) / 86400000);
+        if (dias >= 15) al.push({ id: 'semreiniciar', tipo: 'cond', nivel: 'info', ico: 'ph-clock-countdown', txt: `Sem reiniciar há ${dias} dias` });
+    }
+    // Ações recusadas/expiradas NÃO entram aqui — são "problema de ação",
+    // aparecem na aba Ações (situação de cada uma).
+
+    // Mais graves primeiro
+    const ordem = { crit: 0, hw: 1, laranja: 2, info: 3 };
+    return al.sort((a, b) => ordem[a.nivel] - ordem[b.nivel]);
+}
+
+/* ── Histórico de ações remotas do PC (itAgenteCmd/<PC>) ──
+   O agente responde cada ação no próprio registro e guarda 30 dias.
+   Ação ainda "pendente" com mais de 10 min = expirou (PC não recebeu). */
+let acoesCmds = {};
+const UV_SITUACAO_ACAO = {
+    ok:        { rotulo: 'Concluído', cls: 'ok',     ico: 'ph-check-circle' },   // verde
+    erro:      { rotulo: 'Erro no PC', cls: 'erro',  ico: 'ph-warning' },
+    recusada:  { rotulo: 'Recusado',  cls: 'erro',   ico: 'ph-x-circle' },       // vermelho, X
+    expirada:  { rotulo: 'Expirado',  cls: 'espera', ico: 'ph-hourglass' },      // amarelo, ampulheta
+    aguardando:{ rotulo: 'Aguardando', cls: 'info',  ico: 'ph-hourglass-medium' }
+};
+function _uvAcoesDoPC(ag) {
+    if (!ag || !ag.chave) return [];
+    const dez = 10 * 60000;
+    return Object.entries(acoesCmds[ag.chave] || {})
+        .filter(([, c]) => c && c.acao && c.criado)
+        .map(([id, c]) => {
+            let situacao;
+            if (c.status === 'ok') situacao = 'ok';
+            else if (c.status === 'erro') situacao = 'erro';
+            else if (c.status === 'rejeitado') situacao = /expirad/i.test(c.resultado || '') ? 'expirada' : 'recusada';
+            else situacao = (Date.now() - Date.parse(c.criado) > dez) ? 'expirada' : 'aguardando';
+            const def = UV_ACOES.find(a => a.id === c.acao);
+            return { id, ...c, situacao, rotulo: def ? def.rotulo : c.acao, ico: def ? def.ico : 'ph-lightning' };
+        })
+        .sort((a, b) => String(b.criado).localeCompare(String(a.criado)));
+}
+
+/* ══ HISTÓRICO DE PROBLEMAS ════════════════════════════════════════
+   Os alertas de Problemas são CALCULADOS do que o agente manda — some o
+   motivo, some o alerta, na hora. Isso dava uma tela sempre atual mas sem
+   memória: não havia como mostrar "resolvido nas últimas 24h" nem abrir um
+   histórico. Este bloco dá memória a eles.
+
+   O próprio log é o estado — não existe um segundo lugar para
+   desincronizar. Para cada alerta, o último registro diz se ele está
+   'aberto' ou 'resolvido'; comparar isso com o que está calculado agora é o
+   que revela as transições.
+
+   Fica em itAlertasLog (nó próprio) e não no itLogs porque o itLogs é
+   podado em 2000 registros: um disco oscilando em volta dos 90% geraria
+   muitas entradas e iria empurrando os logs de atividade para fora.
+
+   A chave de cada registro é <id>_<estado>_<minuto>, de propósito: se duas
+   pessoas estiverem com o sistema aberto, as duas detectam a mesma
+   transição e gravam a MESMA chave — a segunda sobrescreve a primeira em
+   vez de criar um registro repetido.
+
+   Limitação honesta: quem grava é o navegador, então as transições são
+   anotadas enquanto alguém tem o módulo aberto (qualquer unidade — o
+   listener do itAgente recebe todos os PCs). Se o problema aparecer e
+   sumir de madrugada, com tudo fechado, ninguém viu e não há registro.
+   Para não depender disso o agente teria que avaliar os alertas sozinho,
+   o que duplicaria em PowerShell as regras que vivem aqui. */
+let alertasLog = {};              // itAlertasLog: { <chavePC>: { <chave>: {...} } }
+let _alertasLogCarregado = false; // trava: só reconcilia depois de ler o nó
+const UV_ALERTA_EVENTO_H = 24;    // evento crítico fica este tempo no painel
+const UV_ALERTA_HIST_DIAS = 90;   // além disso, sai do histórico detalhado
+
+// Firebase não aceita . # $ [ ] / em chave; os ids de evento têm data ISO
+const _uvChaveAlerta = s => String(s).replace(/[.#$\[\]/]/g, '_');
+
+// Último registro de um alerta (o histórico guarda a transição, não o estado)
+function _uvUltimoAlerta(chavePC, id) {
+    const regs = alertasLog[chavePC] || {};
+    let melhor = null;
+    Object.values(regs).forEach(r => {
+        if (!r || r.id !== id) return;
+        if (!melhor || String(r.ts || '') > String(melhor.ts || '')) melhor = r;
+    });
+    return melhor;
+}
+
+function _uvGravarAlerta(chavePC, a, estado) {
+    const agora = new Date();
+    const minuto = Math.floor(agora.getTime() / 60000);
+    const k = `${_uvChaveAlerta(a.id)}_${estado}_${minuto}`;
+    window._set(window._ref(window._db, `itAlertasLog/${chavePC}/${k}`), {
+        ts: agora.toISOString(), id: a.id, tipo: a.tipo || 'cond',
+        nivel: a.nivel || 'hw', txt: a.txt || '', estado
+    });
+}
+
+let _uvReconciliando = false;
+function _uvReconciliarAlertas() {
+    // Sem o histórico em mãos não dá para saber o que já estava aberto, e
+    // gravar nesse estado só produz duplicata (ver o listener do itAlertasLog)
+    if (!_alertasLogCarregado) return;
+    if (_uvReconciliando || !window._set || !Array.isArray(inventoryData)) return;
+    _uvReconciliando = true;
+    try {
+        inventoryData.forEach(u => {
+            if (!u) return;
+            (u.computers || []).forEach(comp => {
+                const ag = _uvAgenteDo(comp);
+                if (!ag || !ag.chave) return;
+                const ativos = _uvAlertasDo(u, comp, ag);
+                const vistos = {};
+                ativos.forEach(a => {
+                    if (!a.id) return;
+                    vistos[a.id] = true;
+                    const ult = _uvUltimoAlerta(ag.chave, a.id);
+                    // Abriu agora, ou reabriu depois de resolvido
+                    if (!ult || ult.estado === 'resolvido') {
+                        _uvGravarAlerta(ag.chave, a, 'aberto');
+                        /* Só EVENTO entra no log ao aparecer. Condição não:
+                           ela já está visível no painel enquanto dura, e
+                           registrar toda abertura encheria os Logs de
+                           atividade com disco oscilando em volta dos 90%.
+                           De condição interessa o desfecho, e ele vem
+                           abaixo, quando é sanada. */
+                        if ((a.tipo || 'cond') === 'evento') _uvLogAlerta(u, comp, a, 'aberto');
+                    }
+                });
+                // O que estava aberto e não está mais: sanado.
+                // Só CONDIÇÃO. Evento (tela azul, queda) não se resolve —
+                // ele só envelhece, e anunciar isso como "resolvido" seria
+                // mentira: ninguém consertou nada.
+                Object.values(alertasLog[ag.chave] || {}).forEach(r => {
+                    if (!r || r.estado !== 'aberto' || vistos[r.id]) return;
+                    if ((r.tipo || 'cond') !== 'cond') return;
+                    const ult = _uvUltimoAlerta(ag.chave, r.id);
+                    if (!ult || ult.estado !== 'aberto') return;
+                    _uvGravarAlerta(ag.chave, r, 'resolvido');
+                    _uvLogAlerta(u, comp, r, 'resolvido');
+                });
+            });
+        });
+    } finally { _uvReconciliando = false; }
+}
+
+/* O que o painel mostra. Condição fica enquanto durar — é o que ainda
+   precisa de mão. Evento sai depois de 24h: passado isso já não é notícia,
+   e a memória dele está no log, que não expira. */
+function _uvAlertasVisiveis(al) {
+    const corte = Date.now() - UV_ALERTA_EVENTO_H * 3600000;
+    return (al || []).filter(a => (a.tipo !== 'evento') || !a.quando || Date.parse(a.quando) >= corte);
+}
+
+/* Registro permanente no itLogs — a rastreabilidade que o painel não dá,
+   porque o painel esquece de propósito.
+     · condição sanada  → tipo 'acao', igual ao log da atualização do agente:
+       aparece nos Logs de atividade E na aba Ações;
+     · evento crítico   → tipo 'problema', com a data em que ACONTECEU (não
+       a de agora), para o histórico ficar na ordem real dos fatos.
+
+   A chave é determinística: duas abas abertas gravam a MESMA chave e a
+   segunda sobrescreve, em vez de duplicar o registro. */
+function _uvLogAlerta(u, comp, a, estado) {
+    const resolvido = estado === 'resolvido';
+    const quando = (!resolvido && a.quando) ? new Date(a.quando) : new Date();
+    const minuto = Math.floor(quando.getTime() / 60000);
+    const k = 'la' + _uvChaveAlerta(`${comp.name}_${a.id}_${estado}_${minuto}`);
+    window._set(window._ref(window._db, 'itLogs/' + k), {
+        ts: quando.toISOString(),
+        user: 'sistema', admin: false,
+        equipCode: comp.name,
+        tipo: resolvido ? 'acao' : 'problema',
+        acao: resolvido ? `Problema resolvido: ${a.txt}` : a.txt,
+        detalhe: `${comp.name} (${u.name})`,
+        unitId: u.id
+    });
+}
+
+let _uvAlertaAba = 'problemas';
+function _uvAbaAlerta(aba) { _uvAlertaAba = aba; _uvRender(); }
+
+/* Histórico completo da aba Ações: junta as DUAS fontes, porque nenhuma
+   das duas conta a história sozinha.
+     · itAgenteCmd/<PC> — as ações que saíram daqui, com a situação que o
+       agente devolveu (concluído, erro no PC, recusado, expirado);
+     · itLogs com tipo 'acao' — o que acontece ANTES de a ação existir e
+       por isso nunca chega no agente: senha de ações errada (com quem
+       digitou) e falha ao gravar a ação no banco.
+   As duas viram a mesma forma de 3 linhas e são ordenadas pelo horário,
+   então a aba mostra também as tentativas que não viraram ação. */
+function _uvHistoricoAcoes(u, comp, ag) {
+    const contexto = `${comp.name} (${u.name})`;
+    const itens = _uvAcoesDoPC(ag).map(a => {
+        const extras = [];
+        if (a.param) extras.push({ rot: 'Mensagem enviada', val: `"${a.param}"`, azul: true });
+        if (a.resultado) extras.push({ rot: 'Resultado', val: a.resultado });
+        return {
+            ts: a.criado, ico: a.ico, badge: UV_SITUACAO_ACAO[a.situacao],
+            titulo: `Ação remota enviada: ${a.rotulo}`,
+            contexto, quem: a.por || '', extras, falha: false
+        };
+    });
+    const chave = ag && ag.chave;
+    if (chave) (invLogs || []).forEach(l => {
+        if (!l || l.tipo !== 'acao' || l.equipCode !== chave) return;
+        const det = String(l.detalhe || '');
+        itens.push({
+            ts: l.ts, badge: null, extras: [], falha: true,
+            ico: /senha/i.test(l.acao || '') ? 'ph-key' : 'ph-warning',
+            titulo: l.acao || '',
+            contexto: det.includes(`(${u.name})`) ? det : (det ? `${contexto} · ${det}` : contexto),
+            quem: l.user || ''
+        });
+    });
+    return itens.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+}
+
+function _uvHtmlAlertas(u, comp) {
+    const ag = _uvAgenteDo(comp);
+    let corpo, nProb = 0, nAc = 0;
+    if (!comp) corpo = _uvVazio('ph-bell-simple', 'Selecione um guichê.');
+    else if (!ag) corpo = _uvVazio('ph-bell-simple', 'Instale o agente neste PC para receber alertas.');
+    else {
+        const al = _uvAlertasVisiveis(_uvAlertasDo(u, comp, ag));
+        const hist = _uvHistoricoAcoes(u, comp, ag);
+        nProb = al.length; nAc = hist.length;
+        if (_uvAlertaAba === 'acoes') {
+            // Mesmas 3 linhas dos Logs de atividade: o que foi feito,
+            // em qual guichê (unidade), quando e por quem.
+            corpo = hist.length ? `<div class="uv-acoes-hist">${hist.map(h => {
+                const d = new Date(h.ts);
+                return `<div class="uv-log uv-log-acao${h.falha ? ' uv-log-falha' : ''}">
+                    <i class="ph ${h.ico}"></i>
+                    <div class="uv-ah-corpo">
+                        <strong>${_uvEsc(h.titulo)}${h.badge ? ` <span class="uv-ah-st uv-ah-${h.badge.cls}"><i class="ph ${h.badge.ico}"></i>${h.badge.rotulo}</span>` : ''}</strong>
+                        <small class="uv-log-det">${_uvEsc(h.contexto)}</small>
+                        ${h.extras.map(e => `<div class="uv-ah-linha">${_uvEsc(e.rot)}: ${e.azul ? `<span class="uv-ah-azul">${_uvEsc(e.val)}</span>` : _uvEsc(e.val)}</div>`).join('')}
+                        <small>${isNaN(d) ? '' : _uvEsc(d.toLocaleString('pt-BR'))}${h.quem ? ' · por ' + _uvEsc(h.quem) : ''}</small>
+                    </div>
+                </div>`;
+            }).join('')}</div>` : _uvVazio('ph-terminal-window', 'Nenhuma ação nem tentativa registrada neste PC nos últimos 30 dias.');
+        } else {
+            /* Só o que está pendente. Condição sanada sai na hora; evento
+               sai depois de 24h. O que foi resolvido não fica aqui — fica
+               no log, como "Problema resolvido: ...". */
+            corpo = al.length
+                ? `<div class="uv-alertas">${al.map(a => `<div class="uv-alerta uv-al-${a.nivel}"><i class="ph ${a.ico}"></i><span>${_uvEsc(a.txt)}</span></div>`).join('')}</div>`
+                : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Nenhum problema — tudo certo com este PC.</div>`;
+        }
+    }
+    const aba = (id, rot, n) => `<button class="uv-al-tab ${_uvAlertaAba === id ? 'active' : ''}" onclick="_uvAbaAlerta('${id}')">${rot}${ag ? ` <span>${n}</span>` : ''}</button>`;
+    /* "ver todos" segue a aba selecionada: em Problemas abre o histórico de
+       problemas deste PC, em Ações abre o de ações. Um botão, dois destinos
+       — é a mesma pergunta ("e o que veio antes?") feita sobre a lista que
+       está na tela. */
+    const verTodos = ag
+        ? `<button class="uv-link" onclick="_uvAbrirHistAlertas('${_uvJs(comp.id)}')">ver todos</button>`
+        : '';
+    return `<div class="uv-card uv-card-alertas">
+        <div class="uv-card-title">Alertas
+            <div class="uv-al-tabs">${aba('problemas', 'Problemas', nProb)}${aba('acoes', 'Ações', nAc)}</div>
+            ${verTodos}
+        </div>
+        ${corpo}
+    </div>`;
+}
+
+/* Histórico completo da aba de Alertas que está aberta, com busca.
+   Problemas → tudo que já abriu e fechou neste PC (sem a janela de 24h).
+   Ações     → tudo que já foi enviado e tentado (sem o corte de 30 dias,
+               porque os logs de tentativa não são apagados como os
+               comandos do itAgenteCmd). */
+let _uvHistBusca = '';
+let _uvHistComp = null;
+function _uvAbrirHistAlertas(compId) {
+    _uvHistComp = compId; _uvHistBusca = '';
+    _uvRenderHistAlertas(true);
+}
+function _uvBuscarHist(v) { _uvHistBusca = v; _uvRenderHistAlertas(false); }
+
+function _uvRenderHistAlertas(abrir) {
+    const u = _uvUnidade();
+    const comp = u && (u.computers || []).find(c => c.id === _uvHistComp);
+    if (!comp) return;
+    const ag = _uvAgenteDo(comp);
+    const q = _uvHistBusca.trim().toLowerCase();
+    const problemas = _uvAlertaAba !== 'acoes';
+    const contexto = `${comp.name} (${u.name})`;
+
+    let linhas;
+    if (problemas) {
+        /* Uma linha por OCORRÊNCIA, não por transição. O histórico guarda
+           "abriu" e "resolveu" separados, mas ler isso como duas entradas
+           soltas obriga a pessoa a cruzar as duas na cabeça. Aqui cada
+           abertura puxa a resolução que veio depois dela (a primeira
+           resolução com data maior) e ganha a linha RESOLVIDO embaixo. */
+        const corte = Date.now() - UV_ALERTA_HIST_DIAS * 86400000;
+        const regs = Object.values((ag && alertasLog[ag.chave]) || {}).filter(Boolean);
+        const resolucoes = regs.filter(r => r.estado === 'resolvido')
+            .sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+        linhas = regs
+            .filter(r => r.estado === 'aberto' && Date.parse(r.ts) >= corte)
+            .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
+            .map(r => {
+                const fim = resolucoes.find(x => x.id === r.id && String(x.ts) > String(r.ts));
+                return {
+                    ico: fim ? 'ph-check-circle' : 'ph-warning',
+                    cls: fim ? 'uv-log-res' : '',
+                    titulo: 'Problema: ' + (r.txt || ''),
+                    contexto, quando: r.ts, quem: '',
+                    resolvido: fim ? fim.ts : null
+                };
+            });
+    } else {
+        linhas = _uvHistoricoAcoes(u, comp, ag).map(h => ({
+            ico: h.ico, cls: h.falha ? 'uv-log-falha' : '',
+            titulo: h.titulo + (h.badge ? ` — ${h.badge.rotulo}` : ''),
+            contexto: h.contexto, quando: h.ts, quem: h.quem
+        }));
+    }
+    const filtradas = linhas.filter(x => !q || `${x.titulo} ${x.contexto} ${x.quem}`.toLowerCase().includes(q));
+
+
+    const itens = filtradas.length ? filtradas.map(x => {
+        const d = new Date(x.quando);
+        return `<div class="uv-log ${x.cls}">
+            <i class="ph ${x.ico}"></i>
+            <div>
+                <strong>${_uvEsc(x.titulo)}</strong>
+                <small class="uv-log-det">${_uvEsc(x.contexto)}</small>
+                <small>${isNaN(d) ? '' : _uvEsc(d.toLocaleString('pt-BR'))}${x.quem ? ' · por ' + _uvEsc(x.quem) : ''}</small>
+                ${x.resolvido ? `<small class="uv-hist-res"><i class="ph ph-check"></i> RESOLVIDO ${_uvEsc(new Date(x.resolvido).toLocaleString('pt-BR'))}</small>` : ''}
+            </div>
+        </div>`;
+    }).join('') : _uvVazio('ph-list-dashes', q ? 'Nada encontrado com esse texto.' : 'Nenhum registro ainda.');
+
+    // Com o modal já aberto, troca só a lista — o campo de busca não perde o foco
+    if (!abrir) {
+        const alvo = document.getElementById('uv-hist-lista');
+        if (alvo) { alvo.innerHTML = itens; return; }
+    }
+    invJanela({
+        id: 'uv-hist-modal', classe: 'uv-hist-box',
+        titulo: `Histórico de ${problemas ? 'problemas' : 'ações'}`, sub: comp.name,
+        fechar: "_uvFecharModal('uv-hist-modal')",
+        conteudo: `
+        <div class="modal-body">
+            <p class="uv-nota uv-nota-topo">${problemas
+                ? `Tudo que abriu e foi sanado neste PC nos últimos ${UV_ALERTA_HIST_DIAS} dias — inclusive o que já saiu do painel.`
+                : 'Todas as ações e tentativas registradas neste PC, incluindo senha errada e falha de envio.'}</p>
+            <div class="uv-log-busca"><i class="ph ph-magnifying-glass"></i>
+                <input type="text" id="uv-hist-q" placeholder="Buscar no histórico" value="${_uvEsc(_uvHistBusca)}" oninput="_uvBuscarHist(this.value)"></div>
+            <div class="uv-log-lista uv-hist-lista" id="uv-hist-lista">${itens}</div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-primary" onclick="_uvFecharModal('uv-hist-modal')">Fechar</button>
+        </div>`
+    });
+}
+
+/* ── Logs da unidade ────────────────────────────────────────────
+   Mostra praticamente tudo que acontece dentro dos guichês da unidade.
+
+   O filtro não é só l.unitId === u.id: boa parte dos registrarLog() do
+   sistema não recebe unitId (Template de PC editado, peça trocada, status
+   alterado…), e esses logs tratam justamente de equipamento que está num
+   guichê daqui. Então a unidade é reconhecida por três caminhos, e basta
+   um deles: unitId explícito, o nome da unidade dentro do detalhe (que é
+   como quase todo log de guichê é gravado) ou o código do equipamento
+   bater com o Template de PC de um guichê desta unidade. */
+function _uvLogsDaUnidade(u) {
+    const alvo = `(${u.name})`;
+    const seriais = new Set();
+    (u.computers || []).forEach(c => {
+        const p = _uvTemplateDo(c);
+        if (p && p.serial) seriais.add(p.serial);
+        if (p && p.name) seriais.add(p.name);
+        if (c && c.name) seriais.add(c.name);     // agente/ações usam o hostname
+    });
+    return (invLogs || []).filter(l => l && (
+        l.unitId === u.id ||
+        (l.detalhe && String(l.detalhe).includes(alvo)) ||
+        (l.equipCode && seriais.has(l.equipCode))
+    ));
+}
+
+/* Cada log vira as 3 linhas pedidas:
+     1. o que foi feito                      (negrito)
+     2. em qual guichê (unidade) · complemento
+     3. data e hora · por quem
+   A linha 2 quase sempre já está pronta no detalhe, porque registrarLog()
+   grava "GUICHE01-PC (Un01 - NTO Juazeiro) · usb". Quando o detalhe não
+   traz o guichê, ele é derivado do Template de PC pelo código do
+   equipamento — e, sem isso, sobra o nome da unidade, nunca uma linha vazia. */
+function _uvGuicheDoLog(l, u) {
+    if (!l.equipCode) return '';
+    const direto = (u.computers || []).find(c => c && c.name === l.equipCode);
+    if (direto) return direto.name;
+    const pres = (modelSettings.compPresets || []).find(p => p && (p.serial === l.equipCode || p.name === l.equipCode));
+    if (pres) {
+        const c = (u.computers || []).find(x => x.id === pres.compId);
+        if (c) return c.name;
+    }
+    return '';
+}
+function _uvLogLinhas(l, u) {
+    const detalhe = String(l.detalhe || '').trim();
+    let contexto;
+    /* Dois formatos já trazem a unidade e são usados como estão:
+         "GUICHE01-PC (Un01 - NTO Juazeiro) · usb"   e
+         "Un01 - NTO Juazeiro · usuário fulano"      (ou só o nome da unidade).
+       Sem o segundo caso a linha sairia "Un01 - NTO Juazeiro · Un01 - NTO
+       Juazeiro · usuário fulano", porque o cabeçalho seria somado de novo. */
+    if (detalhe.includes(`(${u.name})`) || detalhe.startsWith(u.name)) {
+        contexto = detalhe;
+    } else {
+        const g = _uvGuicheDoLog(l, u);
+        const cabeca = g ? `${g} (${u.name})` : u.name;
+        contexto = detalhe ? `${cabeca} · ${detalhe}` : cabeca;
+    }
+    return {
+        titulo: l.acao || '',
+        contexto,
+        quando: l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '',
+        quem: l.user || '',
+        acao: /^(Ação|Senha de ações|Erro ao executar|Falha ao enviar ação)/.test(l.acao || '') || l.tipo === 'acao'
+    };
+}
+
+function _uvHtmlLogs(u) {
+    // Tela própria (botão de Logs da barra da unidade): TODOS os logs da
+    // unidade, não só os 30 últimos do card que ficava no guichê e no Dashboard.
+    const q = _uvLogBusca.trim().toLowerCase();
+    const todos = _uvLogsDaUnidade(u);
+    const linhas = todos
+        .map(l => _uvLogLinhas(l, u))
+        .filter(x => !q || `${x.titulo} ${x.contexto} ${x.quem}`.toLowerCase().includes(q));
+    const itens = linhas.length ? linhas.map(x => `
+        <div class="uv-log ${x.acao ? 'uv-log-acao' : ''}">
+            <i class="ph ${x.acao ? 'ph-terminal-window' : 'ph-clock-counter-clockwise'}"></i>
+            <div class="uv-log-txt">
+                <strong>${_uvEsc(x.titulo)}</strong>
+                <small class="uv-log-det">${_uvEsc(x.contexto)}</small>
+            </div>
+            <small class="uv-log-quando">${_uvEsc(x.quando)}${x.quem ? `<span>por ${_uvEsc(x.quem)}</span>` : ''}</small>
+        </div>`).join('') : _uvVazio('ph-list-dashes', q ? 'Nenhum log encontrado.' : 'Nenhuma atividade registrada nesta unidade.');
+    return `<div class="uv-card uv-card-logs uv-logs-tela">
+        <div class="uv-card-title">Logs de atividade <small>${todos.length} ${todos.length === 1 ? 'registro' : 'registros'}</small>
+            <button class="uv-btn uv-btn-sm uv-logs-pdf" onclick="_uvBaixarRelatorioLogs()" title="Baixa um relatório em PDF com os logs desta unidade (se houver busca, só os encontrados)"><i class="ph ph-file-pdf"></i> Baixar relatório</button>
+        </div>
+        <div class="uv-log-busca"><i class="ph ph-magnifying-glass"></i>
+            <input type="text" placeholder="Buscar atividade" value="${_uvEsc(_uvLogBusca)}" oninput="_uvBuscarLog(this.value)"></div>
+        <div class="uv-log-lista" id="uv-log-lista">${itens}</div>
+    </div>`;
+}
+// Busca nos logs sem redesenhar a tela toda (o campo não perde o foco)
+function _uvBuscarLog(v) {
+    _uvLogBusca = v;
+    const u = _uvUnidade(); if (!u) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = _uvHtmlLogs(u);
+    const nova = tmp.querySelector('#uv-log-lista');
+    const atual = document.getElementById('uv-log-lista');
+    if (nova && atual) atual.innerHTML = nova.innerHTML;
+}
+
+/* ══ RELATÓRIO DE LOGS EM PDF (botão "Baixar relatório" da tela de Logs) ══
+   Segue o padrão de relatório da LAMIC: faixa azul-marinho só na 1ª página
+   com a logo branca e o título; seções numeradas com linha azul-clara;
+   tabela com cabeçalho azul-marinho (repetido em cada página) e linha que
+   nunca se parte entre duas páginas; rodapé "LAMIC © ano — Documento de uso
+   interno" e "Página X de Y" em todas. Sai o que a tela mostra: todos os
+   logs da unidade, ou só os da busca, se houver uma digitada.
+   O gerador (jsPDF 2.5.1, o mesmo do módulo Financeiro) e a logo só são
+   carregados no primeiro clique — não pesam na abertura do inventário. */
+const UV_PDF_LIB = {
+    src: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+    sri: 'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA=='
+};
+const UV_PDF_COR = { navy: '#081E44', azul: '#3897BB', tinta: '#1A1A1A', cinza: '#6B7280', borda: '#D7DEE3', laranja: '#B6740E', sub: '#AFC7DA' };
+
+function _uvCarregarScript(src, sri) {
+    return new Promise((ok, falha) => {
+        const s = document.createElement('script');
+        s.src = src;
+        if (sri) { s.integrity = sri; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer'; }
+        s.onload = () => ok();
+        s.onerror = () => { s.remove(); falha(new Error('Não carregou: ' + src)); };
+        document.head.appendChild(s);
+    });
+}
+let _uvPdfCarregando = null;
+function _uvPrepararPdf() {
+    if (window.jspdf && window.LAMIC_LOGO_PDF) return Promise.resolve();
+    if (!_uvPdfCarregando) {
+        _uvPdfCarregando = Promise.all([
+            window.jspdf ? null : _uvCarregarScript(UV_PDF_LIB.src, UV_PDF_LIB.sri),
+            window.LAMIC_LOGO_PDF ? null : _uvCarregarScript('js/logo_lamic_pdf.js')
+        ]).catch(e => { _uvPdfCarregando = null; throw e; });
+    }
+    return _uvPdfCarregando;
+}
+
+// As fontes padrão do PDF (Helvetica) só têm os caracteres do Windows
+// ocidental: acento passa, mas símbolo fora disso vira caixinha.
+function _uvPdfTxt(s) {
+    return String(s ?? '')
+        .replace(/[\u2192\u203A]/g, '>').replace(/\u2190/g, '<')
+        .replace(/[^\x00-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g, '')
+        .replace(/\s+/g, ' ').trim();
+}
+
+/* Monta o documento (sem baixar) — separado do clique para dar pra testar. */
+function _uvMontarRelatorioLogs(u, linhas, busca) {
+    const { jsPDF } = window.jspdf;
+    const C = UV_PDF_COR;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    const M = 42, CW = W - M * 2, FAIXA = 80, BASE = H - 54;
+    const agora = new Date();
+    let y = 0;
+
+    const fonte = (peso, tam, cor) => { doc.setFont('helvetica', peso); doc.setFontSize(tam); doc.setTextColor(cor); };
+    const novaPagina = () => { doc.addPage(); y = M + 4; };
+    const caber = alt => { if (y + alt > BASE) novaPagina(); };
+
+    // 1ª página: faixa azul-marinho de ponta a ponta, logo à esquerda, título à direita
+    doc.setFillColor(C.navy); doc.rect(0, 0, W, FAIXA, 'F');
+    const logo = window.LAMIC_LOGO_PDF, lh = 34, lw = lh * logo.w / logo.h;
+    doc.addImage(logo.data, 'PNG', M, (FAIXA - lh) / 2, lw, lh);
+    const larguraTitulo = W - M - (M + lw + 24);
+    fonte('bold', 13, '#FFFFFF');
+    doc.text('RELATÓRIO DE LOGS DE ATIVIDADE', W - M, 37, { align: 'right', maxWidth: larguraTitulo });
+    fonte('normal', 8.5, C.sub);
+    doc.text(doc.splitTextToSize(_uvPdfTxt(`${u.name} · Inventário de TI`), larguraTitulo)[0], W - M, 52, { align: 'right' });
+    y = FAIXA + 34;
+
+    // Título de seção: nunca fica sozinho no fim da página
+    const secao = txt => {
+        caber(64);
+        fonte('bold', 12, C.navy); doc.text(txt, M, y);
+        doc.setDrawColor(C.azul); doc.setLineWidth(1.2); doc.line(M, y + 6, W - M, y + 6);
+        y += 24;
+    };
+    const info = (rot, val) => {
+        fonte('bold', 9.5, C.navy);
+        const r = `${rot}: `, rw = doc.getTextWidth(r);
+        fonte('normal', 9.5, C.tinta);
+        const ls = doc.splitTextToSize(_uvPdfTxt(val) || '—', CW - rw);
+        caber(ls.length * 13 + 2);
+        fonte('bold', 9.5, C.navy); doc.text(r, M, y);
+        fonte('normal', 9.5, C.tinta); doc.text(ls, M + rw, y, { lineHeightFactor: 1.35 });
+        y += ls.length * 13 + 2;
+    };
+    // Selo: texto colorido com barra fina da mesma cor à esquerda, sem fundo
+    const selo = (txt, cor) => {
+        caber(18);
+        doc.setDrawColor(cor); doc.setLineWidth(2.2); doc.line(M + 1.1, y - 8, M + 1.1, y + 3);
+        fonte('bold', 8.5, cor); doc.text(txt, M + 9, y);
+        y += 18;
+    };
+
+    // 1. Dados do relatório
+    const tss = linhas.map(x => new Date(x.ts).getTime()).filter(n => n > 0);   // aceita número ou texto ISO
+    const dia = ts => new Date(ts).toLocaleDateString('pt-BR');
+    const nAcoes = linhas.filter(x => x.acao).length;
+    secao('1. Dados do relatório');
+    info('Unidade', u.name);
+    info('Gerado em', agora.toLocaleString('pt-BR'));
+    info('Gerado por', _uvUsuarioNome() || 'não identificado');
+    info('Período dos registros', tss.length ? `${dia(Math.min(...tss))} a ${dia(Math.max(...tss))}` : 'sem registros');
+    info('Total de registros', `${linhas.length}${nAcoes ? ` (${nAcoes} ${nAcoes === 1 ? 'ação remota' : 'ações remotas'})` : ''}`);
+    if (busca) info('Busca aplicada', `"${busca}" (só os registros encontrados)`);
+    y += 12;
+
+    // 2. Registros
+    secao('2. Registros');
+    if (!linhas.length) {
+        fonte('normal', 9.5, C.tinta);
+        doc.text(busca ? 'Nenhum registro encontrado para a busca.' : 'Nenhuma atividade registrada nesta unidade.', M, y);
+        y += 16;
+    } else {
+        if (nAcoes) selo('Barra laranja à esquerda da linha: registro de ação remota.', C.laranja);
+        const cols = [
+            { t: 'Data e hora', w: .16 }, { t: 'Atividade', w: .30 },
+            { t: 'Guichê e detalhe', w: .39 }, { t: 'Por', w: .15 }
+        ];
+        let x0 = M; cols.forEach(c => { c.x = x0; c.px = c.w * CW; x0 += c.px; });
+        const LH = 10.5, PAD = 7;
+        const cabecalho = () => {
+            doc.setFillColor(C.navy); doc.rect(M, y, CW, 20, 'F');
+            fonte('bold', 8.5, '#FFFFFF');
+            cols.forEach(c => doc.text(c.t, c.x + 6, y + 13.5));
+            y += 20;
+        };
+        caber(20 + 34);
+        cabecalho();
+        linhas.forEach(x => {
+            const d = x.ts ? new Date(x.ts) : null;
+            fonte('normal', 8.5, C.tinta);
+            const celData = d ? [d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR')] : [x.quando || '—'];
+            const celCtx = doc.splitTextToSize(_uvPdfTxt(x.contexto) || '—', cols[2].px - 12);
+            const celQuem = doc.splitTextToSize(_uvPdfTxt(x.quem) || '—', cols[3].px - 12);
+            fonte('bold', 8.5, C.tinta);
+            const celTit = doc.splitTextToSize(_uvPdfTxt(x.titulo) || '—', cols[1].px - 12);
+            const cel = [celData, celTit, celCtx, celQuem];
+            const alt = Math.max(...cel.map(l => l.length)) * LH + PAD * 2 - 2;
+            // A linha inteira vai junto: se não cabe, pula de página e repete o cabeçalho
+            if (y + alt > BASE) { novaPagina(); cabecalho(); }
+            cel.forEach((ls, i) => {
+                fonte(i === 1 ? 'bold' : 'normal', 8.5, i === 0 || i === 3 ? C.cinza : C.tinta);
+                doc.text(ls, cols[i].x + 6, y + PAD + 6.5, { lineHeightFactor: LH / 8.5 });
+            });
+            if (x.acao) { doc.setDrawColor(C.laranja); doc.setLineWidth(2.4); doc.line(M + 1.2, y + 3, M + 1.2, y + alt - 3); }
+            y += alt;
+            doc.setDrawColor(C.borda); doc.setLineWidth(.5); doc.line(M, y, W - M, y);
+        });
+    }
+
+    // Rodapé em todas as páginas
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(C.borda); doc.setLineWidth(.6); doc.line(M, H - 38, W - M, H - 38);
+        fonte('normal', 7.5, C.cinza);
+        doc.text(`LAMIC © ${agora.getFullYear()} — Documento de uso interno`, M, H - 26);
+        doc.text(`Página ${i} de ${n}`, W - M, H - 26, { align: 'right' });
+    }
+    doc.setProperties({ title: `Relatório de logs de atividade - ${_uvPdfTxt(u.name)}`, author: 'LAMIC', creator: 'Inventário de TI' });
+    return doc;
+}
+
+async function _uvBaixarRelatorioLogs() {
+    const u = _uvUnidade(); if (!u) return;
+    const btn = document.querySelector('#uv-root .uv-logs-pdf');
+    if (btn) btn.disabled = true;
+    try {
+        await _uvPrepararPdf();
+    } catch (e) {
+        if (btn) btn.disabled = false;
+        _uvAviso('<i class="ph ph-warning"></i> Não deu para carregar o gerador de PDF. Confira a internet e tente de novo.', 4000);
+        return;
+    }
+    // Os mesmos registros que a tela mostra (com a busca, se houver), do mais novo pro mais antigo
+    const busca = _uvLogBusca.trim(), q = busca.toLowerCase();
+    const linhas = _uvLogsDaUnidade(u)
+        // ts vem como texto ISO (registrarLog e agente): vira número para ordenar
+        .map(l => ({ ..._uvLogLinhas(l, u), ts: new Date(l.ts || 0).getTime() || 0 }))
+        .filter(x => !q || `${x.titulo} ${x.contexto} ${x.quem}`.toLowerCase().includes(q))
+        .sort((a, b) => b.ts - a.ts);
+    try {
+        const doc = _uvMontarRelatorioLogs(u, linhas, busca);
+        const hoje = new Date().toLocaleDateString('pt-BR').split('/').reverse().join('-');
+        doc.save(`Relatório de logs - ${String(u.name).replace(/[\\/:*?"<>|]+/g, '-')} - ${hoje}.pdf`);
+        _uvAviso('<i class="ph ph-check-circle"></i> Relatório baixado');
+    } catch (e) {
+        console.error(e);
+        _uvAviso('<i class="ph ph-warning"></i> Não deu para gerar o relatório.', 4000);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+/* ══ AÇÕES REMOTAS (agente/lamic-agente.ps1) ══════════════════════
+   O sistema grava a ação em itAgenteCmd/<PC>/<id>; o agente confere a cada
+   15 s, executa e devolve o resultado no mesmo registro.
+
+   Segurança — chave PÚBLICA por unidade (o banco é aberto):
+     · cada unidade tem um par de chaves ECDSA P-256, criado aqui no navegador
+       quando o TI cadastra a "senha de ações" da unidade;
+     · a chave PRIVADA vai pro banco (itAcoesChaves/<unidade>) CRIPTOGRAFADA
+       com essa senha (AES-GCM, chave derivada por PBKDF2 600 mil rodadas).
+       Sem a senha ela é só um bloco ilegível — a senha em si não é gravada;
+     · cada PC guarda só a chave PÚBLICA da sua unidade ("código de
+       instalação"): confere assinaturas, mas não consegue criar nenhuma.
+       Roubar o arquivo de um guichê não dá poder nenhum;
+     · o agente só conhece uma LISTA FECHADA de ações; cada ação vale uma
+       vez e expira em 10 minutos. */
+const ACOES_PBKDF2_RODADAS = 600000;
+const ACOES_SENHA_MIN = 12;
+const UV_ACOES = [
+    { id: 'reiniciar',   rotulo: 'Reiniciar o PC',                ico: 'ph-arrow-clockwise', desc: 'Reinicia em 1 minuto — o usuário vê o aviso na tela.', confirmar: true },
+    { id: 'desligar',    rotulo: 'Desligar o PC',                 ico: 'ph-power',           desc: 'Desliga em 1 minuto — só religa indo até o PC.', confirmar: true },
+    { id: 'cancelar',    rotulo: 'Cancelar reinício/desligamento', ico: 'ph-prohibit',       desc: 'Cancela um reinício ou desligamento ainda na contagem.' },
+    { id: 'spooler',     rotulo: 'Destravar impressão (spooler)', ico: 'ph-printer',         desc: 'Reinicia o serviço de impressão e limpa a fila travada.' },
+    { id: 'limpar_temp', rotulo: 'Limpar arquivos temporários',   ico: 'ph-broom',           desc: 'Apaga temporários com mais de 1 dia (Windows e usuários).' },
+    { id: 'mensagem',    rotulo: 'Mostrar mensagem na tela',      ico: 'ph-chat-text',       desc: 'Abre um aviso na tela de quem está usando o PC.', param: true },
+    /* publica: o param NÃO é digitado, é montado pelo sistema (versão + hash
+       do script). Diferente de param:true, que abre a caixa de texto. */
+    { id: 'atualizar_agente', rotulo: 'Atualizar o agente',       ico: 'ph-arrow-circle-up', desc: 'Troca o agente deste PC pela versão nova, sem precisar ir até ele.', confirmar: true, publica: true }
+];
+
+let acoesChaves = {};            // itAcoesChaves: { <unitId>: { pub, priv, salt, iv, iter, criado, por } }
+let _uvAcoesChave = null;        // { unitId, k: CryptoKey, ate } — chave privada aberta, só na memória, 10 min
+let _uvAcoesOuvinte = null;
+let _uvAcoesComp = null;
+
+// ── utilitários de bytes ──
+const _b64  = u8 => btoa(String.fromCharCode(...new Uint8Array(u8)));
+const _b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const _b64url  = u8 => _b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const _b64urld = s => _b64d(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+
+// Código de instalação = "LAMIC1-" + base64url(X || Y) da chave pública (raw 0x04||X||Y)
+function _acCodigoDaPublica(pubRawB64) {
+    const raw = _b64d(pubRawB64);
+    return 'LAMIC1-' + _b64url(raw.slice(1));
+}
+
+async function _acChaveAes(senha, salt, iter, usos) {
+    const enc = new TextEncoder();
+    const base = await crypto.subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, usos);
+}
+
+// Tranca a chave privada (pkcs8) com a senha → campos pro banco
+async function _acTrancar(pkcs8, senha) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const aes = await _acChaveAes(senha, salt, ACOES_PBKDF2_RODADAS, ['encrypt']);
+    const cifrada = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, pkcs8);
+    return { priv: _b64(cifrada), salt: _b64(salt), iv: _b64(iv), iter: ACOES_PBKDF2_RODADAS };
+}
+
+// Abre a chave privada da unidade com a senha. Senha errada → erro.
+// Confere também se a privada bate com a pública gravada (registro adulterado → erro).
+async function _acAbrir(reg, senha) {
+    const aes = await _acChaveAes(senha, _b64d(reg.salt), reg.iter || ACOES_PBKDF2_RODADAS, ['decrypt']);
+    let pkcs8;
+    try { pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _b64d(reg.iv) }, aes, _b64d(reg.priv)); }
+    catch (e) { throw new Error('Senha de ações incorreta para esta unidade.'); }
+    const priv = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+    const jwk = await crypto.subtle.exportKey('jwk', priv);
+    const codigo = 'LAMIC1-' + _b64url(new Uint8Array([..._b64urld(jwk.x), ..._b64urld(jwk.y)]));
+    if (codigo !== _acCodigoDaPublica(reg.pub)) throw new Error('A chave desta unidade no banco não confere (registro alterado). Gere uma nova chave.');
+    const k = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    return { k, codigo };
+}
+
+// Cria o par de chaves da unidade, trancado com a senha
+async function _acCriarRegistro(senha, por) {
+    const par = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pub = await crypto.subtle.exportKey('raw', par.publicKey);
+    const pkcs8 = await crypto.subtle.exportKey('pkcs8', par.privateKey);
+    return { v: 1, alg: 'ECDSA-P256', pub: _b64(pub), ...(await _acTrancar(pkcs8, senha)), criado: new Date().toISOString(), por: por || '' };
+}
+
+function _acSenhaForte(s) {
+    return typeof s === 'string' && s.length >= ACOES_SENHA_MIN && /[A-Za-z]/.test(s) && /\d/.test(s);
+}
+
+// Monta a ação assinada — o texto assinado é o MESMO que o agente confere (v2)
+/* base64 de um arquivo grande. Em pedaços porque
+   String.fromCharCode(...30 mil bytes) estoura o limite de argumentos. */
+function _b64Grande(buf) {
+    const u8 = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+    return btoa(s);
+}
+
+/* Publica o script do agente no banco e devolve o param da ação:
+   "<versão>|<sha256>".
+
+   Esse param entra no texto ASSINADO com a chave privada da unidade (ver
+   _uvMontarAcao), e é só por isso que o conteúdo pode viajar pelo banco
+   aberto: o agente confere o SHA-256 do que baixou contra o hash assinado
+   e recusa se não bater. Quem não tem a senha de ações não assina a ação,
+   logo não faz código novo rodar no PC.
+
+   O campo sha256 gravado junto é informativo, para quem for olhar o banco —
+   o agente NÃO confia nele, justamente porque está no mesmo lugar que o
+   conteúdo e cairia junto numa adulteração. */
+async function _uvPublicarAgente() {
+    let buf;
+    try {
+        const resp = await fetch('agente/lamic-agente.ps1', { cache: 'no-store' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        buf = await resp.arrayBuffer();
+    } catch (e) {
+        if (location.protocol === 'file:')
+            throw new Error('O sistema está aberto como arquivo (file://) e o navegador não deixa ler o agente para publicar. Abra por um servidor (http://) para usar a atualização remota.');
+        throw new Error('Não consegui ler agente/lamic-agente.ps1 para publicar (' + (e.message || e) + ').');
+    }
+    if (buf.byteLength < 5000) throw new Error('O arquivo do agente veio pequeno demais — publicação cancelada.');
+    const hash = await crypto.subtle.digest('SHA-256', buf);
+    const sha = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+    await window._set(window._ref(window._db, `itAgenteScript/${AGENTE_VERSAO.replace(/\./g, '_')}`), {
+        versao: AGENTE_VERSAO, sha256: sha, b64: _b64Grande(buf),
+        bytes: buf.byteLength, criado: new Date().toISOString(), por: _uvUsuarioNome()
+    });
+    return `${AGENTE_VERSAO}|${sha}`;
+}
+
+async function _uvMontarAcao(chavePC, acao, param, chavePriv, por) {
+    const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+    const id = 'a' + Date.now().toString(36) + rnd(6);
+    const criado = new Date().toISOString();
+    const nonce = rnd(16);
+    const p = param || '';
+    const texto = `v2|${chavePC}|${id}|${acao}|${p}|${criado}|${nonce}`;
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, chavePriv, new TextEncoder().encode(texto));
+    return { id, obj: { acao, param: p, criado, nonce, por: por || '', assinatura: _b64(sig), status: 'pendente' } };
+}
+
+function _uvUsuarioNome() { return (typeof _usuarioAtual === 'function' ? _usuarioAtual().nome : '') || ''; }
+
+/* ── Senha de ações da UNIDADE ─────────────────────────────────── */
+function _uvAbrirSenhaUnidade() {
+    const u = _uvUnidade(); if (!u) return;
+    document.querySelectorAll('#uv-root .uv-menu').forEach(m => m.classList.add('hidden'));
+    const reg = acoesChaves[u.id];
+
+    const corpo = !reg ? `
+        <p class="uv-nota uv-nota-topo">Esta unidade ainda não tem senha de ações. Ao cadastrar, o sistema cria a chave da unidade e mostra o <b>código de instalação</b> pra usar no agente dos PCs dela.</p>
+        <div class="form-group"><label>Nova senha de ações (mín. ${ACOES_SENHA_MIN} caracteres, letras e números)</label><input type="password" id="uv-sn-nova" autocomplete="new-password"></div>
+        <div class="form-group"><label>Repita a senha</label><input type="password" id="uv-sn-nova2" autocomplete="new-password"></div>
+        <div id="uv-sn-status" class="uv-acao-status hidden"></div>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="_uvFecharModal('uv-senha-modal')">Cancelar</button>
+            <button class="btn-primary" id="uv-sn-btn" onclick="_uvCadastrarSenhaUnidade(false)"><i class="ph ph-key"></i> Cadastrar senha</button>
+        </div>` : `
+        <p class="uv-nota uv-nota-topo">Senha cadastrada em ${_uvEsc(_uvData(reg.criado))}${reg.por ? ' por ' + _uvEsc(reg.por) : ''}.
+            Código de instalação desta unidade (chave pública):</p>
+        <div class="uv-acc-linha uv-codigo"><span class="uv-acc-val" id="uv-sn-codigo">${_uvEsc(_acCodigoDaPublica(reg.pub))}</span>
+            <button class="btn-mini btn-mini-copy" onclick="copyValue(document.getElementById('uv-sn-codigo').textContent)" title="Copiar"><i class="ph ph-copy"></i></button></div>
+        <div class="uv-sn-acoes">
+            <button class="uv-btn uv-btn-sm" onclick="_uvBaixarCodigo()"><i class="ph ph-download-simple"></i> Baixar chave-publica.txt</button>
+        </div>
+        <p class="uv-nota">O código não é segredo: pode ir em pendrive, pasta de rede ou AnyDesk. Coloque o <b>chave-publica.txt</b> na pasta do agente antes de instalar nos PCs <b>desta</b> unidade.</p>
+        <hr class="uv-sep">
+        <h4 class="uv-sn-tit">Trocar a senha</h4>
+        <p class="uv-nota">Não precisa reinstalar nada nos PCs — a chave continua a mesma, só a senha que abre ela muda.</p>
+        <div class="form-group"><label>Senha atual</label><input type="password" id="uv-sn-atual" autocomplete="current-password"></div>
+        <div class="form-group"><label>Nova senha (mín. ${ACOES_SENHA_MIN}, letras e números)</label><input type="password" id="uv-sn-nova" autocomplete="new-password"></div>
+        <div class="form-group"><label>Repita a nova senha</label><input type="password" id="uv-sn-nova2" autocomplete="new-password"></div>
+        <div id="uv-sn-status" class="uv-acao-status hidden"></div>
+        <div class="modal-actions">
+            <button class="btn-secondary uv-btn-perigo" onclick="_uvCadastrarSenhaUnidade(true)" title="Use se achar que a senha ou a chave vazou"><i class="ph ph-arrows-counter-clockwise"></i> Gerar nova chave</button>
+            <button class="btn-secondary" onclick="_uvFecharModal('uv-senha-modal')">Fechar</button>
+            <button class="btn-primary" id="uv-sn-btn" onclick="_uvTrocarSenhaUnidade()"><i class="ph ph-key"></i> Trocar senha</button>
+        </div>`;
+    invJanela({
+        id: 'uv-senha-modal', tamanho: 'm', classe: 'uv-acoes-box',
+        titulo: 'Senha de ações', sub: u.name,
+        fechar: "_uvFecharModal('uv-senha-modal')",
+        conteudo: corpo
+    });
+}
+function _uvFecharModal(id) { document.getElementById(id)?.classList.add('hidden'); }
+function _uvStatusSenha(html, cls) {
+    const el = document.getElementById('uv-sn-status'); if (!el) return;
+    el.className = 'uv-acao-status ' + (cls || ''); el.innerHTML = html;
+}
+function _uvBaixarCodigo() {
+    const u = _uvUnidade(); const reg = u && acoesChaves[u.id]; if (!reg) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([_acCodigoDaPublica(reg.pub)], { type: 'text/plain' }));
+    a.download = 'chave-publica.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// Primeira senha da unidade — ou "gerar nova chave" (substitui o par inteiro)
+async function _uvCadastrarSenhaUnidade(novaChave) {
+    const u = _uvUnidade(); if (!u) return;
+    const reg = acoesChaves[u.id];
+    const nova = document.getElementById('uv-sn-nova')?.value || '';
+    const nova2 = document.getElementById('uv-sn-nova2')?.value || '';
+    if (novaChave) {
+        // Gerar nova chave: precisa da senha atual (ou de uma nova digitada 2x)
+        if (!confirm(`Gerar uma NOVA chave para ${u.name}?\n\nTodos os PCs desta unidade param de aceitar ações até receberem o novo código de instalação (rodar o instalar.bat de novo com o chave-publica.txt novo).\n\nUse isso só se achar que a senha vazou.`)) return;
+    }
+    if (!_acSenhaForte(nova)) return _uvStatusSenha(`Senha fraca: use ${ACOES_SENHA_MIN}+ caracteres, com letras e números.`, 'erro');
+    if (nova !== nova2) return _uvStatusSenha('As senhas não conferem.', 'erro');
+    if (!window.crypto || !crypto.subtle) return _uvStatusSenha('Este navegador não permite criptografia segura.', 'erro');
+    if (novaChave && reg) {
+        const atual = document.getElementById('uv-sn-atual')?.value || '';
+        if (!atual) return _uvStatusSenha('Para gerar nova chave, digite a senha atual (e a nova nos campos abaixo).', 'erro');
+        try { await _acAbrir(reg, atual); } catch (e) { return _uvStatusSenha(_uvEsc(e.message), 'erro'); }
+    }
+    const btn = document.getElementById('uv-sn-btn'); if (btn) btn.disabled = true;
+    _uvStatusSenha('<i class="ph ph-spinner"></i> Criando a chave da unidade…', 'andamento');
+    try {
+        const novoReg = await _acCriarRegistro(nova, _uvUsuarioNome());
+        await window._set(window._ref(window._db, 'itAcoesChaves/' + u.id), novoReg);
+        acoesChaves[u.id] = novoReg;
+        _uvAcoesChave = null;
+        if (typeof registrarLog === 'function') registrarLog('', 'guiche', novaChave ? 'Nova chave de ações gerada' : 'Senha de ações cadastrada', u.name, u.id);
+        _uvAbrirSenhaUnidade();   // reabre já mostrando o código de instalação
+    } catch (e) {
+        _uvStatusSenha('Falha: ' + _uvEsc(e.message || e), 'erro');
+        if (btn) btn.disabled = false;
+    }
+}
+
+// Troca só a senha: a mesma chave privada é trancada de novo com a senha nova
+async function _uvTrocarSenhaUnidade() {
+    const u = _uvUnidade(); const reg = u && acoesChaves[u.id]; if (!reg) return;
+    const atual = document.getElementById('uv-sn-atual')?.value || '';
+    const nova = document.getElementById('uv-sn-nova')?.value || '';
+    const nova2 = document.getElementById('uv-sn-nova2')?.value || '';
+    if (!atual) return _uvStatusSenha('Digite a senha atual.', 'erro');
+    if (!_acSenhaForte(nova)) return _uvStatusSenha(`Senha nova fraca: use ${ACOES_SENHA_MIN}+ caracteres, com letras e números.`, 'erro');
+    if (nova !== nova2) return _uvStatusSenha('As senhas novas não conferem.', 'erro');
+    const btn = document.getElementById('uv-sn-btn'); if (btn) btn.disabled = true;
+    _uvStatusSenha('<i class="ph ph-spinner"></i> Conferindo…', 'andamento');
+    try {
+        const aes = await _acChaveAes(atual, _b64d(reg.salt), reg.iter || ACOES_PBKDF2_RODADAS, ['decrypt']);
+        let pkcs8;
+        try { pkcs8 = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _b64d(reg.iv) }, aes, _b64d(reg.priv)); }
+        catch (e) { throw new Error('Senha atual incorreta.'); }
+        await _acAbrir(reg, atual);   // confere também se privada e pública batem
+        const novoReg = { ...reg, ...(await _acTrancar(pkcs8, nova)), senhaTrocadaEm: new Date().toISOString(), senhaTrocadaPor: _uvUsuarioNome() };
+        await window._set(window._ref(window._db, 'itAcoesChaves/' + u.id), novoReg);
+        acoesChaves[u.id] = novoReg;
+        _uvAcoesChave = null;
+        if (typeof registrarLog === 'function') registrarLog('', 'guiche', 'Senha de ações trocada', u.name, u.id);
+        _uvStatusSenha('<i class="ph ph-check-circle"></i> Senha trocada. Os PCs continuam funcionando sem reinstalar.', 'ok');
+        ['uv-sn-atual', 'uv-sn-nova', 'uv-sn-nova2'].forEach(i => { const e = document.getElementById(i); if (e) e.value = ''; });
+    } catch (e) {
+        _uvStatusSenha(_uvEsc(e.message || e), 'erro');
+    } finally { if (btn) btn.disabled = false; }
+}
+
+/* ── Ações remotas (modal em estilo terminal) ──────────────────────
+   Mesma lógica de antes (_uvEnviarAcao); só a cara mudou: as opções
+   viram "comandos" numerados (teclas 1–7 escolhem) e o andamento aparece
+   como linhas de saída do terminal. */
+function _uvAbrirAcoes(compId) {
+    const u = _uvUnidade();
+    const comp = u && (u.computers || []).find(c => c.id === compId);
+    if (!comp) return;
+    document.querySelectorAll('#uv-root .uv-menu').forEach(m => m.classList.add('hidden'));
+    const ag = _uvAgenteDo(comp);
+    const reg = acoesChaves[u.id];
+    _uvAcoesComp = compId;
+
+    const online = _uvAgenteOnline(ag);
+    const codigoUnidade = reg ? _acCodigoDaPublica(reg.pub) : null;
+    let aviso = '';
+    let pode = true;
+    if (!reg) { pode = false; aviso = 'Esta unidade não tem senha de ações. Cadastre em Gerenciar › Senha de ações da unidade.'; }
+    else if (!ag) { pode = false; aviso = 'Agente não instalado neste PC — ações indisponíveis.'; }
+    else if (!ag.acoes) { pode = false; aviso = 'Este PC foi instalado SEM o código de instalação — ele recusa ações. Reinstale o agente com o chave-publica.txt desta unidade.'; }
+    else if (ag.acoesCodigo && ag.acoesCodigo !== codigoUnidade) { pode = false; aviso = 'Este PC está com o código de OUTRA unidade (ou de uma chave antiga). Reinstale o agente com o chave-publica.txt desta unidade.'; }
+    else if (!online) aviso = `PC offline (visto ${_uvHa(ag.visto)}). A ação só roda se ele voltar em até 10 min.`;
+    const lembrada = _uvAcoesChave && _uvAcoesChave.unitId === u.id && _uvAcoesChave.ate > Date.now();
+    const host = ag ? (ag.hostname || ag.chave) : 'sem-agente';
+    invJanela({
+        id: 'uv-acoes-modal', classe: 'uv-term',
+        titulo: 'Ações remotas', sub: `${comp.name} (${host})`,
+        extras: !ag ? '<span class="jan-etq">Sem agente</span>'
+            : online ? '<span class="jan-etq jan-etq-ok">Online</span>'
+            : '<span class="jan-etq jan-etq-erro">Offline</span>',
+        fechar: '_uvFecharAcoes()',
+        conteudo: `
+        <div class="uv-term-corpo">
+            <div class="tl tl-mudo">LAMIC Ações Remotas · ${_uvEsc(u.name)} · ${ag ? (online ? '<span class="tl-ok">● online</span>' : '<span class="tl-erro">● offline</span>') : '<span class="tl-erro">● sem agente</span>'}</div>
+            ${aviso ? `<div class="tl ${pode ? 'tl-aviso' : 'tl-erro'}">! ${_uvEsc(aviso)}</div>` : ''}
+            <div class="tl tl-mudo">Escolha o comando (clique ou tecla 1–${UV_ACOES.length}):</div>
+            <div class="uv-term-lista">
+                ${UV_ACOES.map((a, i) => `
+                <label class="uv-term-op">
+                    <input type="radio" name="uv-acao" value="${a.id}" ${i === 0 ? 'checked' : ''} onchange="_uvAcaoMudou()">
+                    <span class="uv-term-num">[${i + 1}]</span>
+                    <span class="uv-term-cmd">${a.id}</span>
+                    <span class="uv-term-desc">${a.rotulo} — ${a.desc}</span>
+                </label>`).join('')}
+            </div>
+            <div class="uv-term-linha hidden" id="uv-acao-msg-wrap">
+                <span class="tl-prompt">mensagem&gt;</span>
+                <input type="text" id="uv-acao-msg" maxlength="250" autocomplete="off" placeholder="texto que vai aparecer na tela do PC">
+            </div>
+            <div class="uv-term-linha">
+                <span class="tl-prompt">senha ${_uvEsc(u.name)}&gt;</span>
+                <input type="password" id="uv-acao-senha" autocomplete="off"
+                    placeholder="${lembrada ? '(lembrada nesta sessão — Enter para enviar)' : 'senha de ações desta unidade'}"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault();_uvEnviarAcao();}">
+            </div>
+            <div class="uv-term-saida" id="uv-acao-status"></div>
+        </div>
+        <div class="uv-term-rodape">
+            <button class="uv-term-btn" onclick="_uvFecharAcoes()">fechar</button>
+            <button class="uv-term-btn uv-term-exec" id="uv-acao-enviar" onclick="_uvEnviarAcao()" ${pode ? '' : 'disabled'}>▶ executar</button>
+        </div>`
+    });
+    setTimeout(() => document.getElementById('uv-acao-senha')?.focus(), 50);
+}
+function _uvAcaoMudou() {
+    const a = document.querySelector('input[name="uv-acao"]:checked')?.value;
+    document.getElementById('uv-acao-msg-wrap')?.classList.toggle('hidden', a !== 'mensagem');
+    if (a === 'mensagem') setTimeout(() => document.getElementById('uv-acao-msg')?.focus(), 30);
+}
+// Teclas 1–7 escolhem o comando (fora dos campos de texto)
+document.addEventListener('keydown', e => {
+    const m = document.getElementById('uv-acoes-modal');
+    if (!m || m.classList.contains('hidden')) return;
+    if (e.target && (e.target.id === 'uv-acao-msg' || e.target.id === 'uv-acao-senha')) return;
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= UV_ACOES.length) {
+        const r = m.querySelectorAll('input[name="uv-acao"]')[n - 1];
+        if (r) { r.checked = true; _uvAcaoMudou(); }
+    }
+});
+function _uvFecharAcoes() {
+    if (_uvAcoesOuvinte) { try { _uvAcoesOuvinte(); } catch (e) {} _uvAcoesOuvinte = null; }
+    _uvFecharModal('uv-acoes-modal');
+}
+// Cada chamada vira uma linha de saída no terminal (não apaga as anteriores)
+function _uvStatusAcao(html, cls) {
+    const el = document.getElementById('uv-acao-status');
+    if (!el || !html) return;
+    const hora = new Date().toLocaleTimeString('pt-BR');
+    const linha = document.createElement('div');
+    linha.className = 'tl ' + ({ ok: 'tl-ok', erro: 'tl-erro', andamento: 'tl-info' }[cls] || '');
+    linha.innerHTML = `<span class="tl-hora">${hora}</span> ${html}`;
+    el.appendChild(linha);
+    el.scrollTop = el.scrollHeight;
+}
+
+async function _uvEnviarAcao() {
+    const u = _uvUnidade();
+    const comp = u && (u.computers || []).find(c => c.id === _uvAcoesComp);
+    const ag = _uvAgenteDo(comp);
+    const reg = u && acoesChaves[u.id];
+    if (!comp || !ag || !ag.acoes || !reg) return;
+    /* A mesma checagem que a tela faz para desabilitar o "executar" precisa
+       estar AQUI: o Enter no campo de senha chama esta função direto, e o
+       botão desabilitado não barra nada nesse caminho. Sem isto a ação sai,
+       o PC recusa por assinatura inválida e a mensagem que sobra ("chave de
+       outra unidade ou acao adulterada") não diz o que fazer. */
+    if (ag.acoesCodigo && ag.acoesCodigo !== _acCodigoDaPublica(reg.pub))
+        return _uvStatusAcao('Este PC está com uma chave ANTIGA desta unidade (a senha de ações foi trocada depois que ele foi instalado). Nenhuma ação funciona até reinstalar o agente com o <b>chave-publica.txt</b> atual — baixe em Dashboard › Instalador de agente.', 'erro');
+    const acaoId = document.querySelector('input[name="uv-acao"]:checked')?.value;
+    const acao = UV_ACOES.find(a => a.id === acaoId);
+    if (!acao) return;
+    let param = acao.param ? (document.getElementById('uv-acao-msg')?.value || '').trim() : '';
+    if (acao.param && !param) return _uvStatusAcao('Escreva a mensagem.', 'erro');
+    /* Nada a fazer se o PC já está na versão da pasta agente/. O agente
+       recusaria sozinho (ele nunca aceita versão igual ou menor), mas aí a
+       recusa entraria no histórico como se algo tivesse dado errado. */
+    if (acao.publica && String(ag.versao || '') === AGENTE_VERSAO)
+        return _uvStatusAcao(`Este PC já está na v${AGENTE_VERSAO} — não há atualização pendente.`, 'ok');
+    if (!window.crypto || !crypto.subtle) return _uvStatusAcao('Este navegador não permite assinatura segura.', 'erro');
+
+    const senha = document.getElementById('uv-acao-senha')?.value || '';
+    const btn = document.getElementById('uv-acao-enviar');
+    try {
+        let chave;
+        if (senha) {
+            _uvStatusAcao('<i class="ph ph-spinner"></i> Conferindo a senha…', 'andamento');
+            try {
+                chave = (await _acAbrir(reg, senha)).k;
+            } catch (err) {
+                /* Senha errada fica registrada, com quem digitou e qual ação
+                   tentou: é tentativa de ação remota, não erro de digitação
+                   qualquer. Entra na aba Ações (tipo 'acao') e, por ter
+                   unitId, aparece também nos Logs de atividade. */
+                if (typeof registrarLog === 'function')
+                    registrarLog(ag.chave, 'acao', 'Senha de ações incorreta',
+                        `${comp.name} (${u.name}) · tentativa de "${acao.rotulo}"`, u.id);
+                return _uvStatusAcao(_uvEsc(err.message || err), 'erro');
+            }
+        } else if (_uvAcoesChave && _uvAcoesChave.unitId === u.id && _uvAcoesChave.ate > Date.now()) chave = _uvAcoesChave.k;
+        else return _uvStatusAcao('Digite a senha de ações desta unidade.', 'erro');
+        if (acao.confirmar && !confirm(`${acao.rotulo} — ${comp.name} (${u.name})?\n\n${acao.desc}`)) return _uvStatusAcao('', '');
+
+        if (btn) btn.disabled = true;
+        /* Publica ANTES de assinar: o hash do script tem que entrar no texto
+           assinado. Se a publicação falhar, nenhuma ação é criada. */
+        if (acao.publica) {
+            _uvStatusAcao('<i class="ph ph-spinner"></i> Publicando o agente v' + AGENTE_VERSAO + '…', 'andamento');
+            param = await _uvPublicarAgente();
+        }
+        _uvStatusAcao('<i class="ph ph-spinner"></i> Enviando…', 'andamento');
+        const { id, obj } = await _uvMontarAcao(ag.chave, acao.id, param, chave, _uvUsuarioNome());
+        try {
+            await window._set(window._ref(window._db, `itAgenteCmd/${ag.chave}/${id}`), obj);
+        } catch (err) {
+            // Não chegou a existir ação no banco: o agente nunca vai saber
+            // dela, então o registro do problema tem que partir daqui.
+            if (typeof registrarLog === 'function')
+                registrarLog(ag.chave, 'acao', 'Falha ao enviar ação remota',
+                    `${comp.name} (${u.name}) · "${acao.rotulo}" — ${err.message || err}`, u.id);
+            throw err;
+        }
+        if (senha) _uvAcoesChave = { unitId: u.id, k: chave, ate: Date.now() + 10 * 60000 };   // só na memória
+        const campoSenha = document.getElementById('uv-acao-senha');
+        if (campoSenha) campoSenha.value = '';
+        if (typeof registrarLog === 'function') registrarLog('', 'guiche', `Ação remota enviada: ${acao.rotulo}`, `${comp.name} (${u.name})`, u.id);
+        _uvStatusAcao('<i class="ph ph-hourglass"></i> Aguardando o PC executar (até ~15 s se estiver online)…', 'andamento');
+
+        // Acompanha o resultado que o agente grava de volta
+        if (_uvAcoesOuvinte) { try { _uvAcoesOuvinte(); } catch (e) {} }
+        let finalizado = false;
+        _uvAcoesOuvinte = window._onValue(window._ref(window._db, `itAgenteCmd/${ag.chave}/${id}`), s => {
+            const r = s.val();
+            if (!r || r.status === 'pendente' || finalizado) return;
+            finalizado = true;
+            const txt = _uvEsc(r.resultado || '');
+            if (r.status === 'ok') _uvStatusAcao(`<i class="ph ph-check-circle"></i> Feito: ${txt}`, 'ok');
+            else if (r.status === 'rejeitado') _uvStatusAcao(`<i class="ph ph-shield-warning"></i> Recusado pelo PC: ${txt}`, 'erro');
+            else _uvStatusAcao(`<i class="ph ph-warning"></i> Erro no PC: ${txt}`, 'erro');
+            /* O desfecho vai pros Logs de atividade: antes só ficava gravado
+               "enviada", e dali ninguém sabia se a ação deu certo. A situação
+               detalhada continua na aba Ações, que lê o itAgenteCmd. */
+            if (typeof registrarLog === 'function') {
+                const rot = { ok: 'Ação concluída', rejeitado: 'Ação recusada pelo PC', erro: 'Erro ao executar a ação' }[r.status] || 'Ação finalizada';
+                registrarLog(ag.chave, 'guiche', `${rot}: ${acao.rotulo}`,
+                    `${comp.name} (${u.name})${r.resultado ? ' · ' + r.resultado : ''}`, u.id);
+            }
+            if (btn) btn.disabled = false;
+        });
+    } catch (e) {
+        _uvStatusAcao(_uvEsc(e.message || e), 'erro');
+        if (btn) btn.disabled = false;
+    }
+}
+// O Esc dos modais de ações (histórico por cima dos outros) vem da pilha de js/inv_janela.js
+
+// A cada minuto: online/offline e "há X min" andam sozinhos (só com a tela
+// da unidade aberta e sem menu aberto, pra não fechar nada na mão da pessoa)
+setInterval(() => {
+    if (currentUnitId === null) return;
+    if (!document.getElementById('computers-view')?.classList.contains('active')) return;
+    if (document.querySelector('#uv-root .uv-menu:not(.hidden), #uv-status-menu:not(.hidden)')) return;
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#uv-root input')) return;
+    _uvAgendarRender();
+}, 60000);
+
+/* ── Ganchos: toda vez que as tabelas antigas redesenham, a tela nova
+   acompanha. Reatribui as funções globais sem mudar o que elas fazem. ── */
+(function () {
+    const envolver = nome => {
+        const orig = window[nome];
+        if (typeof orig !== 'function') return;
+        window[nome] = function () {
+            const r = orig.apply(this, arguments);
+            if (currentUnitId !== null) _uvAgendarRender();
+            return r;
+        };
+    };
+    ['renderComputers', 'renderLicenses', 'filterUnitItems', 'saveSettings', 'saveToStorage'].forEach(envolver);
+    // Entrar na unidade abre no Dashboard; o guichê começa na aba Geral
+    const origShow = window.showComputersView;
+    if (typeof origShow === 'function') {
+        window.showComputersView = function (unitId) { _uvModo = 'dash'; _uvAba = 'geral'; _uvLogBusca = ''; return origShow.apply(this, arguments); };
+    }
+})();

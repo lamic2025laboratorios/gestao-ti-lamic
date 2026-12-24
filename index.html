@@ -4,12 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gestão TI</title>
-  <link rel="stylesheet" href="style.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/login.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>document.documentElement.classList.add("carregando")</script>
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+             sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
+             browserSessionPersistence, updateProfile }
+      from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     const firebaseConfig = {
       apiKey: "AIzaSyDH2gCOq5hbKTzaNVgaAZfKs0MvSTI2QkA",
       authDomain: "lamicdadosti.firebaseapp.com",
@@ -24,6 +30,15 @@
     window._db=db; window._ref=ref; window._set=set; window._push=push;
     window._onValue=onValue; window._update=update; window._remove=remove; window._get=get;
     window._runTransaction=runTransaction;
+    // Login (Firebase Authentication, e-mail e senha) — usado pelo login.js e usuarios.js
+    // Persistência explícita (localStorage / sessionStorage), a MESMA do financeiro.html.
+    // Com o getAuth() padrão o Firebase "move" a sessão pro IndexedDB quando outra
+    // página do sistema abre — a casca via a sessão sumir, deslogava e logava de novo.
+    const auth = initializeAuth(app, { persistence: [browserLocalPersistence, browserSessionPersistence] });
+    window._fb = { config: firebaseConfig, auth, initializeApp, deleteApp, getAuth,
+                   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+                   sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
+                   browserSessionPersistence, updateProfile };
     window._firebaseReady=true;
     document.dispatchEvent(new Event("firebaseReady"));
   </script>
@@ -32,85 +47,70 @@
 </head>
 <body>
 
+<!-- ══ LOGIN E CADASTRO (mesmo layout do Supervisão — login.css / login.js) ══ -->
+<div id="auth" class="au">
+  <div class="au-card">
+    <div class="au-esq">
+      <div class="au-marca"><span class="au-ico" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b>Gestão TI</b> <small>SISTEMA INTEGRADO</small></span></div>
+      <hr class="au-linha">
 
-<!-- ══ TELA 1 — HOME ══ -->
-<div id="screen-home" class="screen active">
-  <div class="home-bg">
-    <div class="home-grid"></div>
-    <div class="home-glow g1"></div>
-    <div class="home-glow g2"></div>
-  </div>
-  <div class="home-card">
-    <!-- METADE ESQUERDA: formulário -->
-    <div class="home-card-left">
-      <div class="home-brand">
-        <div class="brand-mark">
-          <svg viewBox="0 0 44 44" fill="none">
-            <rect width="44" height="44" rx="10" fill="#1a3a6b"/>
-            <rect x="8" y="8" width="12" height="12" rx="3" fill="#4a90d9"/>
-            <rect x="24" y="8" width="12" height="12" rx="3" fill="#4a90d9" opacity=".6"/>
-            <rect x="8" y="24" width="12" height="12" rx="3" fill="#4a90d9" opacity=".6"/>
-            <rect x="24" y="24" width="12" height="12" rx="3" fill="#fff" opacity=".9"/>
-          </svg>
-        </div>
-        <div class="brand-text">
-          <span class="brand-name">Gestão TI</span>
-          <span class="brand-sub">Sistema Integrado</span>
-        </div>
-      </div>
-      <div class="home-divider"></div>
-      <h1 class="home-title">Bem-vindo ao<br/><em>Portal do TI</em></h1>
-      <p class="home-desc">Entre com seu usuário e senha para continuar</p>
+      <section data-tela="entrar">
+        <h1 class="au-tit">Bem-vindo ao<br><span>Portal do TI</span></h1>
+        <p class="au-sub">Entre com seu e-mail e senha para continuar</p>
+        <form id="fEntrar" class="au-form" novalidate>
+          <label class="au-lbl" for="auEmail">E-mail</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input id="auEmail" name="email" type="email" autocomplete="username" placeholder="Seu e-mail" required></div>
+          <label class="au-lbl" for="auSenha">Senha</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="auSenha" name="senha" type="password" autocomplete="current-password" placeholder="Sua senha" required><button type="button" class="au-olho" aria-label="Mostrar senha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="au-linha2"><label class="au-sw"><input type="checkbox" id="auLembrar" checked><span class="au-tr" aria-hidden="true"></span>Lembrar de mim</label><a href="#" data-ir="esqueci">Esqueci a senha</a></div>
+          <p class="au-msg" role="alert"></p>
+          <button type="submit" class="au-btn">Entrar</button>
+        </form>
+        <p class="au-pe"><a href="#" data-ir="cadastro">Criar conta</a><span>Sistema TI · v2.0</span></p>
+      </section>
 
-      <!-- Login único: o que cada pessoa enxerga depois vem das permissões
-           do cadastro dela (Configurações → Usuários). Os ids são os mesmos
-           de antes, então App.adminLogin() segue funcionando sem mudança. -->
-      <div class="home-login">
-        <div class="form-group">
-          <label class="form-label">Usuário</label>
-          <div class="input-icon-wrap">
-            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="currentColor" stroke-width="2"/></svg>
-            <input type="text" id="admin-user" class="input-field with-icon" placeholder="Seu usuário" onkeydown="if(event.key==='Enter') document.getElementById('admin-pass').focus()" />
+      <section data-tela="cadastro" hidden>
+        <h1 class="au-tit">Criar conta no<br><span>Portal do TI</span></h1>
+        <p class="au-sub">Depois do cadastro, o administrador libera o seu acesso</p>
+        <form id="fCadastro" class="au-form" novalidate>
+          <label class="au-lbl" for="caNome">Nome completo</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input id="caNome" name="nome" autocomplete="name" placeholder="Seu nome" required></div>
+          <label class="au-lbl" for="caEmail">E-mail</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><input id="caEmail" name="email" type="email" autocomplete="email" placeholder="Seu e-mail" required></div>
+          <div class="au-2col">
+            <div><label class="au-lbl" for="caSenha">Senha</label><div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="caSenha" name="senha" type="password" autocomplete="new-password" placeholder="Mín. 6 caracteres" required></div></div>
+            <div><label class="au-lbl" for="caSenha2">Confirmar</label><div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="caSenha2" name="senha2" type="password" autocomplete="new-password" placeholder="Repita a senha" required></div></div>
           </div>
-        </div>
-        <div class="form-group" style="margin-top:12px">
-          <label class="form-label">Senha</label>
-          <div class="input-icon-wrap">
-            <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0110 0v4" stroke="currentColor" stroke-width="2"/></svg>
-            <input type="password" id="admin-pass" class="input-field with-icon" placeholder="Sua senha" onkeydown="if(event.key==='Enter') App.adminLogin()" />
-          </div>
-        </div>
-        <!-- Interruptor de sessão + esqueci a senha, na mesma linha -->
-        <div class="login-opcoes">
-          <label class="switch-wrap" title="Continuar conectado por 60 minutos">
-            <input type="checkbox" id="login-lembrar">
-            <span class="switch-trilho"><span class="switch-bola"></span></span>
-            <span class="switch-txt">Lembrar de mim</span>
-          </label>
-          <button type="button" class="login-link" onclick="App.abrirEsqueciSenha()">Esqueci a senha</button>
-        </div>
-        <div id="login-error" class="error-msg hidden">
-          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M12 8v4M12 16h.01" stroke="currentColor" stroke-width="2"/></svg>
-          <span class="login-error-txt">Usuário ou senha incorretos.</span>
-        </div>
-        <button class="btn-primary full-width" id="login-btn" onclick="App.adminLogin()">Entrar</button>
-        <!-- Quem ainda não tem conta se cadastra aqui; entra como pendente
-             e só passa a logar depois que o ADM autorizar. -->
-        <div class="login-criar">
-          <button type="button" class="login-link" onclick="App.abrirAutoCadastro()">Criar conta</button>
-        </div>
-      </div>
-      <div class="home-footer">Sistema TI · v2.0</div>
+          <p class="au-msg" role="alert"></p>
+          <button type="submit" class="au-btn">Criar conta</button>
+        </form>
+        <p class="au-pe"><a href="#" data-ir="entrar">Já tenho conta · Entrar</a><span>Sistema TI · v2.0</span></p>
+      </section>
+
+      <section data-tela="esqueci" hidden>
+        <h1 class="au-tit">Esqueceu a<br><span>senha?</span></h1>
+        <p class="au-sub">Digite o seu e-mail e enviaremos um link para criar uma senha nova</p>
+        <form id="fEsqueci" class="au-form" novalidate>
+          <label class="au-lbl" for="esEmail">E-mail</label>
+          <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><input id="esEmail" name="email" type="email" autocomplete="email" placeholder="Seu e-mail" required></div>
+          <p class="au-msg" role="alert"></p>
+          <button type="submit" class="au-btn">Enviar link</button>
+        </form>
+        <p class="au-pe"><a href="#" data-ir="entrar">Voltar para o login</a><span>Sistema TI · v2.0</span></p>
+      </section>
+
+      <section data-tela="espera" hidden>
+        <h1 class="au-tit"><span id="auEsperaT">Cadastro recebido</span></h1>
+        <p class="au-sub" id="auEsperaP"></p>
+        <p class="au-msg" role="alert"></p>
+        <button type="button" class="au-btn" id="auSolicitar" hidden>Solicitar acesso</button>
+        <button type="button" class="au-btn au-btn2" id="auSairEspera">Sair</button>
+        <p class="au-pe"><span>Sistema TI · v2.0</span></p>
+      </section>
     </div>
-    <!-- METADE DIREITA: logos -->
-    <div class="home-card-right">
-      <img class="home-logo-main" src="img/LAMIC (VERTICAL).png" alt="LAMIC Laboratório" onerror="this.style.display='none'" />
-      <div class="home-logo-strip">
-        <img src="img/RÉGUA DE LOGOS.png"    alt="LAMIC" onerror="this.style.display='none'" />
-        <img src="assets/logo-lamic-aquamed.png" alt="LAMIC Aquamed" onerror="this.style.display='none'" />
-        <img src="assets/logo-lamic-kids.png"   alt="LAMIC Kids" onerror="this.style.display='none'" />
-        <img src="assets/logo-lamic-vital.png"  alt="LAMIC Vital" onerror="this.style.display='none'" />
-      </div>
+    <div class="au-dir">
+      <img src="img/logo-lamic.png" alt="LAMIC Laboratório" class="au-logo">
+      <img src="img/marcas-grupo.png" alt="Grupo LAMIC: Laboratório, Vacinas, Kids e Viva+" class="au-marcas">
     </div>
   </div>
 </div>
@@ -139,49 +139,20 @@
     <div class="unit-login-tagline">Sistema de Atendimento</div>
 
     <div class="uni-cards uni-cards-1">
-      <button class="uni-card" onclick="App.abrirPickerUnidade('compra')">
+      <button class="uni-card" onclick="App.abrirAreaCliente()">
         <span class="uni-card-ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
         </span>
         <span class="uni-card-txt">
-          <strong>Solicitar Compra TI</strong>
-          <small>Abrir uma solicitação para o TI</small>
+          <strong>Área do Cliente</strong>
+          <small>Peça ao TI e acompanhe autorização, envio e recebimento</small>
+          <small class="uni-card-unidade" id="uni-minha-unidade">—</small>
         </span>
         <svg class="uni-card-seta" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
 
     <div class="unit-login-footer">Laboratório LAMIC · Sistema de Atendimento</div>
-  </div>
-</div>
-
-<!-- Seletor de unidade: um só, usado pelos dois cards -->
-<div id="uni-picker-modal" class="modal-overlay hidden">
-  <div class="modal-card unit-picker-content">
-    <div class="upm-head">
-      <div class="upm-title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
-        Selecionar Unidade
-      </div>
-      <button class="upm-close" onclick="App.fecharPickerUnidade()" title="Fechar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="upm-body">
-      <p class="uni-destino" id="uni-destino-txt">—</p>
-      <label class="form-label" for="uni-select">Unidade</label>
-      <select id="uni-select" class="input-field" onchange="App.onPickerUnidadeChange()">
-        <option value="">Escolha sua unidade</option>
-      </select>
-      <div id="uni-selected-info" class="unit-selected-info hidden">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-        <span id="uni-selected-txt"></span>
-      </div>
-      <button id="uni-confirmar" class="btn-primary full-width" style="margin-top:18px" disabled onclick="App.confirmarUnidade()">
-        Confirmar e entrar
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-      </button>
-    </div>
   </div>
 </div>
 
@@ -223,16 +194,6 @@
           <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" stroke="currentColor" stroke-width="2"/><polyline points="3.27 6.96 12 12.01 20.73 6.96" stroke="currentColor" stroke-width="2"/><line x1="12" y1="22.08" x2="12" y2="12" stroke="currentColor" stroke-width="2"/></svg>
           <span class="ni-txt">Inventário TI</span>
           <span class="ni-tip">Inventário TI</span>
-        </button>
-        <button class="nav-item" data-perm="relatorios" onclick="App.irParaRelatorios()" data-tip="Relatórios">
-          <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><line x1="18" y1="20" x2="18" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="20" x2="12" y2="4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="20" x2="6" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span class="ni-txt">Relatórios</span>
-          <span class="ni-tip">Relatórios</span>
-        </button>
-        <button class="nav-item" data-tab="tab-gerador-pdf" data-perm="gerador" onclick="App.abrirSecao(this)" data-tip="Gerador de PDFs">
-          <svg class="ni-ico" viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="currentColor" stroke-width="2"/><polyline points="14 2 14 8 20 8" stroke="currentColor" stroke-width="2"/><path d="M16 13H8M16 17H8M10 9H8" stroke="currentColor" stroke-width="2"/></svg>
-          <span class="ni-txt">Gerador de PDFs</span>
-          <span class="ni-tip">Gerador de PDFs</span>
         </button>
       </nav>
       <div class="sidebar-account">
@@ -300,7 +261,7 @@
         </div>
       </div>
 
-<!-- ===== #tab-home-config ===== -->
+<!-- ===== #tab-home-config — mesmo visual de Configurações do Supervisão (#sx, abas em pílula) ===== -->
       <div id="tab-home-config" class="tab-panel">
         <div class="tab-header dash-topbar">
           <div>
@@ -308,103 +269,68 @@
           </div>
         </div>
 
-        <!-- Alternador de seção: só uma fica visível por vez (App.cfgSecao) -->
-        <div class="cfg-secoes">
-          <button class="cfg-secao active" data-sec="usuarios" onclick="App.cfgSecao('usuarios',this)">
-            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87" stroke="currentColor" stroke-width="2"/></svg>
-            Usuários
-          </button>
-          <button class="cfg-secao" data-sec="cargos" onclick="App.cfgSecao('cargos',this)">
-            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><rect x="2" y="7" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" stroke="currentColor" stroke-width="2"/></svg>
-            Cargos
-          </button>
-          <button class="cfg-secao" data-sec="unidades" onclick="App.cfgSecao('unidades',this)">
-            <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 22V12h6v10" stroke="currentColor" stroke-width="2"/></svg>
-            Unidades
-          </button>
-        </div>
-
-        <!-- Unidades + Setores (mesmo padrão, um card só ocupando a tela inteira) -->
-        <div class="cfg-sec hidden" id="cfg-sec-unidades">
-        <div class="cfg-card">
-          <div class="cfg-card-head">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2"/><path d="M9 22V12h6v10" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Unidades e Setores</h3>
+        <div id="sx">
+        <div class="sx-in">
+          <div class="sx-head"><div><h2 id="sxT">Gerais</h2><p id="sxTp">Usuários, permissões e unidades do Gestão TI.</p></div></div>
+          <!-- Abas: cada uma aparece só para quem tem a função liberada (App.renderConfigAbas) -->
+          <div class="sx-tabs" role="tablist" id="cfg-tabs">
+            <button type="button" role="tab" data-sec="usuarios"   aria-selected="true"  onclick="App.cfgSecao('usuarios')" hidden>Usuários</button>
+            <button type="button" role="tab" data-sec="permissoes" aria-selected="false" onclick="App.cfgSecao('permissoes')" hidden>Permissões</button>
+            <button type="button" role="tab" data-sec="unidades"   aria-selected="false" onclick="App.cfgSecao('unidades')" hidden>Unidades</button>
           </div>
-          <div class="cfg-card-body">
-          <div class="hc-2col">
-            <div class="hc-2col-item">
-              <h4 class="hc-2col-title">Unidades</h4>
-              <p class="config-tools-desc">Cadastre aqui as unidades. Clique numa unidade para ver e editar os setores dela.</p>
-              <div class="settings-list-box"><div id="hc-list-unidades" class="settings-list"></div></div>
-              <div class="add-row" style="display:flex;gap:8px;margin-top:10px">
-                <input type="text" id="hc-nova-unidade" class="input-field" placeholder="Ex: Filial Norte" style="flex:1"
-                       onkeydown="if(event.key==='Enter') App.hcAddUnidade()">
-                <button class="btn-add" onclick="App.hcAddUnidade()">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                  Adicionar
-                </button>
+          <p class="sx-sub" id="cfg-sem-aba" hidden>O seu nível não tem nenhuma função liberada nesta área.</p>
+
+          <!-- Usuários -->
+          <section class="sx-p" id="cfg-sec-usuarios" hidden>
+            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI: entra direto na Área do Cliente da unidade escolhida aqui). Quem se cadastra pela tela de login fica "Aguardando aprovação". A primeira conta criada no sistema já nasce Administrador.</p>
+            <p class="sx-av" id="sxPendTxt"></p>
+            <div class="sx-tbl" id="sxUsuarios"></div>
+            <div class="sx-box" id="sxNovoBox" hidden><h3>Cadastrar usuário</h3>
+              <form id="sxNovo" class="sx-form" autocomplete="off">
+                <label>Nome completo <input name="nome" required></label>
+                <label>E-mail <input name="email" type="email" required autocomplete="off"></label>
+                <label>Senha provisória (mín. 6) <input name="senha" type="text" minlength="6" required autocomplete="off"></label>
+                <label>Nível <select name="perfil" id="sxNovoNivel"></select></label>
+                <label id="sxNovoUnidadeLbl" hidden>Unidade <select name="unidade" id="sxNovoUnidade"></select></label>
+                <div class="sx-acts"><button type="submit" class="sx-b">Cadastrar</button><span id="sxNovoMsg" class="sx-msg"></span></div>
+              </form>
+              <p class="sx-sub">Passe o e-mail e a senha provisória para a pessoa. Ela pode trocar depois em "Esqueci a senha".</p></div>
+          </section>
+
+          <!-- Permissões (só administrador) -->
+          <section class="sx-p" id="cfg-sec-permissoes" hidden>
+            <p class="sx-sub">Marque o que cada nível pode fazer. O <b>Administrador</b> pode tudo, sempre. A mudança é gravada na hora e vale no próximo login de cada pessoa.</p>
+            <div class="sx-tbl" id="sxPerms"></div>
+            <div class="sx-acts"><button type="button" class="sx-b2" id="sxPermsPad">Voltar às permissões padrão</button><span id="sxPermsMsg" class="sx-msg"></span></div>
+          </section>
+
+          <!-- Unidades e Setores -->
+          <section class="sx-p" id="cfg-sec-unidades" hidden>
+            <p class="sx-sub">Cadastre aqui as unidades. Clique numa unidade para ver e editar os setores dela.</p>
+            <div class="hc-2col">
+              <div class="sx-box hc-2col-item">
+                <h3>Unidades</h3>
+                <div class="settings-list-box"><div id="hc-list-unidades" class="settings-list"></div></div>
+                <div class="sx-acts">
+                  <input type="text" id="hc-nova-unidade" class="sx-inp" placeholder="Ex: Filial Norte"
+                         onkeydown="if(event.key==='Enter') App.hcAddUnidade()">
+                  <button type="button" class="sx-b" onclick="App.hcAddUnidade()">Adicionar</button>
+                </div>
+              </div>
+              <div class="sx-box hc-2col-item">
+                <h3>Setores</h3>
+                <p class="sx-sub" id="hc-setor-desc">Selecione uma unidade ao lado para gerenciar os setores dela.</p>
+                <div class="settings-list-box"><div id="hc-list-setores" class="settings-list"></div></div>
+                <div class="sx-acts" id="hc-add-setor-row" style="display:none">
+                  <input type="text" id="hc-novo-setor" class="sx-inp" placeholder="Ex: Recepção"
+                         onkeydown="if(event.key==='Enter') App.hcAddSetor()">
+                  <button type="button" class="sx-b" onclick="App.hcAddSetor()">Adicionar</button>
+                </div>
               </div>
             </div>
-            <div class="hc-2col-item">
-              <h4 class="hc-2col-title">Setores</h4>
-              <p class="config-tools-desc" id="hc-setor-desc">Selecione uma unidade ao lado para gerenciar os setores dela.</p>
-              <div class="settings-list-box"><div id="hc-list-setores" class="settings-list"></div></div>
-              <div class="add-row" id="hc-add-setor-row" style="display:none;gap:8px;margin-top:10px">
-                <input type="text" id="hc-novo-setor" class="input-field" placeholder="Ex: Recepção" style="flex:1"
-                       onkeydown="if(event.key==='Enter') App.hcAddSetor()">
-                <button class="btn-add" onclick="App.hcAddSetor()">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                  Adicionar
-                </button>
-              </div>
-            </div>
-          </div>
-          </div>
+          </section>
         </div>
-
-        </div><!-- /cfg-sec-unidades -->
-
-        <!-- Cargos -->
-        <div class="cfg-sec hidden" id="cfg-sec-cargos">
-        <div class="cfg-card">
-          <div class="cfg-card-head">
-            <svg viewBox="0 0 24 24" fill="none"><rect x="2" y="7" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Cargos</h3>
-          </div>
-          <div class="cfg-card-body">
-            <p class="config-tools-desc">Cadastre aqui os cargos. Eles aparecem na lista de cargo do cadastro de usuário.</p>
-            <div class="settings-list-box"><div id="hc-list-cargos" class="settings-list"></div></div>
-            <div class="add-row" style="display:flex;gap:8px;margin-top:10px">
-              <input type="text" id="hc-novo-cargo" class="input-field" placeholder="Ex: Analista de TI" style="flex:1"
-                     onkeydown="if(event.key==='Enter') App.hcAddCargo()">
-              <button class="btn-add" onclick="App.hcAddCargo()">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>
-                Adicionar
-              </button>
-            </div>
-          </div>
         </div>
-        </div><!-- /cfg-sec-cargos -->
-
-        <!-- Usuários -->
-        <div class="cfg-sec" id="cfg-sec-usuarios">
-        <div class="cfg-card">
-          <div class="cfg-card-head">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" stroke-width="2"/></svg>
-            <h3>Usuários do Sistema</h3>
-          </div>
-          <div class="cfg-card-body">
-            <div id="admin-cards-grid-home" class="admin-cards-grid admin-cards-fixed"></div>
-            <div class="add-admin-bar" style="justify-content:flex-end">
-              <button class="btn-primary" onclick="App.abrirNovoUsuario()">
-                <svg viewBox="0 0 24 24" fill="none" style="width:15px;margin-right:5px"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8v6M22 11h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                Cadastrar novo usuário
-              </button>
-            </div>
-          </div>
-        </div>
-        </div><!-- /cfg-sec-usuarios -->
       </div>
 
       <!-- Modulos carregados em iframe -->
@@ -414,194 +340,10 @@
       <div id="tab-inventario" class="tab-panel">
         <iframe data-src="inventario.html" class="iframe-container" id="if-inventario"></iframe>
       </div>
-      <div id="tab-gerador-pdf" class="tab-panel">
-        <iframe data-src="Geradorpdf.html" class="iframe-container" id="if-gerador"></iframe>
-      </div>
     </main>
   </div>
 </div>
 
-<!-- ===== #esqueci-modal ===== -->
-<div id="esqueci-modal" class="modal-overlay hidden">
-  <div class="modal-card form-modal" style="max-width:460px">
-    <div class="modal-header modal-header-azul">
-      <span class="modal-header-title">Esqueci a senha</span>
-      <button class="modal-close-btn" onclick="App.fecharEsqueciSenha()" title="Fechar">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body form-modal-scroll">
-      <p class="config-tools-desc" style="line-height:1.5">
-        A troca de senha é feita pelo administrador do sistema. Procure o
-        <strong>ADM</strong> e peça a redefinição — ele altera direto em
-        <strong>Configurações › Usuários</strong>.
-      </p>
-      <p class="config-tools-desc" style="margin-top:12px;line-height:1.5">
-        Se o seu cadastro ainda estiver aguardando aprovação, o acesso só
-        funciona depois que ele for autorizado.
-      </p>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-primary" onclick="App.fecharEsqueciSenha()">Entendi</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #aprov-modal — ADM autoriza ou nega um cadastro pendente ===== -->
-<div id="aprov-modal" class="modal-overlay hidden">
-  <div class="modal-card form-modal" style="max-width:510px">
-    <div class="modal-header modal-header-azul">
-      <span class="modal-header-title">Cadastro pendente</span>
-      <button class="modal-close-btn" onclick="App.fecharAprovacao()" title="Fechar">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body form-modal-scroll">
-      <p class="config-tools-desc" style="margin-bottom:14px">
-        Esta pessoa pediu acesso pela tela de login. Autorizando, ela passa a
-        entrar normalmente — as permissões dela ficam no botão Editar.
-      </p>
-      <div class="perfil-dados">
-        <div class="perfil-linha"><span>Nome</span><b id="aprov-nome">—</b></div>
-        <div class="perfil-linha"><span>Usuário</span><b id="aprov-login">—</b></div>
-        <div class="perfil-linha"><span>E-mail</span><b id="aprov-email">—</b></div>
-        <div class="perfil-linha"><span>Telefone</span><b id="aprov-tel">—</b></div>
-        <div class="perfil-linha"><span>Solicitado em</span><b id="aprov-data">—</b></div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-delete" onclick="App.decidirCadastro('negado')">Negar</button>
-      <button class="btn-primary" onclick="App.decidirCadastro('ativo')">Autorizar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #cad-modal — autocadastro pela tela de login ===== -->
-<div id="cad-modal" class="modal-overlay hidden">
-  <div class="modal-card form-modal" style="max-width:570px">
-    <div class="modal-header modal-header-azul">
-      <span class="modal-header-title">Criar cadastro</span>
-      <button class="modal-close-btn" onclick="App.fecharAutoCadastro()" title="Fechar">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body form-modal-scroll">
-      <p class="config-tools-desc" style="margin-bottom:14px">
-        Seu acesso fica aguardando a liberação do administrador. Você só
-        consegue entrar depois que ele autorizar.
-      </p>
-      <div class="form-group">
-        <label class="form-label">Nome completo *</label>
-        <input type="text" id="cad-nome" class="input-field" placeholder="Ex: Felipe Souza">
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Usuário *</label>
-          <input type="text" id="cad-login" class="input-field" placeholder="Ex: felipe">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Senha *</label>
-          <input type="password" id="cad-pass" class="input-field" placeholder="Sua senha">
-        </div>
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">E-mail</label>
-          <input type="text" id="cad-email" class="input-field" placeholder="nome@exemplo.com">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Telefone</label>
-          <input type="text" id="cad-tel" class="input-field" placeholder="(xx) x xxxx-xxxx" maxlength="16" oninput="App.mascaraTel(this)">
-        </div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-ghost" onclick="App.fecharAutoCadastro()">Cancelar</button>
-      <button class="btn-primary" onclick="App.enviarAutoCadastro()">Enviar cadastro</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== #usr-modal ===== -->
-<div id="usr-modal" class="modal-overlay hidden">
-  <div class="modal-card form-modal" style="max-width:795px">
-    <div class="modal-header modal-header-azul">
-      <span class="modal-header-title" id="usr-modal-title">Cadastrar novo usuário</span>
-      <button class="modal-close-btn" onclick="document.getElementById('usr-modal').classList.add('hidden')" title="Fechar">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="modal-body form-modal-scroll" style="max-height:calc(72vh - 50px)">
-      <input type="hidden" id="usr-edit-login">
-      <div class="form-group">
-        <label class="form-label">Nome completo *</label>
-        <input type="text" id="usr-nome" class="input-field" placeholder="Ex: Felipe Souza">
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Telefone</label>
-          <input type="text" id="usr-tel" class="input-field" placeholder="(xx) x xxxx-xxxx" maxlength="16" oninput="App.mascaraTel(this)">
-        </div>
-        <div class="form-group">
-          <label class="form-label">E-mail</label>
-          <input type="text" id="usr-email" class="input-field" placeholder="nome@empresa.com">
-        </div>
-      </div>
-      <div class="form-row-2" style="margin-top:12px">
-        <div class="form-group">
-          <label class="form-label">Usuário (login) *</label>
-          <input type="text" id="usr-login" class="input-field" placeholder="felipe">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Senha *</label>
-          <div class="campo-senha">
-            <input type="password" id="usr-pass" class="input-field" placeholder="Senha de acesso">
-            <button type="button" class="btn-olho" id="usr-pass-olho" onclick="App.verSenha('usr-pass', this)" title="Mostrar senha">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-        </div>
-      </div>
-      <div class="form-group" style="margin-top:12px">
-        <label class="form-label">Cargo</label>
-        <select id="usr-cargo" class="input-field">
-          <option value="">— Selecione —</option>
-        </select>
-        <span class="config-tools-desc" style="margin-top:4px;display:block">Cadastre novos cargos em Configurações → Cargos.</span>
-      </div>
-
-      <!-- Permissões: o que esse usuário enxerga no sistema -->
-      <div class="form-group" style="margin-top:14px">
-        <label class="form-label">Permissões de acesso</label>
-        <label class="usr-perm usr-perm-admin">
-          <input type="checkbox" id="usr-perm-admin" onchange="App.usrToggleAdmin(this)">
-          <span>
-            <strong>Administrador</strong>
-            <small>Acesso total ao sistema — ignora as caixas abaixo</small>
-          </span>
-        </label>
-        <div class="usr-perm-grid" id="usr-perm-grid">
-          <label class="usr-perm"><input type="checkbox" id="usr-perm-financeiro"><span><strong>Financeiro</strong></span></label>
-          <label class="usr-perm"><input type="checkbox" id="usr-perm-inventario"><span><strong>Inventário TI</strong></span></label>
-          <label class="usr-perm"><input type="checkbox" id="usr-perm-relatorios"><span><strong>Relatórios</strong></span></label>
-          <label class="usr-perm"><input type="checkbox" id="usr-perm-gerador"><span><strong>Gerador de PDFs</strong></span></label>
-        </div>
-        <label class="usr-perm usr-perm-unidade">
-          <input type="checkbox" id="usr-perm-tela-unidade">
-          <span>
-            <strong>Tela de Unidade</strong>
-            <small>Ao entrar, abre a tela de Solicitar Compra TI no lugar do painel de gestão</small>
-          </span>
-        </label>
-      </div>
-    </div>
-    <div class="modal-footer" style="justify-content:space-between">
-      <button class="btn-ghost" onclick="document.getElementById('usr-modal').classList.add('hidden')">Cancelar</button>
-      <button class="btn-delete" id="usr-btn-excluir" onclick="App.excluirUsuario()" style="display:none">Excluir usuário</button>
-      <button class="btn-primary" onclick="App.salvarUsuario()">Salvar</button>
-    </div>
-  </div>
-</div>
 
 <!-- Tela de carregamento do login: fica no ar enquanto os dados chegam -->
 <div id="login-loading" class="login-loading hidden">
@@ -612,6 +354,8 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<script src="script.js"></script>
+<script src="js/login.js"></script>
+<script src="js/usuarios.js"></script>
+<script src="js/script.js"></script>
 </body>
 </html>

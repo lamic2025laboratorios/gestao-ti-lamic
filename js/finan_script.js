@@ -16,8 +16,7 @@ const State = {
 
 const DEFAULTS = {
   units: ["Unidade Central","Filial Norte","Filial Sul","Almoxarifado"],
-  groups: ["Tinta","Pilhas ou Baterias","Outros"],
-  admins: { admin: "admin123" }
+  groups: ["Tinta","Pilhas ou Baterias","Outros"]
 };
 
 /* ─── Firebase ──────────────────────────────── */
@@ -197,7 +196,16 @@ const App = {
   backToUnits() {
     App.resetRequestForm();
     LS.remove('currentUnit');
-    window.location.href = 'index.html';
+    App._irParaCasca('Voltando ao menu...', true);
+  },
+
+  // Navegação para a casca (página inteira, fora de iframe) sempre com a tela
+  // de carregamento. `manterSessao` marca o retorno para a casca não tratar a
+  // volta como recarga — senão quem entrou sem "Lembrar de mim" é deslogado.
+  _irParaCasca(rotulo, manterSessao) {
+    if (manterSessao) { try { sessionStorage.setItem('tic_voltaModulo', '1'); } catch (e) {} }
+    const ir = () => { window.location.href = 'index.html'; };
+    if (window.telaCarregando) window.telaCarregando(rotulo, ir); else ir();
   },
 
   /* ── ADMIN LOGIN ──────────────────────────── */
@@ -238,7 +246,11 @@ const App = {
     if (window.parent && window.parent !== window) {
       try { window.parent.postMessage('sairDoSistema', '*'); return; } catch (e) {}
     }
-    window.location.href = 'index.html';
+    // Aberto direto (Área do Cliente): encerra o login do Firebase antes de
+    // voltar — senão a casca entraria de novo sozinha com a mesma conta.
+    const fb = window._fb;
+    const ir = () => App._irParaCasca('Saindo...');
+    if (fb && fb.auth && fb.signOut) fb.signOut(fb.auth).then(ir, ir); else ir();
   },
 
   /* ── Sessão: auto-logout por inatividade (60 min) + contagem regressiva ── */
@@ -421,7 +433,7 @@ const App = {
   saveRequestForm() {
     if (!State.currentType) return;
     const norm = State.currentType.name.toLowerCase();
-    const d = { type: State.currentType, urgency: document.getElementById('chk-urgency').checked, obs: document.getElementById('req-obs').value };
+    const d = { type: State.currentType, urgency: document.getElementById('chk-urgency').checked, obs: document.getElementById('req-obs')?.value || '' };
     if (norm.includes('tinta')) {
       const nr = document.querySelector('input[name="num"]:checked');
       const crs = [...document.querySelectorAll('input[name="cor"]:checked')];
@@ -485,7 +497,7 @@ const App = {
         }
       }
       document.getElementById('chk-urgency').checked = !!d.urgency;
-      document.getElementById('req-obs').value = d.obs||'';
+      const obsEl = document.getElementById('req-obs'); if (obsEl) obsEl.value = d.obs||'';
     }, 80);
   },
 
@@ -494,7 +506,7 @@ const App = {
     ['sub-ink','sub-battery','sub-other'].forEach(s => document.getElementById(s).classList.add('hidden'));
     document.getElementById('urgency-row').style.display = 'none';
     document.getElementById('chk-urgency').checked = false;
-    document.getElementById('req-obs').value = '';
+    const obsEl = document.getElementById('req-obs'); if (obsEl) obsEl.value = '';
     document.querySelectorAll('input[name="bat"]').forEach(c=>c.checked=false);
     document.querySelectorAll('input[name="cor"]').forEach(c=>c.checked=false);
     document.querySelectorAll('.bat-qty-wrap').forEach(w=>w.style.display='none');
@@ -515,9 +527,16 @@ const App = {
       setor: document.getElementById('req-setor')?.value || '',
       groupId: State.currentType.id, groupName: State.currentType.name,
       urgent: document.getElementById('chk-urgency').checked,
-      obs: document.getElementById('req-obs').value,
+      obs: document.getElementById('req-obs')?.value || '',   // campo saiu da Área do Cliente
       status: 'Solicitado', createdAt: new Date().toISOString(),
-      shippedStatus: 'Não', shippedAt: null
+      shippedStatus: 'Não', shippedAt: null,
+      // Quem pediu (conta do login) — é por isto que o pedido aparece em
+      // "Minhas solicitações" da Área do Cliente
+      ...(State.cliente ? {
+        solicitanteUid: State.cliente.uid,
+        solicitanteNome: State.cliente.nome || '',
+        solicitanteEmail: State.cliente.email || ''
+      } : {})
     };
 
     let rows = [];
@@ -568,6 +587,10 @@ const App = {
         toast(`✓ ${rows.length} solicitação(ões) enviada(s)!`);
         App._logActivity('Solicitações', 'Nova solicitação criada', `${rows.length}× ${base.groupName} · ${base.unitName}`);
         App.resetRequestForm();
+        // Área do Cliente: mostra o pedido recém-feito na linha do tempo; o
+        // próximo pedido começa de novo pela escolha do setor
+        App._clienteSetor = null;
+        if (State.cliente) App.clienteAba('minhas', 'andamento');
       })
       .catch(() => toast('Erro ao enviar.','error'));
   },
@@ -1549,6 +1572,24 @@ const App = {
     const targetTab = btn.dataset.tab;
     document.getElementById(targetTab).classList.add('active');
 
+    // Solicitações é uma planilha larga: sempre abre com a barra lateral
+    // recolhida. Ao sair, a barra volta como estava (se foi recolhida aqui).
+    const sb = document.getElementById('main-sidebar');
+    const main = document.querySelector('.admin-main');
+    if (sb) {
+      if (targetTab === 'tab-requests') {
+        if (!sb.classList.contains('sb-collapsed')) {
+          App._sbAutoRecolhida = true;
+          sb.classList.add('sb-collapsed');
+          main?.classList.add('main-expanded');
+        }
+      } else if (App._sbAutoRecolhida) {
+        App._sbAutoRecolhida = false;
+        sb.classList.remove('sb-collapsed');
+        main?.classList.remove('main-expanded');
+      }
+    }
+
     if (btn.dataset.tab === 'tab-dashboard') App.renderDashboard();
     if (btn.dataset.tab === 'tab-requests')  App.renderRequests();
     if (btn.dataset.tab === 'tab-settings')  App.renderSettings();
@@ -1594,7 +1635,7 @@ const App = {
     if (window.parent && window.parent !== window) {
       try { window.parent.postMessage('fecharFinanceiro', '*'); return; } catch (e) {}
     }
-    window.location.href = 'index.html';
+    App._irParaCasca('Voltando ao menu...', true);
   },
 
   renderAdminPanels() {
@@ -5292,6 +5333,328 @@ const App = {
   },
 
   /* ── REQUESTS TABLE ───────────────────────── */
+  /* ══ STATUS EXIBIDO / NATUREZA ══
+     O banco continua gravando o status de sempre (Solicitado, Aguardando,
+     Comprado, Estoque, Negado). O que a lista e a Área do Cliente MOSTRAM é:
+       Solicitado · Aguardando · Negado
+       Autorizado → comprado/retirado do estoque, ainda sem data de envio
+       Enviado    → comprado/retirado do estoque E com data de envio
+       Recebido   → o solicitante confirmou o recebimento (recebidoAt)
+       Em estoque → entrada lançada pela aba Estoque (não é pedido de ninguém) */
+  _statusExib(r) {
+    if (!r) return '—';
+    if (r.origemEstoque) return 'Em estoque';
+    if (r.recebidoAt) return 'Recebido';
+    const st = r.status || 'Solicitado';
+    if (st === 'Comprado' || st === 'Estoque')
+      return (r.shippedStatus === 'Sim' && r.shippedAt) ? 'Enviado' : 'Autorizado';
+    return st;   // Solicitado / Aguardando / Negado
+  },
+  _STATUS_CLS: { 'Solicitado':'sol', 'Aguardando':'agu', 'Autorizado':'aut', 'Enviado':'env', 'Recebido':'rec', 'Negado':'neg', 'Em estoque':'est' },
+  _statusPill(r) {
+    const s = App._statusExib(r);
+    return `<span class="st-pill st-${App._STATUS_CLS[s] || 'sol'}" title="${App._esc(s)}">${App._esc(s)}</span>`;
+  },
+  // Natureza: de onde saiu o item (só existe depois de autorizado)
+  _naturezaExib(r) {
+    if (r.origemEstoque) return 'Entrada no estoque';
+    if (r.status === 'Estoque') return 'Retirado do estoque';
+    if (r.status === 'Comprado') return (parseFloat(r.estoqueComboQty) || 0) > 0 ? 'Comprado + estoque' : 'Comprado';
+    return '—';
+  },
+  _esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); },
+  // "2026-11-22" ou ISO → "22/11/2026" (sem fuso: lê a string)
+  _dataBR(s) {
+    if (!s) return '';
+    const [y, m, d] = String(s).substring(0, 10).split('-');
+    return d && m && y ? `${d}/${m}/${y}` : '';
+  },
+  // Data em cima, hora embaixo (planilha de Solicitações: economiza largura)
+  _dataHora2L(iso) {
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (isNaN(dt)) return App._esc(App._dataBR(iso));
+    return `<span class="pl-data">${dt.toLocaleDateString('pt-BR')}</span>` +
+           `<span class="pl-hora">${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`;
+  },
+  // ISO com hora → "22/11/2026 14:35" no horário local
+  _dataHoraBR(iso) {
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (isNaN(dt)) return App._dataBR(iso);
+    return dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  },
+
+  /* ══ ÁREA DO CLIENTE ══
+     Quem pede (nível Unidade, logado na casca) faz a solicitação e acompanha.
+     "Minhas solicitações" = as que esta conta criou (solicitanteUid). */
+  _clienteFiltroSel: 'todas',
+  clienteAba(aba, filtro) {
+    document.querySelectorAll('.ac-tabs button[data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === aba)));
+    const pn = document.getElementById('ac-p-nova'), pm = document.getElementById('ac-p-minhas');
+    if (pn) pn.hidden = aba !== 'nova';
+    if (pm) pm.hidden = aba !== 'minhas';
+    // Clicar na aba abre sempre em "Em andamento"; os cartões do topo escolhem o filtro deles
+    App._clienteFiltroSel = filtro || (aba === 'minhas' ? 'andamento' : App._clienteFiltroSel);
+    App._clientePag = 1;
+    if (aba === 'minhas') App.renderCliente();
+    if (aba === 'nova') App.clienteNovaInicio();
+  },
+
+  /* Nova solicitação, passo 1: setor solicitante (setores da unidade do
+     usuário, cadastrados em Configurações › Unidades). Com 0 ou 1 setor não há
+     o que escolher: segue direto para o pedido (tinta, pilha, outros...). */
+  _clienteSetor: null,   // setor escolhido; null = ainda não escolheu
+  clienteNovaInicio() {
+    const passo = document.getElementById('ac-setor-passo');
+    const form  = document.getElementById('ac-form-pedido');
+    if (!passo || !form) return;
+    const unit = State.currentUnit;
+    const setores = App._setoresDaUnidade(unit);
+    const chip = document.getElementById('ac-setor-chip');
+    const tag2 = document.getElementById('ac-passo2-tag');
+    if (setores.length <= 1) {
+      App._clienteSetor = setores[0]?.nome || '';
+      App._popularSelectSetor('req-setor', unit, App._clienteSetor);
+      passo.hidden = true; form.hidden = false;
+      if (chip) chip.hidden = true;
+      if (tag2) tag2.hidden = true;
+      return;
+    }
+    if (App._clienteSetor && setores.some(s => s.nome === App._clienteSetor)) {
+      App.clienteEscolherSetor(App._clienteSetor);
+      return;
+    }
+    const e = App._esc;
+    const box = document.getElementById('ac-setores');
+    if (box) box.innerHTML = setores.map(s => `
+      <button type="button" class="ac-setor-btn" data-setor="${e(s.nome)}" onclick="App.clienteEscolherSetor(this.dataset.setor)">
+        <span class="ac-setor-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg></span>
+        <span class="ac-setor-nm">${e(s.nome)}</span>
+        <svg class="ac-setor-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>`).join('');
+    passo.hidden = false; form.hidden = true;
+  },
+  clienteEscolherSetor(nome) {
+    App._clienteSetor = nome || '';
+    App._popularSelectSetor('req-setor', State.currentUnit, App._clienteSetor);
+    const passo = document.getElementById('ac-setor-passo');
+    const form  = document.getElementById('ac-form-pedido');
+    if (passo) passo.hidden = true;
+    if (form) form.hidden = false;
+    const chip = document.getElementById('ac-setor-chip');
+    if (chip) chip.hidden = !nome;
+    const tag2 = document.getElementById('ac-passo2-tag');
+    if (tag2) tag2.hidden = !nome;
+    const nm = document.getElementById('ac-setor-nome');
+    if (nm) nm.textContent = nome || '—';
+  },
+  clienteTrocarSetor() { App._clienteSetor = null; App.clienteNovaInicio(); },
+  clienteFiltro(f) { App._clienteFiltroSel = f; App._clientePag = 1; App.renderCliente(); },
+  // Paginação de "Minhas solicitações": 4 por página
+  _CLIENTE_POR_PAG: 4,
+  _clientePag: 1,
+  clientePagina(n) {
+    App._clientePag = n;
+    App.renderCliente();
+    document.getElementById('ac-p-minhas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+
+  // Todas as solicitações da UNIDADE do usuário (antigas e novas, de qualquer
+  // pessoa da unidade). Entradas lançadas pela aba Estoque não são pedidos: ficam de fora.
+  _minhasSolicitacoes() {
+    const unit = State.currentUnit;
+    if (!State.cliente || !unit) return [];
+    const nomeUnit = (State.units || {})[unit];
+    return Object.entries(State.requests || {})
+      .filter(([, r]) => r && !r.origemEstoque &&
+        (r.unitId ? r.unitId === unit : (nomeUnit && r.unitName === nomeUnit)))
+      .sort(([, a], [, b]) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  },
+
+  // Passos da linha do tempo de um pedido
+  _clientePassos(r) {
+    const s = App._statusExib(r);
+    const negado = s === 'Negado';
+    const ordem = ['Solicitado', 'Aguardando', 'Autorizado', 'Enviado', 'Recebido'];
+    // Autorizado direto (sem passar por gestor) também conta a etapa "Em autorização" como feita
+    const idx = negado ? 2 : Math.max(0, ordem.indexOf(s));
+    const quando = {
+      Solicitado: App._dataHoraBR(r.createdAt),
+      Aguardando: '',
+      Autorizado: App._dataBR(r.boughtAt) || App._dataBR(r.usuarioRespAt),
+      Enviado:    App._dataBR(r.shippedAt),
+      Recebido:   App._dataHoraBR(r.recebidoAt)
+    };
+    const rotulo = { Solicitado: 'Pedido feito', Aguardando: 'Em autorização', Autorizado: 'Autorizado', Enviado: 'Enviado', Recebido: 'Recebido' };
+    return ordem.map((p, i) => {
+      let est = i < idx ? 'feito' : i === idx ? 'atual' : 'futuro';
+      if (negado && i === 2) return { nome: 'Negado', est: 'negado', quando: '' };
+      if (negado && i > 2) est = 'cancelado';
+      if (s === 'Recebido' && i === idx) est = 'feito';
+      return { nome: rotulo[p], est, quando: est === 'feito' || est === 'atual' ? quando[p] : '' };
+    });
+  },
+
+  renderCliente() {
+    const lista = document.getElementById('ac-lista');
+    const todas = App._minhasSolicitacoes();
+    const exib = ([, r]) => App._statusExib(r);
+    const n = {
+      andamento: todas.filter(x => ['Solicitado', 'Aguardando', 'Autorizado'].includes(exib(x))).length,
+      enviadas:  todas.filter(x => exib(x) === 'Enviado').length,
+      recebidas: todas.filter(x => exib(x) === 'Recebido').length,
+      negadas:   todas.filter(x => exib(x) === 'Negado').length
+    };
+    const put = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    put('ac-k-neg', n.negadas); put('ac-k-and', n.andamento); put('ac-k-env', n.enviadas); put('ac-k-rec', n.recebidas);
+    put('ac-n-minhas', todas.length);
+    if (!lista) return;
+
+    const f = App._clienteFiltroSel;
+    document.querySelectorAll('#ac-chips button[data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === f)));
+    let itens = todas;
+    if (f === 'andamento') itens = itens.filter(x => ['Solicitado', 'Aguardando', 'Autorizado'].includes(exib(x)));
+    if (f === 'enviadas')  itens = itens.filter(x => exib(x) === 'Enviado');
+    if (f === 'recebidas') itens = itens.filter(x => exib(x) === 'Recebido');
+    if (f === 'negadas')   itens = itens.filter(x => exib(x) === 'Negado');
+    const q = (document.getElementById('ac-busca')?.value || '').toLowerCase().trim();
+    if (q) itens = itens.filter(([, r]) =>
+      [r.seq != null ? 'sl-' + r.seq : '', App.reqSummary(r), r.groupName, r.subgrupo, r.setor, r.unitName, exib(['', r])]
+        .filter(Boolean).join(' ').toLowerCase().includes(q));
+
+    const pager = document.getElementById('ac-pag');
+    if (pager) pager.innerHTML = '';
+    if (!State.cliente) {
+      lista.innerHTML = '<div class="ac-vazio"><b>Entre com a sua conta para acompanhar os pedidos.</b><span>Volte ao login e entre de novo.</span></div>';
+      return;
+    }
+    if (!itens.length) {
+      lista.innerHTML = todas.length
+        ? '<div class="ac-vazio"><b>Nenhum pedido nesta situação.</b><span>Troque o filtro acima para ver os outros.</span></div>'
+        : '<div class="ac-vazio"><b>Sua unidade ainda não tem pedidos.</b><span>Use a aba "Nova solicitação" para pedir algo ao TI.</span></div>';
+      return;
+    }
+
+    // Paginação: 4 pedidos por página (‹ 1 2 3 4 ›)
+    const POR_PAG = App._CLIENTE_POR_PAG;
+    const total = itens.length;
+    const nPags = Math.max(1, Math.ceil(total / POR_PAG));
+    App._clientePag = Math.min(Math.max(1, App._clientePag || 1), nPags);
+    const pag = App._clientePag;
+    itens = itens.slice((pag - 1) * POR_PAG, pag * POR_PAG);
+    if (pager && nPags > 1) {
+      // Mostra todas as páginas quando são poucas; com muitas, a 1ª, a última e as vizinhas da atual
+      const nums = [];
+      for (let i = 1; i <= nPags; i++) {
+        if (nPags <= 7 || i === 1 || i === nPags || Math.abs(i - pag) <= 1) nums.push(i);
+        else if (nums[nums.length - 1] !== '…') nums.push('…');
+      }
+      pager.innerHTML =
+        `<button type="button" class="ac-pag-btn" ${pag <= 1 ? 'disabled' : ''} onclick="App.clientePagina(${pag - 1})" aria-label="Página anterior">‹</button>` +
+        nums.map(n => n === '…'
+          ? '<span class="ac-pag-gap">…</span>'
+          : `<button type="button" class="ac-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.clientePagina(${n})">${n}</button>`).join('') +
+        `<button type="button" class="ac-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.clientePagina(${pag + 1})" aria-label="Próxima página">›</button>` +
+        `<span class="ac-pag-info">${(pag - 1) * POR_PAG + 1}–${Math.min(pag * POR_PAG, total)} de ${total}</span>`;
+    }
+
+    const e = App._esc;
+    lista.innerHTML = itens.map(([id, r]) => {
+      const s = exib(['', r]);
+      const passos = App._clientePassos(r).map(p => `
+        <li class="ac-passo ac-${p.est}">
+          <span class="ac-bola" aria-hidden="true"></span>
+          <span class="ac-passo-n">${e(p.nome)}</span>
+          ${p.quando ? `<span class="ac-passo-d">${e(p.quando)}</span>` : ''}
+        </li>`).join('');
+      const qtd = r.quantidade || r.qty || '';
+      const acao = s === 'Enviado'
+        ? `<button type="button" class="ac-btn-receber" onclick="App.confirmarRecebimento('${e(id)}')">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+             Confirmar recebimento</button>`
+        : s === 'Recebido'
+          ? `<span class="ac-recebido-ok">Recebido em ${e(App._dataHoraBR(r.recebidoAt))}</span>`
+          : '';
+      return `
+        <article class="ac-card ac-card-${App._STATUS_CLS[s] || 'sol'}">
+          <div class="ac-card-top">
+            <div class="ac-card-id">
+              ${r.seq != null ? `<span class="ac-sl">SL-${e(r.seq)}</span>` : ''}
+              <span class="ac-card-data">${e(App._dataHoraBR(r.createdAt))}</span>
+              ${r.urgent ? '<span class="ac-urg">Urgente</span>' : ''}
+            </div>
+            ${App._statusPill(r)}
+          </div>
+          <h3 class="ac-card-tit">${e(App.reqSummary(r))}</h3>
+          <div class="ac-card-meta">
+            <span>${e(App._displayGroupName(r.groupName))}${r.subgrupo ? ' · ' + e(r.subgrupo) : ''}</span>
+            ${qtd ? `<span>Qtd: <b>${e(qtd)}</b></span>` : ''}
+            ${r.setor ? `<span>Setor: ${e(r.setor)}</span>` : ''}
+            <span>${e(r.unitName || '')}</span>
+          </div>
+          <ol class="ac-linha">${passos}</ol>
+          ${acao ? `<div class="ac-card-acao">${acao}</div>` : ''}
+        </article>`;
+    }).join('');
+  },
+
+  // O solicitante confirma que recebeu: grava quem e quando. A lista do painel
+  // passa a mostrar "Recebido" com a data de recebimento.
+  confirmarRecebimento(id) {
+    const r = (State.requests || {})[id];
+    if (!r || !State.cliente) return;
+    if (App._statusExib(r) !== 'Enviado') { toast('Este pedido ainda não foi enviado.', 'error'); return; }
+    if (!confirm(`Confirmar que você recebeu o pedido ${r.seq != null ? 'SL-' + r.seq : ''}?\n\n${App.reqSummary(r)}`)) return;
+    const agora = new Date().toISOString();
+    DB.update(`requests/${id}`, {
+      recebidoAt: agora,
+      recebidoPor: State.cliente.nome || State.cliente.email || 'Solicitante',
+      recebidoPorUid: State.cliente.uid
+    }).then(() => {
+      toast('✓ Recebimento confirmado. Obrigado!');
+      App._logActivity('Solicitações', 'Recebimento confirmado pelo solicitante',
+        `${r.seq != null ? 'SL-' + r.seq + ' · ' : ''}${App.reqSummary(r)} · ${State.cliente.nome || ''}`);
+    }).catch(() => toast('Erro ao confirmar. Tente de novo.', 'error'));
+  },
+
+  // Quem está logado (Firebase Auth da casca) → nome/e-mail no topo da Área do Cliente
+  async _carregarCliente() {
+    const fb = window._fb;
+    if (!fb || !fb.auth) return null;
+    const user = await new Promise(res => { const off = fb.onAuthStateChanged(fb.auth, u => { off(); res(u); }); });
+    if (!user) return null;
+    let p = null;
+    try { p = await DB.get(`usuarios/${user.uid}`); } catch (e) {}
+    const c = { uid: user.uid, email: user.email || '', nome: (p && p.nome) || user.displayName || user.email || '' };
+    State.cliente = c;
+    // A unidade dos pedidos é a do cadastro do usuário (Configurações › Usuários)
+    if (p && p.unidade && p.unidade !== State.currentUnit) {
+      State.currentUnit = p.unidade;
+      LS.save('currentUnit', p.unidade);
+      const tn = document.getElementById('topbar-unit-name');
+      if (tn) tn.textContent = State.units?.[p.unidade] || '—';
+    }
+    App.clienteNovaInicio();
+    const nome = c.nome || 'Solicitante';
+    const put = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    put('ac-nome', nome); put('ac-email', c.email);
+    put('ac-av', (nome.trim()[0] || '?').toUpperCase());
+    put('ac-ola', `Olá, ${nome.split(' ')[0]}!`);
+    App.renderCliente();
+    return c;
+  },
+
+  // Paginação da planilha de Solicitações (15 por página)
+  _REQ_POR_PAG: 15,
+  _reqPag: 1,
+  _reqPagSig: null,
+  reqPagina(n) {
+    App._reqPag = n;
+    App.renderRequests();
+    document.querySelector('#tab-requests .table-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+
   renderRequests() {
     const tbody    = document.getElementById('requests-tbody');
     const fStatus  = document.getElementById('filter-status')?.value || '';
@@ -5339,9 +5702,10 @@ const App = {
         return true;
       });
     }
-    // Filtro de status pelos chips (toggled off = oculto)
+    // Filtro de status pelos chips (toggled off = oculto) — status EXIBIDO
+    // (Solicitado/Aguardando/Autorizado/Enviado/Recebido/Negado/Em estoque)
     if (App.reqHiddenStatuses?.size) {
-      reqs = reqs.filter(([,r]) => !App.reqHiddenStatuses.has(r.status));
+      reqs = reqs.filter(([,r]) => !App.reqHiddenStatuses.has(App._statusExib(r)));
     }
     // Filtro de parcelamento/forma de pagamento
     const fParc = document.getElementById('filter-parcelado')?.value || '';
@@ -5356,8 +5720,9 @@ const App = {
     if (qLive) {
       reqs = reqs.filter(([, r]) => {
         const txt = [
-          r.seq != null ? 'SL-' + r.seq : '', r.unitName, r.groupName, r.subgrupo,
-          App.reqSummary(r), r.status, r.fornecedor, r.compraCodigo
+          r.seq != null ? 'SL-' + r.seq : '', r.unitName, r.setor, r.groupName, r.subgrupo,
+          App.reqSummary(r), r.status, App._statusExib(r), App._naturezaExib(r),
+          r.fornecedor, r.compraCodigo, r.usuarioResp, r.solicitanteNome, r.recebidoPor
         ].filter(Boolean).join(' ').toLowerCase();
         return txt.includes(qLive);
       });
@@ -5395,57 +5760,79 @@ const App = {
     }
     // Barra "De N pedidos" — reflete o conjunto já filtrado/pesquisado acima
     App._renderReqStats(reqs, 'dash-stats-bar', 'dash-negados-bar');
+    const pagerEl = document.getElementById('req-pag');
+    if (pagerEl) pagerEl.innerHTML = '';
     if (!reqs.length) {
-      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--gray-500);padding:32px">Nenhuma solicitação encontrada.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--gray-500);padding:32px">Nenhuma solicitação encontrada.</td></tr>';
       return;
     }
+
+    // Paginação: 15 por página. Volta pra página 1 quando muda filtro, busca
+    // ou ordenação; atualização em tempo real mantém a página atual.
+    const assinatura = [fStatus, fUnit, fGroup, fSubgroup, fModelo, fReqFrom, fReqTo, fSentFrom, fSentTo,
+      [...(App.reqHiddenStatuses || [])].sort().join(','), fParc, qLive, App.reqSortField, App.reqSortDir].join('|');
+    if (assinatura !== App._reqPagSig) { App._reqPagSig = assinatura; App._reqPag = 1; }
+    const POR_PAG = App._REQ_POR_PAG;
+    const totalReq = reqs.length;
+    const nPags = Math.max(1, Math.ceil(totalReq / POR_PAG));
+    App._reqPag = Math.min(Math.max(1, App._reqPag || 1), nPags);
+    const pag = App._reqPag;
+    if (pagerEl && nPags > 1) {
+      // Poucas páginas: mostra todas; muitas: 1ª, última e vizinhas da atual
+      const nums = [];
+      for (let i = 1; i <= nPags; i++) {
+        if (nPags <= 7 || i === 1 || i === nPags || Math.abs(i - pag) <= 1) nums.push(i);
+        else if (nums[nums.length - 1] !== '…') nums.push('…');
+      }
+      pagerEl.innerHTML =
+        `<button type="button" class="pl-pag-btn" ${pag <= 1 ? 'disabled' : ''} onclick="App.reqPagina(${pag - 1})" aria-label="Página anterior">‹</button>` +
+        nums.map(n => n === '…'
+          ? '<span class="pl-pag-gap">…</span>'
+          : `<button type="button" class="pl-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.reqPagina(${n})">${n}</button>`).join('') +
+        `<button type="button" class="pl-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.reqPagina(${pag + 1})" aria-label="Próxima página">›</button>` +
+        `<span class="pl-pag-info">${(pag - 1) * POR_PAG + 1}–${Math.min(pag * POR_PAG, totalReq)} de ${totalReq}</span>`;
+    }
+    reqs = reqs.slice((pag - 1) * POR_PAG, pag * POR_PAG);
+
+    // Lista em formato de planilha: uma linha por solicitação, colunas fixas
+    const e = App._esc;
+    const vazio = '<span class="pl-vazio">—</span>';
     reqs.forEach(([id,r]) => {
-      // Data da solicitação — parse direto para evitar timezone shift
-      let d = '—';
-      if (r.createdAt) {
-        const [cy, cm, cd] = r.createdAt.substring(0,10).split('-');
-        d = `${cd}/${cm}/${cy}`;
-      }
-      const seqTag = r.seq != null
-        ? `<span class="req-seq-badge">SL-${r.seq}</span>` : '';
-      const isOutros = !['tinta','pilha','bateria'].some(k=>(r.groupName||'').toLowerCase().includes(k));
-      const summary = App.reqSummary(r);
-      const comboTag = (parseFloat(r.estoqueComboQty) || 0) > 0
-        ? ' <span class="badge badge-est" style="margin-top:3px">Estoque</span>' : '';
-      const badge = App.statusBadge(r.status) + comboTag;
-      const subgrupoDisplay = r.subgrupo ? `<span style="font-size:.78rem;color:var(--gray-400)">${r.subgrupo}</span>` : '<span style="color:var(--gray-500)">—</span>';
-      // Data do envio — entradas vindas do Estoque não são enviadas a ninguém: sem info (—)
-      let envioDisplay;
-      if (r.origemEstoque) {
-        envioDisplay = '<span style="color:#c8d4e8;font-size:.78rem">—</span>';
-      } else if (r.shippedStatus === 'Sim' && r.shippedAt) {
-        // Parse date string directly to avoid UTC→local timezone shift
-        const [sy, sm, sd] = r.shippedAt.substring(0,10).split('-');
-        const envDate = `${sd}/${sm}/${sy}`;
-        envioDisplay = `<span style="color:#059669;font-size:.82rem;font-weight:600">✓ ${envDate}</span>`;
-      } else if (r.status === 'Comprado' || r.status === 'Estoque') {
-        envioDisplay = '<span style="color:#e8830a;font-size:.78rem">Pendente</span>';
-      } else {
-        envioDisplay = '<span style="color:#c8d4e8;font-size:.78rem">—</span>';
-      }
+      const st = App._statusExib(r);
+      const desc = App.reqSummary(r);   // já vem em MAIÚSCULO
+      const nat = App._naturezaExib(r);
+      // Data de envio: só para o que foi comprado/retirado; sem data ainda = Pendente
+      let envio = vazio;
+      if (!r.origemEstoque && r.shippedStatus === 'Sim' && r.shippedAt) envio = e(App._dataBR(r.shippedAt));
+      else if (!r.origemEstoque && (r.status === 'Comprado' || r.status === 'Estoque')) envio = '<span class="pl-pend">Pendente</span>';
+      const receb = r.recebidoAt
+        ? `<span title="Confirmado por ${e(r.recebidoPor || 'solicitante')}">${App._dataHora2L(r.recebidoAt)}</span>` : vazio;
+      // Usuário: primeiro + segundo nome (nome completo no balão) — economiza largura
+      const nomeCurto = n => String(n).trim().split(/\s+/).slice(0, 2).join(' ');
+      const usuario = (r.usuarioResp && r.usuarioResp !== '—') ? `<span title="${e(r.usuarioResp)}">${e(nomeCurto(r.usuarioResp))}</span>` : vazio;
+      const parcTag = r.parcelas && r.parcelas.length
+        ? (App._parcelaPaga(r.parcelas)
+            ? '<span class="mov-tag-pago" title="Todas as parcelas já venceram">✓ PAGO</span>'
+            : `<span class="pl-tag pl-tag-parc">${r.parcelas.length}× parcelas</span>`)
+        : '';
+      const cmpTag = r.compraCodigo ? `<span class="compra-codigo-tag" title="Compra combinada ${e(r.compraCodigo)}">${e(r.compraCodigo)}</span>` : '';
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><div style="display:flex;flex-direction:column;gap:2px">${seqTag}<span>${d}</span></div></td>
-        <td>${r.unitName||'—'}</td>
-        <td><span style="font-weight:500">${r.groupName||'—'}</span></td>
-        <td>${subgrupoDisplay}</td>
-        <td style="max-width:200px">
-          <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.84rem" title="${summary}">${summary}</div>
-          ${r.parcelas && r.parcelas.length ? (App._parcelaPaga(r.parcelas)
-            ? `<span class="mov-tag-pago" style="display:inline-block;margin-top:3px" title="Todas as parcelas já venceram">✓ PAGO</span>`
-            : `<span style="display:inline-block;margin-top:3px;font-size:.68rem;font-weight:700;color:#7c52d4;background:#f0ebfc;border:1px solid #ede9fe;border-radius:4px;padding:1px 7px">📦 ${r.parcelas.length}× parcelas · ${r.parcelas[0]?.valor ? 'R$ '+parseFloat(r.parcelas[0].valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'/mês' : ''}</span>`) : ''}
-          ${r.compraCodigo ? `<span class="compra-codigo-tag" title="Compra combinada ${r.compraCodigo}">${r.compraCodigo}</span>` : ''}
-        </td>
-        <td style="text-align:center;font-weight:600" title="Quantidade solicitada — se alterada na confirmação da compra, mostra a quantidade comprada">${r.quantidade || r.qty || '—'}</td>
-        <td>${r.urgent?`<span class="badge-urgent-ico" title="Urgente">${App._svg('alert')}</span>`:'<span style="color:var(--gray-500)">—</span>'}</td>
-        <td>${envioDisplay}${(r.obs||(isOutros&&(r.product||r.reason))) ? `<span title="${[r.product,r.reason,r.obs].filter(Boolean).join(' | ')}" style=""</span>` : ''}</td>
-        <td>${badge}</td>
-        <td style="white-space:nowrap">${App._reqAcoes(id, r)}</td>`;
+        <td>${r.seq != null ? `<span class="req-seq-badge">SL-${e(r.seq)}</span>` : vazio}</td>
+        <td class="pl-nowrap">${r.createdAt ? App._dataHora2L(r.createdAt) : vazio}</td>
+        <td class="pl-quebra">${e(r.unitName || '—')}</td>
+        <td class="pl-quebra">${r.setor ? e(r.setor) : vazio}</td>
+        <td class="pl-forte pl-quebra">${e(App._displayGroupName(r.groupName) || '—')}</td>
+        <td class="pl-quebra">${r.subgrupo ? e(r.subgrupo) : vazio}</td>
+        <td class="pl-desc"><div class="pl-desc-tx" title="${e(desc)}">${e(desc)}</div>${parcTag || cmpTag ? `<div class="pl-tags">${parcTag}${cmpTag}</div>` : ''}</td>
+        <td class="pl-num" title="Quantidade solicitada — se alterada na compra, mostra a quantidade comprada">${e(r.quantidade || r.qty || '—')}</td>
+        <td class="pl-quebra">${nat === '—' ? vazio : `<span class="pl-nat pl-nat-${r.status === 'Estoque' ? 'est' : r.origemEstoque ? 'ent' : 'com'}">${e(nat)}</span>`}</td>
+        <td>${App._statusPill(r)}</td>
+        <td class="pl-nowrap">${envio}</td>
+        <td class="pl-nowrap">${receb}</td>
+        <td class="pl-quebra pl-usu">${usuario}</td>
+        <td class="pl-centro">${r.urgent ? `<span class="badge-urgent-ico" title="Urgente">${App._svg('alert')}</span>` : vazio}</td>
+        <td class="pl-nowrap">${App._reqAcoes(id, r)}</td>`;
       // Realce amarelo para entradas vindas da aba Estoque; lilás para compra combinada
       if (r.origemEstoque) {
         tr.classList.add('row-estoque-entrada');
@@ -6792,6 +7179,9 @@ const App = {
     if (st !== 'Comprado' && st !== 'Estoque') {
       Object.assign(upd, { shippedStatus: 'Não', shippedAt: null, estoqueItemId: null, estoqueQtyUsed: null });
     }
+    // Sem envio, não há o que receber: desfaz a confirmação de recebimento do solicitante
+    const vaiEnviado = (st === 'Comprado' || st === 'Estoque') && document.getElementById('modal-shipped')?.value === 'Sim';
+    if (!vaiEnviado) Object.assign(upd, { recebidoAt: null, recebidoPor: null, recebidoPorUid: null });
     // Voltar para SOLICITADO reseta TUDO: dinheiro, tags de autorização e vínculo
     // de compra combinada — a solicitação recomeça do zero.
     if (st === 'Solicitado') {
@@ -9542,7 +9932,7 @@ const App = {
       App.renderUnitsDropdown();
       // Unidade: no boot o topbar mostra o nome antes dos dados chegarem do Firebase
       // (mesma razão do comentário de 'groups' logo abaixo) — corrige assim que chegam.
-      if (!State.adminUser && State.currentUnit) {
+      if (State.currentUnit && document.getElementById('screen-request')?.classList.contains('active')) {
         const nome = document.getElementById('topbar-unit-name');
         if (nome) nome.textContent = State.units[State.currentUnit] || '—';
       }
@@ -9551,9 +9941,11 @@ const App = {
       State.unitSetores = v || {};
       // Mesma razão do listener de 'groups': no boot (unidade recarregando a página) o
       // formulário monta antes dos setores chegarem do Firebase — repopula quando chegam.
-      if (!State.adminUser && State.currentUnit && document.getElementById('screen-request')?.classList.contains('active')) {
+      if (State.currentUnit && document.getElementById('screen-request')?.classList.contains('active')) {
         const cur = document.getElementById('req-setor')?.value || '';
         App._popularSelectSetor('req-setor', State.currentUnit, cur);
+        // Área do Cliente: refaz o passo do setor com a lista que acabou de chegar
+        if (!document.getElementById('ac-p-nova')?.hidden) App.clienteNovaInicio?.();
       }
     });
     safeListener('groups',    v => {
@@ -9565,7 +9957,7 @@ const App = {
       // Firebase (listener é assíncrono), então o painel nasce vazio. Remonta
       // aqui quando os dados chegam — só se nada foi escolhido ainda, pra não
       // perder a seleção em andamento do usuário.
-      else if (!State.currentType) App.buildRequestPanel?.();
+      if (!State.currentType && document.getElementById('screen-request')?.classList.contains('active')) App.buildRequestPanel?.();
     });
     safeListener('groupMeta', v => {
       State.groupMeta = v||{};
@@ -9573,7 +9965,7 @@ const App = {
       // Mesma razão do listener de 'groups': o painel da unidade é montado no boot,
       // antes deste listener responder. Sem remontar aqui, grupo marcado como
       // "interno" (que só o admin pode solicitar) continua aparecendo pra unidade.
-      else if (!State.currentType) App.buildRequestPanel?.();
+      if (!State.currentType && document.getElementById('screen-request')?.classList.contains('active')) App.buildRequestPanel?.();
     });
     safeListener('subOpts',   v => { State.subOpts  =v||{}; });
     safeListener('subgroups', v => { State.subgroups=v||{}; if(State.adminUser) App.renderSubgroupsAdmin?.(); });
@@ -9582,6 +9974,8 @@ const App = {
     safeListener('config',    v => { State.config   =v||{}; App._migrarGestorLegacy?.(); App._syncGestorField?.(); });
     safeListener('requests',  v => {
       State.requests=v||{};
+      // Área do Cliente aberta: a linha do tempo acompanha em tempo real
+      if (document.getElementById('screen-request')?.classList.contains('active')) App.renderCliente?.();
       App._migrarNomeConsertoRequests?.();
       App._migrarSolicitacoesConsertoPontuais?.();
       App._migrarModeloConserto?.();
@@ -9804,7 +10198,9 @@ const App = {
   async seedDefaults() {
     const ue=await DB.get('units');    if (!ue) for (const u of DEFAULTS.units)  await DB.push('units',u);
     const ge=await DB.get('groups');   if (!ge) for (const g of DEFAULTS.groups) await DB.push('groups',g);
-    const ae=await DB.get('admins');   if (!ae) for (const [u,p] of Object.entries(DEFAULTS.admins)) await DB.set(`admins/${u}`,p);
+    // Sem semente de admin: o cadastro de usuários é da casca (index.html).
+    // Plantar o administrador padrão antigo aqui abriria uma conta de senha
+    // conhecida se o nó admins fosse esvaziado.
   },
 
   init() {
@@ -9909,6 +10305,8 @@ document.addEventListener('DOMContentLoaded', () => {
       App.buildRequestPanel?.();
       App.goTo('screen-request');
       App.restoreRequestForm?.();
+      // Área do Cliente: quem está logado (Firebase Auth) e os pedidos dele
+      App._carregarCliente?.();
     }
   };
   if (window._firebaseReady) boot();
@@ -9918,7 +10316,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Substitua a última linha do script.js por este ouvinte de mensagens seguro:
 window.addEventListener('message', function(event) {
-  if (event.data === 'fecharInventario' || event.data === 'fecharGeradorPDF') {
+  if (event.data === 'fecharInventario') {
     App.backToCompras();
   }
 });
@@ -9931,6 +10329,7 @@ window.App = App;
 
 /* ── Sidebar hambúrguer ──────────────────────── */
 App.toggleSidebar = function() {
+  App._sbAutoRecolhida = false;   // a pessoa mexeu na barra: respeita a escolha dela
   const sb   = document.getElementById('main-sidebar');
   const main = document.querySelector('.admin-main');
   if (!sb) return;
@@ -9953,77 +10352,4 @@ App.toggleSidebar = function() {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-})();
-
-/* ── Live search + mini-KPIs em Solicitações ─── */
-(function() {
-  /* Wrap renderRequests: chama o original e depois aplica busca e KPIs */
-  const _orig = App.renderRequests.bind(App);
-  App.renderRequests = function() {
-    _orig();   // já aplica a busca ao vivo (req-live-search) no próprio conjunto filtrado
-    _updateReqKpis();
-  };
-
-  function _updateReqKpis() {
-    const all = Object.values(State.requests || {});
-    if (!all.length) return;
-
-    /* Respeita filtro de data */
-    const from = document.getElementById('req-date-from')?.value || '';
-    const to   = document.getElementById('req-date-to')?.value   || '';
-    let reqs = all;
-    if (from) reqs = reqs.filter(r => (r.createdAt||'').substring(0,10) >= from);
-    if (to)   reqs = reqs.filter(r => (r.createdAt||'').substring(0,10) <= to);
-
-    /* Solicitações por unidade */
-    const byUnit = {};
-    reqs.forEach(r => { const u = r.unitName||'?'; byUnit[u] = (byUnit[u]||0)+1; });
-    const uArr = Object.entries(byUnit).sort((a,b) => b[1]-a[1]);
-    _s('rk-sol-max',   uArr[0]?.[0]     || '—');
-    _s('rk-sol-max-n', uArr[0]    ? uArr[0][1]    + ' solicitações' : '');
-    _s('rk-sol-min',   uArr.at(-1)?.[0] || '—');
-    _s('rk-sol-min-n', uArr.at(-1) ? uArr.at(-1)[1] + ' solicitação(ões)' : '');
-
-    /* Compras por unidade */
-    const bought = reqs.filter(r => r.status === 'Comprado');
-    const byBuy  = {};
-    bought.forEach(r => { const u = r.unitName||'?'; byBuy[u] = (byBuy[u]||0)+1; });
-    const bArr = Object.entries(byBuy).sort((a,b) => b[1]-a[1]);
-    _s('rk-buy-max',   bArr[0]?.[0]     || '—');
-    _s('rk-buy-max-n', bArr[0]    ? bArr[0][1]    + ' compras' : '');
-    _s('rk-buy-min',   bArr.at(-1)?.[0] || '—');
-    _s('rk-buy-min-n', bArr.at(-1) ? bArr.at(-1)[1] + ' compra(s)' : '');
-
-    /* Grupo mais solicitado */
-    const byGrp = {};
-    reqs.forEach(r => { const g = App._displayGroupName(r.groupName); byGrp[g] = (byGrp[g]||0)+1; });
-    const gArr = Object.entries(byGrp).sort((a,b) => b[1]-a[1]);
-    _s('rk-grp-top',   gArr[0]?.[0] || '—');
-    _s('rk-grp-top-n', gArr[0] ? gArr[0][1] + ' solicitações' : '');
-
-    /* Fornecedor com mais compras */
-    const bySup = {};
-    bought.forEach(r => {
-      const s = r.fornecedor || r.supplier || '—';
-      if (s && s !== '—') bySup[s] = (bySup[s]||0)+1;
-    });
-    const sArr = Object.entries(bySup).sort((a,b) => b[1]-a[1]);
-    _s('rk-sup-top',   sArr[0]?.[0] || '—');
-    _s('rk-sup-top-n', sArr[0] ? sArr[0][1] + ' compra(s)' : '');
-
-    /* Forma de pagamento mais/menos usada (compras). Sem valor salvo = Dinheiro (default). */
-    const lblPag = { dinheiro: 'Dinheiro', boleto: 'Boleto', cartao: 'Cartão' };
-    const byPag = {};
-    bought.forEach(r => { const p = r.formaPagamento || 'dinheiro'; byPag[p] = (byPag[p]||0)+1; });
-    const pArr = Object.entries(byPag).sort((a,b) => b[1]-a[1]);
-    _s('rk-pag-max',   pArr[0]    ? lblPag[pArr[0][0]]    || pArr[0][0]    : '—');
-    _s('rk-pag-max-n', pArr[0]    ? pArr[0][1]    + ' compra(s)' : '');
-    _s('rk-pag-min',   pArr.at(-1) ? lblPag[pArr.at(-1)[0]] || pArr.at(-1)[0] : '—');
-    _s('rk-pag-min-n', pArr.at(-1) ? pArr.at(-1)[1] + ' compra(s)' : '');
-  }
-
-  function _s(id, val) {
-    const el = document.getElementById(id);
-    if (el) el.textContent = val;
-  }
 })();

@@ -1,0 +1,23 @@
+{
+  "rules": {
+    "usuarios": {
+      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/usuarios_ver').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists())))",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && auth.uid === $uid && !data.exists() && newData.child('perfil').val() === 'pendente' && !newData.child('unidade').exists() && !newData.child('perfil_antes').exists()) || (auth != null && auth.uid !== $uid && (auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin' || (data.child('perfil').val() !== 'admin' && newData.child('perfil').val() !== 'admin' && (!data.exists() && ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/usuarios_criar').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()))) || data.exists() && !newData.exists() && (((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/usuarios_apagar_' + data.child('perfil').val()).val() === true) || ((data.child('perfil').val() === 'pendente' || data.child('perfil').val() === 'bloqueado') && ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/usuarios_aprovar').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists()))))) || data.exists() && newData.exists() && (((newData.child('perfil').val() === 'bloqueado' || data.child('perfil').val() === 'bloqueado') && ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/usuarios_bloquear').val() === true))) || (newData.child('perfil').val() !== 'bloqueado' && ((root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' || root.child('usuarios/' + auth.uid + '/perfil').val() === 'tecnico') && (root.child('permissoes/' + root.child('usuarios/' + auth.uid + '/perfil').val() + '/usuarios_aprovar').val() === true || (root.child('usuarios/' + auth.uid + '/perfil').val() === 'supervisor' && !root.child('permissoes/supervisor').exists())))))))))",
+        ".validate": "newData.hasChild('perfil')",
+        "perfil": {
+          ".validate": "newData.isString() && newData.val().matches(/^(pendente|unidade|tecnico|supervisor|admin|bloqueado)$/)"
+        }
+      }
+    },
+    "permissoes": {
+      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)",
+      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'"
+    },
+    "$colecao": {
+      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)",
+      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)"
+    }
+  }
+}

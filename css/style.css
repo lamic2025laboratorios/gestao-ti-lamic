@@ -16,7 +16,7 @@
 
 /* O painel de um módulo não tem o respiro dos painéis comuns:
    quem cuida do espaçamento é a página de dentro. */
-#tab-financeiro, #tab-inventario, #tab-gerador-pdf {
+#tab-financeiro, #tab-inventario {
   padding: 0;
   overflow: hidden;
 }
@@ -24,8 +24,7 @@
 /* Módulo aberto = tela cheia. Vale só para a aba ATIVA, senão um
    painel escondido fica fixo por cima dos outros. */
 .admin-layout.hide-master-sidebar #tab-financeiro.active,
-.admin-layout.hide-master-sidebar #tab-inventario.active,
-.admin-layout.hide-master-sidebar #tab-gerador-pdf.active {
+.admin-layout.hide-master-sidebar #tab-inventario.active {
   display: block;
   position: fixed;
   inset: 0;
@@ -140,44 +139,8 @@
   max-height: 460px; overflow-y: auto; padding-right: 8px;
   border: 1px solid var(--surf-border); border-radius: var(--r-md); padding: 4px 14px;
 }
-.campo-senha { position: relative; }
-.campo-senha .input-field { padding-right: 42px; }
-.btn-olho {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-  width: 30px; height: 30px; border: none; background: none; cursor: pointer;
-  color: var(--ink-400); display: flex; align-items: center; justify-content: center;
-  border-radius: 6px; transition: all .14s var(--ease);
-}
-.btn-olho:hover { color: var(--blue-500); background: var(--surf-2); }
-.btn-olho.on { color: var(--blue-500); }
 .rqs-neg .rqs-dot { background: var(--red); }
 .rqs-neg { color: var(--red); }
-
-/* ── Cartões de usuário nas Configurações da Home ── */
-.admin-card {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 14px; background: var(--surf-0);
-  border: 1px solid var(--surf-border); border-radius: var(--r-md);
-  transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
-}
-.admin-card:hover { border-color: var(--blue-400); box-shadow: var(--shadow-sm); }
-.admin-card-av {
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 42px; height: 42px; border-radius: 50%; border: none; cursor: pointer;
-  background: var(--blue-500); color: #fff; font-size: 1.05rem; font-weight: 800;
-  font-family: inherit; transition: transform .15s var(--ease);
-}
-.admin-card-av:hover { transform: scale(1.06); }
-.admin-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.admin-card-nome { font-size: .95rem; font-weight: 700; color: var(--ink-900); }
-.admin-card-eu {
-  display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px;
-  background: var(--surf-2); border: 1px solid var(--surf-border);
-  font-size: .68rem; font-weight: 700; color: var(--ink-500);
-}
-.admin-card-login { font-size: .8rem; font-weight: 600; color: var(--blue-500); }
-.admin-card-sub { font-size: .78rem; color: var(--ink-400); }
-.admin-card-acts { flex-shrink: 0; display: flex; gap: 4px; }
 
 /* ── Home > Configurações: Grupos+Subgrupos / Unidades+Setores num card só ── */
 .hc-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 6px; }
@@ -189,70 +152,8 @@
   .hc-2col-item:first-child { padding-right: 0; border-right: none; border-bottom: 1px solid var(--surf-border-soft); padding-bottom: 20px; }
 }
 
-/* ══════════════════════════════════════════════════════════
-   CONFIGURAÇÕES — alternador de seção (Usuários/Cargos/
-   Unidades/Grupos). Mesmo visual do .kb-secao, só que numa
-   pílula menor: aqui é navegação, não cartão de conteúdo.
-   ══════════════════════════════════════════════════════════ */
-.cfg-secoes { display: flex; gap: 10px; margin: 16px 0 18px; flex-wrap: wrap; }
-.cfg-secao {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 10px 16px; background: var(--surf-0); border: 1px solid var(--surf-border);
-  border-radius: var(--r-md); cursor: pointer; font-family: inherit;
-  font-size: .88rem; font-weight: 700; color: var(--ink-500);
-  transition: all .16s var(--ease);
-}
-.cfg-secao:hover { border-color: var(--blue-400); color: var(--blue-500); }
-.cfg-secao.active { border-color: var(--blue-500); background: #eef4ff; color: var(--blue-500); box-shadow: inset 0 0 0 1px var(--blue-500); }
-.cfg-secao svg { flex-shrink: 0; }
-
-/* ── Permissões no cadastro de usuário ── */
-.usr-perm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-top: 8px; }
-.usr-perm {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 10px 12px; border: 1px solid var(--surf-border); border-radius: var(--r-md);
-  background: var(--surf-0); cursor: pointer; transition: all .15s var(--ease);
-}
-.usr-perm:hover { border-color: var(--blue-400); background: #f7faff; }
-.usr-perm input[type="checkbox"] { width: 16px; height: 16px; margin-top: 1px; accent-color: var(--blue-500); flex-shrink: 0; cursor: pointer; }
-.usr-perm span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.usr-perm strong { font-size: .85rem; font-weight: 700; color: var(--ink-900); }
-.usr-perm small { font-size: .76rem; color: var(--ink-400); line-height: 1.35; }
-/* Administrador e Tela de Unidade ocupam a linha inteira (têm descrição) */
-.usr-perm-admin, .usr-perm-unidade { margin-top: 8px; }
-.usr-perm-admin { border-color: #cfe0ff; background: #f5f9ff; }
-/* Com Administrador marcado as caixas por módulo ficam sem efeito */
-.usr-perm-grid.desativado { opacity: .45; pointer-events: none; }
-/* Caixa de permissão travada (só o dono do sistema define administradores) */
-.usr-perm.bloqueado { opacity: .55; cursor: not-allowed; }
-.usr-perm.bloqueado input { cursor: not-allowed; }
 /* nav-item escondido por falta de permissão */
 .nav-item.hidden { display: none !important; }
-
-/* ── Cadastro pendente de aprovação ──
-   O card inteiro vira botão: é ele que o administrador clica para
-   autorizar ou negar. Vermelho para saltar no meio dos demais. */
-.admin-card-pendente {
-  width: 100%; text-align: left; font-family: inherit; cursor: pointer;
-  background: #fff5f5; border-color: #f4b4b4;
-  animation: pendente-pulsa 2.2s ease-in-out infinite;
-}
-.admin-card-pendente:hover { border-color: var(--red, #dc2626); box-shadow: 0 4px 14px rgba(220,38,38,.16); }
-.admin-card-pendente .admin-card-av { background: var(--red, #dc2626); }
-.admin-card-pendente .admin-card-nome { color: #7f1d1d; }
-.admin-card-pendente .admin-card-login { color: #b91c1c; }
-.admin-card-pendente .admin-card-sub strong { color: var(--red, #dc2626); }
-.admin-card-pendente .admin-card-acts { color: var(--red, #dc2626); display: flex; align-items: center; }
-@keyframes pendente-pulsa {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,.22); }
-  50%      { box-shadow: 0 0 0 5px rgba(220,38,38,0); }
-}
-@media (prefers-reduced-motion: reduce) { .admin-card-pendente { animation: none; } }
-
-/* Cadastro negado: fica registrado, mas sem chamar atenção */
-.admin-card-negado { opacity: .7; }
-.admin-card-negado .admin-card-av { background: var(--ink-400, #94a3b8); }
-.admin-card-negado .admin-card-sub strong { color: var(--red, #dc2626); }
 
 /* ══════════════════════════════════════════════════════════
    TELA DE UNIDADE — mesmo visual da seleção de unidade do
@@ -333,6 +234,7 @@
   font-size: 1.28rem; font-weight: 700; color: var(--ink-900); letter-spacing: .01em;
 }
 .uni-card-txt small { font-size: .84rem; color: var(--ink-500); }
+.uni-card-txt .uni-card-unidade { margin-top: 4px; font-weight: 700; color: var(--blue-500); }
 .uni-card-seta { width: 20px; height: 20px; flex-shrink: 0; color: var(--ink-300); transition: transform .16s var(--ease), color .16s var(--ease); }
 .uni-card:hover .uni-card-seta { color: var(--blue-500); transform: translateX(3px); }
 
@@ -346,31 +248,6 @@
   border-radius: var(--r-sm); transition: all .15s var(--ease);
 }
 .uni-sair:hover { background: rgba(255,255,255,.13); color: #fff; }
-
-/* Pop-up de escolher a unidade */
-.unit-picker-content { max-width: 420px; }
-.upm-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 18px 20px 14px; border-bottom: 1px solid var(--surf-border);
-}
-.upm-title { display: flex; align-items: center; gap: 10px; font-size: 1rem; font-weight: 800; color: var(--ink-900); }
-.upm-title svg { width: 19px; height: 19px; color: var(--blue-400); }
-.upm-close {
-  display: flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; border-radius: 6px; cursor: pointer;
-  border: none; background: none; color: var(--ink-400); transition: all .15s var(--ease);
-}
-.upm-close svg { width: 15px; height: 15px; }
-.upm-close:hover { background: var(--surf-2); color: var(--ink-900); }
-.upm-body { padding: 14px 20px 24px; }
-.uni-destino { font-size: .85rem; color: var(--ink-500); margin: 0 0 16px; line-height: 1.45; }
-.unit-selected-info {
-  display: flex; align-items: center; gap: 10px;
-  padding: 11px 14px; margin-top: 12px;
-  background: #eef4ff; border: 1px solid #d4e3fb; border-radius: var(--r-sm);
-  font-weight: 600; font-size: .85rem; color: var(--blue-500);
-}
-.unit-selected-info svg { width: 16px; height: 16px; flex-shrink: 0; }
 
 @media (max-width: 620px) {
   .uni-cards { grid-template-columns: 1fr; }
@@ -440,34 +317,85 @@
   backdrop-filter: blur(10px);
 }
 
-/* ── Linha de opções do login: interruptor + esqueci a senha ── */
-.login-opcoes {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap; margin: 14px 0 16px;
-}
-.switch-wrap { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; }
-.switch-wrap input { position: absolute; opacity: 0; width: 0; height: 0; }
-.switch-trilho {
-  position: relative; flex-shrink: 0; width: 38px; height: 21px; border-radius: 999px;
-  background: var(--gray-200, #d8dee9); transition: background .18s var(--ease);
-}
-.switch-bola {
-  position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25);
-  transition: transform .18s var(--ease);
-}
-.switch-wrap input:checked + .switch-trilho { background: var(--blue-500); }
-.switch-wrap input:checked + .switch-trilho .switch-bola { transform: translateX(17px); }
-.switch-wrap input:focus-visible + .switch-trilho { outline: 2px solid var(--blue-400); outline-offset: 2px; }
-.switch-txt { font-size: .83rem; font-weight: 600; color: var(--ink-700); }
 
-/* Link de texto do login (esqueci a senha / criar conta) */
-.login-link {
-  border: none; background: none; padding: 0; cursor: pointer; font-family: inherit;
-  font-size: .83rem; font-weight: 700; color: var(--blue-500);
-  transition: color .15s var(--ease);
+/* ══════════════════════════════════════════════════════════
+   CONFIGURAÇÕES — mesmo visual de Configurações do Supervisão
+   (sistema-supervisao: painel.css + telas.css + supervisao.css).
+   As variáveis ficam presas ao #sx para não mudar o resto da casca.
+   ══════════════════════════════════════════════════════════ */
+#sx{
+  --navy:#0b2147; --navy-2:#13306a; --surface:#ffffff; --soft:#f6f8fc; --surface-low:#f1f5fd;
+  --ink:#0f1b33; --ink-2:#46546e; --muted:#6a7891; --line:#e3e8f1; --axis:#cfd7e4;
+  --brand:#1f5bd0; --brand-ink:#ffffff; --brand-50:#ecf2fd; --brand-100:#d5e2fa;
+  --good:#148841; --bad:#c23535;
+  --shadow-soft:0 1px 2px rgba(15,27,51,.04),0 6px 20px -8px rgba(15,27,51,.14);
+  --radius:16px; --radius-md:12px;
+  --f-display:"Sora","Inter",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow-soft); background:var(--surface);
+  color:var(--ink); font-family:var(--f-body); font-size:14px; line-height:1.5;
 }
-.login-link:hover { color: var(--ink-900); text-decoration: underline; }
-
-/* "Criar conta" centralizado, abaixo do botão Entrar */
-.login-criar { margin-top: 14px; text-align: center; }
+#sx h2,#sx h3{font-family:var(--f-display);margin:0;color:var(--navy)}
+.sx-in{padding:22px 24px 26px;display:grid;gap:16px}
+.sx-head{display:flex;justify-content:space-between;gap:16px;align-items:start}
+.sx-head h2{font-size:20px;display:inline-flex;align-items:center;gap:6px}
+.sx-head p,.sx-sub{color:var(--ink-2);margin:4px 0 0;font-size:13.5px}
+.sx-tabs{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:2px}
+.sx-tabs button{font:600 13.5px var(--f-body);color:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:#fff;cursor:pointer}
+.sx-tabs button:hover{color:var(--brand);border-color:var(--brand-100)}
+.sx-tabs button[aria-selected=true]{background:var(--navy-2);border-color:var(--navy-2);color:#fff}
+.sx-tabs button[hidden]{display:none}
+.sx-p{display:grid;gap:14px}
+.sx-p[hidden],.sx-box[hidden],#sx [hidden]{display:none}
+.sx-p h3{font-size:15px;margin-top:6px;display:flex;align-items:center;gap:6px}
+.sx-tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-md)}
+#sx table{border-collapse:collapse;width:100%;font-size:13px}
+#sx th,#sx td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+#sx th{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:#f1f4fa;color:#5b6884}
+#sx tr:last-child td{border-bottom:0}
+.sx-tbl button{font:600 12px var(--f-body);color:var(--brand);background:none;border:1px solid var(--line);border-radius:8px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+.sx-tbl select{font:500 12.5px var(--f-body);color:var(--ink);border:1px solid var(--axis);border-radius:8px;padding:4px 8px;background:var(--surface)}
+.sx-tbl .sx-danger{color:var(--bad);border-color:#f5c2c2}
+.sx-tbl .sx-nome{border:0;padding:0;font:600 13px var(--f-body);color:var(--ink);text-align:left}
+.sx-tbl .sx-nome:hover{color:var(--brand);text-decoration:underline}
+.sx-av{color:var(--bad);font-weight:600;margin:0}
+.sx-av:empty{display:none}
+.sx-okt{color:var(--good);font-weight:600}
+.flat{color:var(--muted)}
+.sx-form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.sx-form label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.sx-form input,.sx-form select,.sx-inp{font:500 14px var(--f-body);color:var(--ink);border:1px solid var(--axis);border-radius:10px;padding:8px 10px;background:var(--surface);width:100%}
+.sx-form input:focus,.sx-form select:focus,.sx-inp:focus{outline:2px solid var(--brand-100);border-color:var(--brand)}
+.sx-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sx-acts .sx-inp{flex:1;min-width:180px;width:auto}
+.sx-b,.sx-b2{font:600 13.5px var(--f-body);border-radius:10px;padding:9px 16px;cursor:pointer;display:inline-flex;align-items:center}
+.sx-b{background:var(--brand);color:var(--brand-ink);border:0}
+.sx-b:hover{filter:brightness(1.1)}
+.sx-b2{background:var(--surface);color:var(--brand);border:1px solid var(--line)}
+.sx-danger{color:var(--bad)}
+.sx-msg{font-size:13px;font-weight:600}
+.sx-box{border:1px solid var(--line);border-radius:var(--radius-md);padding:14px 16px;display:grid;gap:10px}
+.sx-box p{margin:0;color:var(--ink-2);font-size:13.5px}
+.sx-acs{white-space:nowrap}
+.sx-nivel{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--brand-50);color:var(--brand)}
+.sx-nivel.n-admin{background:#0b2147;color:#fff}.sx-nivel.n-bloqueado{background:#fde8e8;color:var(--bad)}.sx-nivel.n-pendente{background:#fff3cd;color:#8a6100}
+.sx-pend td{background:#fff8e6}
+.sx-bloq td{color:var(--muted)}
+.sx-perm td{white-space:normal}
+.sx-perm td:first-child{min-width:260px}
+.sx-perm td:first-child .sx-sub{display:block;margin:0;font-size:12px}
+.sx-perm th:not(:first-child),.sx-perm td:not(:first-child){text-align:center;width:120px}
+.sx-pg td{background:#eef2fa!important;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5b6884;text-align:left!important}
+.sx-sw2{display:inline-flex;cursor:pointer;position:relative}
+.sx-sw2 input{position:absolute;opacity:0;width:1px;height:1px}
+.sx-sw2 span{width:38px;height:22px;border-radius:999px;background:#cfd7e4;position:relative;transition:background-color .15s}
+.sx-sw2 span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+.sx-sw2 input:checked + span{background:var(--good)}
+.sx-sw2 input:checked + span::after{transform:translateX(16px)}
+.sx-sw2 input:focus-visible + span{outline:2px solid var(--brand);outline-offset:2px}
+/* Cargos e Unidades dentro do #sx: as listas antigas sem a borda dupla */
+#sx .hc-2col{margin-top:0;gap:16px}
+#sx .hc-2col-item:first-child{padding:14px 16px;border-right:1px solid var(--line)}
+#sx .settings-list-box{border-color:var(--line)}
+@media (max-width:640px){.sx-in{padding:16px}}
+.sx-tbl select.sx-sel-falta{border-color:#f0a3a3;background:#fff6f6;color:var(--bad)}
