@@ -1,13 +1,26 @@
 <#
-  LAMIC - Agente do Inventario TI  (v3.3)
+  LAMIC - Agente do Inventario TI  (v4.0)
   ---------------------------------------
   Tarefa agendada "LAMIC Agente TI", a cada 1 minuto, como SYSTEM.
 
-  1) DADOS (a cada 5 min) -> Firebase do Inventario
+  0) LOGIN (desde a v4.0): o banco (lamicdadosti) so aceita quem entra com
+     login. O agente entra com a CONTA DO AGENTE (conta-agente.txt, que o
+     instalador copia para a pasta protegida do PC). As regras do banco
+     deixam essa conta mexer SO nos dados do proprio agente: nao le o
+     Inventario, os usuarios nem o Financeiro, e nao cria acao nenhuma.
+     O login vale 1 hora; o agente guarda a sessao (sessao.json) e renova
+     sozinho, sem entrar de novo a cada minuto.
+     Ate a v3.3 o agente gravava sem login num banco separado
+     (lamicdadostiinventario); esse banco nao e mais usado.
+
+  1) DADOS (a cada 5 min) -> banco do sistema (lamicdadosti)
        itAgente/<PC>              situacao atual (CPU, memoria, disco, IP...)
        itAgenteHist/<PC>/<slot>   CPU e memoria p/ grafico de 24h (288 posicoes)
 
   2) ACOES REMOTAS (confere a cada 15 s)  itAgenteCmd/<PC>/<id>
+     Baixa so as acoes PENDENTES (consulta por status), nao o historico
+     inteiro: o plano gratuito do Firebase tem 10 GB de download por mes.
+     As acoes respondidas ha mais de 30 dias saem do banco 1 vez por dia.
      SEGURANCA:
        - So executa acoes de uma LISTA FECHADA escrita aqui dentro
          (reiniciar, desligar, cancelar, spooler, limpar temp, mensagem,
@@ -25,8 +38,13 @@
 param([switch]$Teste)
 
 $ErrorActionPreference = 'SilentlyContinue'
-$FIREBASE = 'https://lamicdadostiinventario-default-rtdb.firebaseio.com'
-$VERSAO   = '3.3'
+$FIREBASE = 'https://lamicdadosti-default-rtdb.firebaseio.com'
+# Chave PUBLICA do app web do sistema (a mesma do index.html). Nao e senha:
+# so diz ao Google qual projeto e; quem entra continua precisando da conta.
+$API_KEY    = 'AIzaSyDH2gCOq5hbKTzaNVgaAZfKs0MvSTI2QkA'
+$AUTH_LOGIN = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword'
+$AUTH_RENOVA = 'https://securetoken.googleapis.com/v1/token'
+$VERSAO   = '4.0'
 $PASTA    = "$env:ProgramData\LamicAgente"
 $ACOES_VALIDADE_MIN = 10
 
@@ -138,13 +156,79 @@ function Nome-Servico($e) {
 }
 function Registrar($texto) { Add-Content -Path "$PASTA\agente.log" -Value ((Get-Date).ToString('dd/MM/yyyy HH:mm:ss') + '  ' + $texto) }
 
-function Firebase($metodo, $caminho, $obj) {
-    $args2 = @{ Uri = "$FIREBASE/$caminho.json"; Method = $metodo; TimeoutSec = 20 }
-    if ($null -ne $obj) {
-        $args2.ContentType = 'application/json; charset=utf-8'
-        $args2.Body = $utf8.GetBytes(($obj | ConvertTo-Json -Depth 6 -Compress))
+# Conta do agente: conta-agente.txt (uma linha "LAMICA-..." que o sistema
+# gera em Inventario > unidade > Instalador de agente). Dentro: e-mail e
+# senha da conta, em base64url de um JSON {e, s}. Fica na pasta do agente,
+# que so SYSTEM e Administradores abrem (ver instalar.ps1).
+function Ler-Conta {
+    $arq = "$PASTA\conta-agente.txt"
+    if (-not (Test-Path $arq)) { return $null }
+    $txt = ([string](Get-Content $arq -Raw)).Trim()
+    if ($txt -notmatch '^LAMICA-([A-Za-z0-9_-]+)$') { return $null }
+    $b = $Matches[1].Replace('-', '+').Replace('_', '/')
+    switch ($b.Length % 4) { 2 { $b += '==' } 3 { $b += '=' } }
+    try { $c = $utf8.GetString([Convert]::FromBase64String($b)) | ConvertFrom-Json } catch { return $null }
+    if (-not $c.e -or -not $c.s) { return $null }
+    return $c
+}
+
+# Token de acesso (vale 1 hora). Guardado em sessao.json: a tarefa roda de
+# minuto em minuto, e entrar com a senha toda vez seria lento e cairia no
+# limite de tentativas do Google. Renova com o "refresh token" quando falta
+# menos de 5 min; se a renovacao falhar (conta trocada, por ex.), entra de
+# novo com a senha.
+$script:TOKEN = $null
+function Token {
+    if ($script:TOKEN) { return $script:TOKEN }
+    $arq = "$PASTA\sessao.json"
+    $agora = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $s = $null
+    if (Test-Path $arq) { try { $s = Get-Content $arq -Raw | ConvertFrom-Json } catch {} }
+    if ($s -and $s.id -and [int64]$s.expira -gt ($agora + 300)) { $script:TOKEN = [string]$s.id; return $script:TOKEN }
+    $novo = $null
+    if ($s -and $s.refresh) {
+        try {
+            $corpo = 'grant_type=refresh_token&refresh_token=' + [uri]::EscapeDataString([string]$s.refresh)
+            $r = Invoke-RestMethod -Method Post -Uri "$($AUTH_RENOVA)?key=$API_KEY" -ContentType 'application/x-www-form-urlencoded' -Body $corpo -TimeoutSec 20 -ErrorAction Stop
+            if ($r.id_token) { $novo = [ordered]@{ id = $r.id_token; refresh = $r.refresh_token; expira = $agora + [int]$r.expires_in } }
+        } catch {}
     }
-    return Invoke-RestMethod @args2
+    if (-not $novo) {
+        $c = Ler-Conta
+        if (-not $c) { throw 'Sem a conta do agente (conta-agente.txt). Reinstale com o arquivo baixado do sistema.' }
+        $corpo = [ordered]@{ email = [string]$c.e; password = [string]$c.s; returnSecureToken = $true } | ConvertTo-Json -Compress
+        try {
+            $r = Invoke-RestMethod -Method Post -Uri "$($AUTH_LOGIN)?key=$API_KEY" -ContentType 'application/json; charset=utf-8' -Body $utf8.GetBytes($corpo) -TimeoutSec 20 -ErrorAction Stop
+        } catch { throw ('Login do agente recusado: ' + $_.Exception.Message) }
+        if (-not $r.idToken) { throw 'Login do agente sem resposta do Google.' }
+        $novo = [ordered]@{ id = $r.idToken; refresh = $r.refreshToken; expira = $agora + [int]$r.expiresIn }
+    }
+    Set-Content -Path $arq -Value ($novo | ConvertTo-Json -Compress) -Encoding UTF8
+    $script:TOKEN = [string]$novo.id
+    return $script:TOKEN
+}
+
+# $consulta: filtro opcional na URL (ex.: so as acoes pendentes), ja codificado.
+# Banco recusou o login (401: sessao revogada ou conta trocada no sistema)?
+# Joga a sessao fora e tenta UMA vez de novo, entrando com a senha.
+function Firebase($metodo, $caminho, $obj, $consulta) {
+    for ($tentativa = 0; $tentativa -lt 2; $tentativa++) {
+        $url = "$FIREBASE/$caminho.json?auth=" + [uri]::EscapeDataString((Token))
+        if ($consulta) { $url += "&$consulta" }
+        $args2 = @{ Uri = $url; Method = $metodo; TimeoutSec = 20; ErrorAction = 'Stop' }
+        if ($null -ne $obj) {
+            $args2.ContentType = 'application/json; charset=utf-8'
+            $args2.Body = $utf8.GetBytes(($obj | ConvertTo-Json -Depth 6 -Compress))
+        }
+        try { return Invoke-RestMethod @args2 }
+        catch {
+            $cod = 0
+            try { $cod = [int]$_.Exception.Response.StatusCode } catch {}
+            if ($cod -ne 401 -or $tentativa -gt 0) { throw }
+            $script:TOKEN = $null
+            Remove-Item "$PASTA\sessao.json" -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 # =========================== 1. DADOS DO PC ===========================
@@ -520,24 +604,41 @@ function Responder($id, $status, $resultado) {
     }) | Out-Null
 }
 
-function Checar-Acoes {
+# Limpeza: acao ja respondida ha mais de 30 dias sai do banco (historico do
+# sistema). Baixa o historico inteiro do PC, entao roda 1 vez por dia so
+# (limpeza.txt guarda o dia da ultima), e nao a cada 15 s como antes.
+function Limpar-Acoes {
+    $arq = "$PASTA\limpeza.txt"
+    $hoje = (Get-Date).ToString('yyyy-MM-dd')
+    if ((Test-Path $arq) -and ([string](Get-Content $arq -Raw)).Trim() -eq $hoje) { return }
     $cmds = $null
     try { $cmds = Firebase 'Get' "itAgenteCmd/$chave" $null } catch { return }
-    if (-not $cmds) { return }
+    Set-Content -Path $arq -Value $hoje
+    if (-not $cmds -or ([string]$cmds) -eq 'null') { return }
+    $limite = (Get-Date).ToUniversalTime().AddDays(-30)
+    foreach ($p in $cmds.PSObject.Properties) {
+        $c = $p.Value
+        if (-not $c -or $c.status -eq 'pendente') { continue }
+        $quando = $null
+        try { $quando = ([datetime]::Parse($c.criado)).ToUniversalTime() } catch {}
+        if ($quando -and $quando -lt $limite) { try { Firebase 'Delete' "itAgenteCmd/$chave/$($p.Name)" $null | Out-Null } catch {} }
+    }
+}
+
+function Checar-Acoes {
+    $cmds = $null
+    # So as pendentes: o banco filtra pelo campo status (indice nas regras)
+    try { $cmds = Firebase 'Get' "itAgenteCmd/$chave" $null 'orderBy=%22status%22&equalTo=%22pendente%22' } catch { return }
+    # Sem nada, o Firebase responde {} (consulta) ou "null"; no PS 5.1 o
+    # "null" vira a STRING 'null' (ver Estado-Versao), entao confere os dois
+    if (-not $cmds -or ([string]$cmds) -eq 'null') { return }
     $verificador = Ler-Verificador
     $agoraUtc = (Get-Date).ToUniversalTime()
 
     foreach ($p in $cmds.PSObject.Properties) {
         $id = $p.Name; $c = $p.Value
         if (-not $c) { continue }
-
-        # Limpeza: acao ja respondida ha mais de 30 dias sai do banco (historico do sistema)
-        if ($c.status -ne 'pendente') {
-            $quando = $null
-            try { $quando = ([datetime]::Parse($c.criado)).ToUniversalTime() } catch {}
-            if ($quando -and $quando -lt $agoraUtc.AddDays(-30)) { try { Firebase 'Delete' "itAgenteCmd/$chave/$id" $null | Out-Null } catch {} }
-            continue
-        }
+        if ($c.status -ne 'pendente') { continue }
         if ($id -notmatch '^[A-Za-z0-9_-]{6,40}$') { continue }
         if (Ja-Executado $id) { Responder $id 'rejeitado' 'Acao repetida (ja executada antes)'; continue }
 
@@ -574,7 +675,7 @@ function Checar-Acoes {
 
 # =========================== EXECUCAO ===========================
 if ($Teste) {
-    Write-Output "Chave: itAgente/$chave   (acoes remotas: $([bool](Ler-CodigoPublico)))"
+    Write-Output "Chave: itAgente/$chave   (acoes remotas: $([bool](Ler-CodigoPublico)))   (conta do agente: $(if (Ler-Conta) { 'OK' } else { 'FALTA conta-agente.txt' }))"
     Coletar-Dados | ConvertTo-Json -Depth 5
     exit 0
 }
@@ -602,6 +703,7 @@ if (-not $deVez) {
     }
 }
 if ($deVez) { Enviar-Dados }
+Limpar-Acoes
 
 # Acoes: confere 4 vezes neste minuto (a cada 15 s)
 for ($i = 0; $i -lt 4; $i++) {

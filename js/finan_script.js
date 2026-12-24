@@ -9969,7 +9969,10 @@ const App = {
     });
     safeListener('subOpts',   v => { State.subOpts  =v||{}; });
     safeListener('subgroups', v => { State.subgroups=v||{}; if(State.adminUser) App.renderSubgroupsAdmin?.(); });
-    safeListener('admins',    v => { State.admins   =v||{}; if(State.adminUser) App.renderAdminsCards?.(); });
+    // O nó "admins" era o login antigo (senhas em texto). O login hoje é o do
+    // Firebase Auth (usuarios), e as regras do banco só deixam o administrador
+    // ler esse nó: escutar aqui daria "sem permissão" (barra vermelha) para os
+    // outros níveis. Por isso o Financeiro não lê nem grava mais esse nó.
     safeListener('suppliers', v => { State.suppliers=v||{}; if(State.adminUser) App.renderSuppliersAdmin?.(); });
     safeListener('config',    v => { State.config   =v||{}; App._migrarGestorLegacy?.(); App._syncGestorField?.(); });
     safeListener('requests',  v => {
@@ -10047,7 +10050,9 @@ const App = {
   },
 
   /* ── Backup do sistema inteiro (export / import) ──────────── */
-  _BACKUP_COLS: ['requests','estoque','estoqueMov','compras','units','groups','subOpts','subgroups','admins','suppliers','activityLog','metas'],
+  // Sem "admins" (login antigo, com senhas): só o administrador lê esse nó, e
+  // um backup antigo que ainda o traga não o grava de volta.
+  _BACKUP_COLS: ['requests','estoque','estoqueMov','compras','units','groups','subOpts','subgroups','suppliers','activityLog','metas'],
 
   async exportBackupSistema() {
     try {
