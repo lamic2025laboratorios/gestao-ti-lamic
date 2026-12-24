@@ -289,8 +289,9 @@ const App = {
   /* ── Sempre entra pelo Dashboard — inclusive no F5, mesmo saindo de outra aba
      há pouco. (Antes restaurava a última aba salva; a pedido, não restaura mais.) ── */
   _restoreAdminTab() {
-    const btn = document.querySelector('.nav-item[data-tab="tab-dashboard"]');
-    if (btn) App.adminTab(btn);
+    // Esconde as abas sem permissão e abre a primeira liberada (normalmente o Dashboard)
+    App._esconderAbasSemPermissao();
+    App.abrirAbaInicial();
   },
 
   /* ── Menu de conta na sidebar (abre p/ cima, opção Sair) ── */
@@ -1565,6 +1566,14 @@ const App = {
 
   /* ══ ADMIN ══════════════════════════════════ */
  adminTab(btn) {
+    // Aba sem permissão de ver (Configurações › Permissões do painel): abre a
+    // primeira liberada no lugar. Vale também para quem chama direto.
+    const pedida = btn && btn.dataset && btn.dataset.tab;
+    if (pedida && !App._podeAba(pedida, 'ver')) {
+      const outra = App._primeiraAba();
+      btn = outra && outra !== pedida ? document.querySelector(`.nav-item[data-tab="${outra}"]`) : null;
+      if (!btn) { App._semAbas(); return; }
+    }
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
@@ -1599,6 +1608,44 @@ const App = {
 
   // As cinco abas deste módulo
   ABAS_FINANCEIRO: ['tab-dashboard', 'tab-calendar', 'tab-requests', 'tab-estoque', 'tab-settings'],
+
+  /* ── Permissões por aba ──────────────────────
+     Vêm do painel geral (js/login.js: GT.MODULOS e GT.pode), que o
+     administrador configura em Configurações › Permissões (por nível) e em
+     Usuários › Acessos (por pessoa). Mudou lá, vale na hora: o painel chama
+     aplicarPermissoesAbas(). Fora do painel (Área do Cliente, nível Unidade)
+     não há abas de gestão e nada muda. */
+  ABA_PERM: { 'tab-dashboard': 'fin_dashboard', 'tab-calendar': 'fin_calendario', 'tab-requests': 'fin_solicitacoes', 'tab-estoque': 'fin_estoque', 'tab-settings': 'fin_config' },
+  _gtPai() {
+    try { const g = window.parent !== window && window.parent.GT; return g && g.sessao && typeof g.pode === 'function' ? g : null; }
+    catch (e) { return null; }
+  },
+  // tipo: 'ver' ou 'editar'. Aba sem "editar" próprio (Dashboard) segue o "ver".
+  _podeAba(tab, tipo) {
+    const g = App._gtPai(); if (!g) return true;
+    const k = App.ABA_PERM[tab]; if (!k) return true;
+    const f = k + '_' + (tipo || 'ver');
+    return g.pode(g.ABA_DE && g.ABA_DE[f] ? f : k + '_ver');
+  },
+  _primeiraAba() { return App.ABAS_FINANCEIRO.find(t => App._podeAba(t, 'ver')) || null; },
+  _semAbas() {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    toast('Nenhuma aba do Financeiro está liberada para você. Fale com o administrador do sistema.', 'error');
+  },
+  abrirAbaInicial() {
+    const t = App._primeiraAba();
+    const b = t && document.querySelector(`.nav-item[data-tab="${t}"]`);
+    if (b) App.adminTab(b); else App._semAbas();
+  },
+  _esconderAbasSemPermissao() {
+    App.ABAS_FINANCEIRO.forEach(t => document.querySelectorAll(`.nav-item[data-tab="${t}"]`)
+      .forEach(b => b.classList.toggle('hidden', !App._podeAba(t, 'ver'))));
+  },
+  aplicarPermissoesAbas() {
+    App._esconderAbasSemPermissao();
+    const ativa = document.querySelector('.tab-panel.active');
+    if (App._gtPai() && (!ativa || (App.ABA_PERM[ativa.id] && !App._podeAba(ativa.id, 'ver')))) App.abrirAbaInicial();
+  },
 
   // ÚNICA VERSÃO: Trata a volta perfeita para o Dashboard
   backToCompras() {
@@ -10358,3 +10405,20 @@ App.toggleSidebar = function() {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
+
+/* Pode gravar? O financeiro.html chama antes de cada gravação, com a
+   referência do Firebase. Aba aberta só para ver (Permissões › Editar
+   desligado) não grava nada; o log de atividade continua (registra o que a
+   pessoa fez). Fora do painel (Área do Cliente) não há aba de gestão. */
+let _finAvisouEm = 0;
+window.finPodeGravar = function (ref) {
+  try {
+    if (!App._gtPai()) return true;
+    const caminho = decodeURIComponent(new URL(ref.toString()).pathname).replace(/^\/+/, '');
+    if (/^activityLog(\/|$)/.test(caminho)) return true;
+    const ativa = document.querySelector('.tab-panel.active');
+    if (!ativa || App._podeAba(ativa.id, 'editar')) return true;
+  } catch (e) { return true; }
+  if (Date.now() - _finAvisouEm > 4000) { _finAvisouEm = Date.now(); toast('Você pode ver esta aba, mas não editar.', 'error'); }
+  return false;
+};

@@ -15,6 +15,16 @@
       ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').isString() && root.child('usuarios/' + auth.uid + '/perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)",
       ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'"
     },
+    "permissoes_pessoa": {
+      ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'",
+      ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$func": {
+          ".validate": "$func.matches(/^[a-z_]{3,40}$/) && newData.isString() && newData.val().matches(/^(liberar|bloquear)$/)"
+        }
+      }
+    },
     "admins": {
       ".read": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'",
       ".write": "auth != null && root.child('usuarios/' + auth.uid + '/perfil').val() === 'admin'"

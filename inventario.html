@@ -25,7 +25,14 @@
         // Aberto sozinho, fora do painel: volta para o painel, que pede o login
         location.replace('index.html');
       } else {
-        ['_db','_ref','_set','_get','_onValue','_remove','_update','_runTransaction'].forEach(k => { window[k] = casca[k]; });
+        ['_db','_ref','_get','_onValue'].forEach(k => { window[k] = casca[k]; });
+        // Gravações passam pela permissão da aba aberta (js/inv_permissoes.js):
+        // aba só para ver não grava nada daqui. O banco confere de novo (regras).
+        const conferir = fn => function (r, ...resto) {
+          if (window.invPodeGravar && !window.invPodeGravar(r)) return Promise.reject(new Error('Sem permissão para editar esta aba.'));
+          return fn.call(this, r, ...resto);
+        };
+        ['_set','_remove','_update','_runTransaction'].forEach(k => { window[k] = conferir(casca[k]); });
         window._firebaseReady = true;
         document.dispatchEvent(new Event("firebaseReady"));
       }
@@ -2103,6 +2110,8 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz" crossorigin="anonymous"></script>
 <script src="js/inv_script.js"></script>
 <script src="js/inv_grupos.js"></script>
+<!-- Permissões por aba: por último, porque envolve as funções das abas (inclusive a do inv_grupos.js) -->
+<script src="js/inv_permissoes.js"></script>
 
 <!-- Barra lateral: menu da conta, tooltips (recolhida), gaveta no celular e aria-current.
      Estilos em css/inv_style.css (BARRA LATERAL); recolher/expandir: App.toggleSidebar (js/inv_script.js). -->

@@ -282,7 +282,7 @@
 
           <!-- Usuários -->
           <section class="sx-p" id="cfg-sec-usuarios" hidden>
-            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI: entra direto na Área do Cliente da unidade escolhida aqui). Quem se cadastra pela tela de login fica "Aguardando aprovação". A primeira conta criada no sistema já nasce Administrador.</p>
+            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI: entra direto na Área do Cliente da unidade escolhida aqui). Quem se cadastra pela tela de login fica "Aguardando aprovação". O botão <b>Acessos</b> (só administrador) libera ou bloqueia abas para uma pessoa, acima do que o nível dela permite.</p>
             <p class="sx-av" id="sxPendTxt"></p>
             <div class="sx-tbl" id="sxUsuarios"></div>
             <div class="sx-box" id="sxNovoBox" hidden><h3>Cadastrar usuário</h3>
@@ -299,8 +299,9 @@
 
           <!-- Permissões (só administrador) -->
           <section class="sx-p" id="cfg-sec-permissoes" hidden>
-            <p class="sx-sub">Marque o que cada nível pode fazer. O <b>Administrador</b> pode tudo, sempre. A mudança é gravada na hora e vale no próximo login de cada pessoa.</p>
-            <div class="sx-tbl" id="sxPerms"></div>
+            <p class="sx-sub">Escolha o nível e marque o que ele pode fazer. O <b>Administrador</b> pode tudo, sempre. A mudança é gravada na hora e já vale para quem está usando o sistema. Para uma pessoa só, use <b>Usuários › Acessos</b>: a escolha da pessoa vale mais que a do nível.</p>
+            <div class="sx-tabs" role="tablist" id="sxPermsNiveis"></div>
+            <div id="sxPerms"></div>
             <div class="sx-acts"><button type="button" class="sx-b2" id="sxPermsPad">Voltar às permissões padrão</button><span id="sxPermsMsg" class="sx-msg"></span></div>
           </section>
 
@@ -329,6 +330,21 @@
               </div>
             </div>
           </section>
+
+          <!-- Pop-up "Acessos" de uma pessoa (Usuários › Acessos, só administrador): js/usuarios.js -->
+          <div class="sx-modal" id="sxAcessos" hidden>
+            <div class="sx-modal-card" role="dialog" aria-modal="true" aria-labelledby="sxAcessosT">
+              <div class="modal-header-azul sx-modal-cab">
+                <div class="modal-header-azul-left"><div><div class="modal-header-title" id="sxAcessosT">Acessos</div><div class="modal-header-azul-sub" id="sxAcessosSub"></div></div></div>
+                <button type="button" class="modal-close-btn" id="sxAcessosX" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+              </div>
+              <div class="sx-modal-corpo">
+                <p class="sx-sub">Para cada aba: <b>Seguir o nível</b> (o que está em Permissões), <b>Liberar</b> ou <b>Bloquear</b> só para esta pessoa. A escolha vale na hora. Uma aba só abre com o módulo liberado, e "Editar" só vale com o "Ver".</p>
+                <div id="sxAcessosCorpo"></div>
+                <span id="sxAcessosMsg" class="sx-msg"></span>
+              </div>
+            </div>
+          </div>
         </div>
         </div>
       </div>

@@ -30,7 +30,14 @@
     let casca = null;
     try { if (window.parent !== window && window.parent._db && window.parent._ref) casca = window.parent; } catch (e) {}
     if (casca) {
-      ['_db','_ref','_set','_push','_onValue','_update','_remove','_get','_runTransaction'].forEach(k => { window[k] = casca[k]; });
+      ['_db','_ref','_onValue','_get'].forEach(k => { window[k] = casca[k]; });
+      // Gravações passam pela permissão da aba aberta (finPodeGravar, no
+      // finan_script.js): aba só para ver não grava nada daqui.
+      const conferir = fn => function (r, ...resto) {
+        if (window.finPodeGravar && !window.finPodeGravar(r)) return Promise.reject(new Error('Sem permissão para editar esta aba.'));
+        return fn.call(this, r, ...resto);
+      };
+      ['_set','_push','_update','_remove','_runTransaction'].forEach(k => { window[k] = conferir(casca[k]); });
     } else {
       const db  = getDatabase(app);
       window._db=db; window._ref=ref; window._set=set; window._push=push;

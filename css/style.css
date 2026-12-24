@@ -393,6 +393,21 @@
 .sx-sw2 input:checked + span{background:var(--good)}
 .sx-sw2 input:checked + span::after{transform:translateX(16px)}
 .sx-sw2 input:focus-visible + span{outline:2px solid var(--brand);outline-offset:2px}
+.sx-sw2 input:disabled + span{opacity:.4;cursor:not-allowed}
+/* Permissões por aba: um quadro por grupo (Painel geral, Financeiro, Inventário) */
+#sxPerms{display:grid;gap:14px}
+.sx-perm .sx-mod td{background:#f6f8fc;font-weight:700}
+.sx-perm .sx-mod td:first-child .sx-sub{font-weight:400}
+.sx-perm td.sx-aba{padding-left:28px}
+.sx-perm .sx-fica{font-size:12px;font-weight:600;color:var(--muted)}
+.sx-perm .sx-fica.sim{color:var(--good)}
+/* Pop-up do sistema dentro do #sx (cabeçalho azul padrão: .modal-header-azul) */
+.sx-modal{position:fixed;inset:0;z-index:10000;background:rgba(10,16,28,.6);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px}
+.sx-modal[hidden]{display:none}
+.sx-modal-card{background:var(--surface);border-radius:var(--radius-md);width:100%;max-width:860px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px -20px rgba(10,16,28,.5)}
+.sx-modal-cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sx-modal-corpo{padding:16px 20px;overflow:auto;display:grid;gap:12px}
+#sxAcessos .sx-perm td:not(:first-child),#sxAcessos .sx-perm th:not(:first-child){width:auto;white-space:nowrap}
 /* Cargos e Unidades dentro do #sx: as listas antigas sem a borda dupla */
 #sx .hc-2col{margin-top:0;gap:16px}
 #sx .hc-2col-item:first-child{padding:14px 16px;border-right:1px solid var(--line)}

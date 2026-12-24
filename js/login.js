@@ -47,10 +47,70 @@ GT.PERMS_PADRAO = {
   tecnico:{ver_financeiro:true, ver_inventario:true},
   supervisor:{ver_financeiro:true, ver_inventario:true, editar_cadastros:true, usuarios_ver:true, usuarios_criar:true, usuarios_aprovar:true}
 };
+/* Abas dos módulos: cada uma tem "ver" (<chave>_ver) e, onde faz sentido,
+   "editar" (<chave>_editar). Ficam em Configurações › Permissões (por nível)
+   e em Usuários › Acessos (por pessoa).
+   Padrão: a aba segue o módulo. Quem tem "Ver o Financeiro" (ou o Inventário)
+   continua vendo todas as abas dele, como antes, até o administrador desligar
+   alguma. A exceção é soAdmin: a aba começa liberada só para administrador.
+   No banco (database.rules.json) já vale: o módulo do Inventário
+   (ver_inventario) e só administrador mudar permissões e acessos. A
+   conferência de cada aba no banco é o passo seguinte das regras. */
+GT.MODULOS = [
+  {id:"financeiro", nome:"Financeiro", perm:"ver_financeiro", abas:[
+    {k:"fin_dashboard",    nome:"Dashboard",     editar:false},
+    {k:"fin_calendario",   nome:"Calendário",    editar:true},
+    {k:"fin_solicitacoes", nome:"Solicitações",  editar:true},
+    {k:"fin_estoque",      nome:"Estoque",       editar:true},
+    {k:"fin_config",       nome:"Configurações", editar:true}]},
+  {id:"inventario", nome:"Inventário TI", perm:"ver_inventario", abas:[
+    {k:"inv_dashboard",    nome:"Dashboard (unidades e guichês)", editar:true},
+    {k:"inv_acessos",      nome:"Acessos",       editar:true, soAdmin:true},
+    {k:"inv_equip",        nome:"Equipamentos",  editar:true},
+    {k:"inv_estoque",      nome:"Estoque",       editar:true},
+    {k:"inv_config",       nome:"Configurações", editar:true}]}
+];
+// função → {módulo, aba, tipo}: "fin_estoque_editar" → Financeiro, Estoque, editar
+GT.ABA_DE = {};
+GT.MODULOS.forEach(m => m.abas.forEach(a => {
+  GT.ABA_DE[a.k + "_ver"] = {m, a, tipo:"ver"};
+  if(a.editar) GT.ABA_DE[a.k + "_editar"] = {m, a, tipo:"editar"};
+}));
 GT.perms = JSON.parse(JSON.stringify(GT.PERMS_PADRAO));
+// Exceções por pessoa (permissoes_pessoa/<uid>): "liberar" ou "bloquear"; sem valor = segue o nível
+GT.permsPessoa = {};
 GT.sessao = null;
-// A pessoa logada pode fazer isto? Administrador pode tudo.
-GT.pode = f => { const s = GT.sessao; if(!s) return false; if(s.perfil === "admin") return true; return !!(GT.perms[s.perfil] && GT.perms[s.perfil][f]); };
+// O que o NÍVEL dá, sem as exceções da pessoa. Aba sem valor gravado segue o módulo.
+GT.permNivel = (nivel, f) => {
+  const t = GT.perms[nivel] || {};
+  if(t[f] !== undefined) return !!t[f];
+  const x = GT.ABA_DE[f];
+  if(!x || x.a.soAdmin) return false;
+  return GT.permNivel(nivel, x.m.perm);
+};
+// Regra de uma função para um nível + exceções de uma pessoa (sem as travas de módulo)
+const valorDe = (nivel, pessoa, f) => {
+  const p = (pessoa || {})[f];
+  if(p === "liberar") return true;
+  if(p === "bloquear") return false;
+  return GT.permNivel(nivel, f);
+};
+/* Pode? Ordem: administrador (pode tudo) → exceção da pessoa → nível.
+   Aba só vale com o módulo liberado; "editar" só vale com o "ver" da aba. */
+GT.podeComo = (nivel, pessoa, f) => {
+  if(nivel === "admin") return true;
+  const x = GT.ABA_DE[f];
+  if(x){
+    if(!valorDe(nivel, pessoa, x.m.perm)) return false;
+    if(x.tipo === "editar" && !valorDe(nivel, pessoa, x.a.k + "_ver")) return false;
+  }
+  return valorDe(nivel, pessoa, f);
+};
+// A pessoa logada pode fazer isto?
+GT.pode = f => { const s = GT.sessao; if(!s) return false; return GT.podeComo(s.perfil, GT.permsPessoa, f); };
+// Quem quer saber quando as permissões mudam (menu, módulos abertos): GT.aoMudarPermissoes.push(fn)
+GT.aoMudarPermissoes = [];
+const avisarPermissoes = () => GT.aoMudarPermissoes.forEach(fn => { try { fn(); } catch(e){ console.error("[permissões]", e); } });
 
 const domPronto = () => document.readyState !== "loading" ? Promise.resolve() : new Promise(r => document.addEventListener("DOMContentLoaded", r, {once:true}));
 const fbPronto  = () => window._firebaseReady ? Promise.resolve() : new Promise(r => document.addEventListener("firebaseReady", r, {once:true}));
@@ -138,6 +198,11 @@ N.removerUsuario = uid => window._remove(ref("usuarios/" + uid));
 N.carregarPermissoes = () => ler("permissoes");
 N.salvarPermissoes = perms => window._set(ref("permissoes"), perms);
 N.definirPermissao = (nivel, funcao, valor) => window._set(ref("permissoes/" + nivel + "/" + funcao), !!valor);
+// Exceção de uma pessoa: "liberar", "bloquear" ou null (volta a seguir o nível). Só administrador grava.
+N.acessosPessoa = uid => ler("permissoes_pessoa/" + uid);
+N.definirAcessoPessoa = (uid, funcao, valor) => window._set(ref("permissoes_pessoa/" + uid + "/" + funcao), valor === "liberar" || valor === "bloquear" ? valor : null);
+// Tabela padrão de permissões, montada como o login a monta (sem nó: padrão; sem supervisor: padrão dele)
+const permsDe = pm => pm ? {unidade:pm.unidade || {}, tecnico:pm.tecnico || {}, supervisor:pm.supervisor || GT.PERMS_PADRAO.supervisor} : JSON.parse(JSON.stringify(GT.PERMS_PADRAO));
 
 /* ══════════ Tela de login ══════════ */
 let resolver; GT.sessaoPronta = new Promise(r => resolver = r);
@@ -179,6 +244,10 @@ function liberar(s){
     // Unidade trocada pelo administrador: a próxima solicitação já vai pra unidade nova
     if((p.unidade || "") !== (s.unidade || "")){ s.unidade = p.unidade || ""; if(window.App && App._pintarUnidade) App._pintarUnidade(); }
   }, () => {});
+  // Permissões na hora: o administrador muda a tabela do nível ou os acessos
+  // da pessoa e o menu e as abas abertas se ajustam, sem entrar de novo.
+  window._onValue(ref("permissoes"), snap => { GT.perms = permsDe(snap.val()); avisarPermissoes(); }, () => {});
+  window._onValue(ref("permissoes_pessoa/" + s.uid), snap => { GT.permsPessoa = snap.val() || {}; avisarPermissoes(); }, () => {});
   resolver(s);
   if(window.App && App.aoEntrar) App.aoEntrar(s);
   fecharCarregando(1200);   // o sistema monta por trás da tela azul
@@ -252,9 +321,11 @@ async function iniciar(){
       if(GT.NIVEIS[p.perfil]){
         // permissões do nível (Configurações › Permissões); se ainda não existem no banco, o administrador grava as padrão
         try { const pm = await N.carregarPermissoes();
-          if(pm) GT.perms = {unidade:pm.unidade || {}, tecnico:pm.tecnico || {}, supervisor:pm.supervisor || GT.PERMS_PADRAO.supervisor};
+          if(pm) GT.perms = permsDe(pm);
           else if(p.perfil === "admin") await N.salvarPermissoes(GT.PERMS_PADRAO);
         } catch(e){ console.warn("[GT] permissões padrão", e); }
+        // exceções desta pessoa (Usuários › Acessos), já na primeira tela
+        try { GT.permsPessoa = (await N.acessosPessoa(user.uid)) || {}; } catch(e){ GT.permsPessoa = {}; }
         return liberar({uid:user.uid, nome:p.nome, email:user.email, perfil:p.perfil, unidade:p.unidade || ""});
       }
       mostrarAuth(); $("#auSolicitar").hidden = true; espera(p.perfil, user.email);
