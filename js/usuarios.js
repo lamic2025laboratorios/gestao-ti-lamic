@@ -31,6 +31,8 @@ function acoes(u){
     unidade: adm || GT.pode("usuarios_aprovar"),
     bloquear: !eu && (adm || GT.pode("usuarios_bloquear")) && u.perfil !== "pendente",
     senha: adm || GT.pode("usuarios_redefinir_senha"),
+    // Exceções por aba desta pessoa: só administrador (Unidade não abre o painel)
+    acessos: adm && !eu && (u.perfil === "tecnico" || u.perfil === "supervisor"),
     apagar: !eu && (adm || (u.perfil === "unidade" && GT.pode("usuarios_apagar_unidade")) || (u.perfil === "tecnico" && GT.pode("usuarios_apagar_tecnico")) || (u.perfil === "supervisor" && GT.pode("usuarios_apagar_supervisor")) || ((u.perfil === "pendente" || u.perfil === "bloqueado") && GT.pode("usuarios_aprovar")))
   };
 }
@@ -63,7 +65,8 @@ async function listar(){
       const a = acoes(u);
       const ops = [...new Set([...(u.perfil === "pendente" ? ["pendente"] : []), ...niveisQuePosso(), u.perfil])].filter(v => v !== "bloqueado" || u.perfil === "bloqueado");
       const nivel = a.nivel ? `<select data-uid="${esc(u.uid)}" data-campo="perfil" aria-label="Nível de ${esc(u.nome)}">${ops.map(v => `<option value="${esc(v)}"${v === u.perfil ? " selected" : ""}>${esc(GT.PERFIL_TXT[v] || v)}</option>`).join("")}</select>` : `<span class="sx-nivel n-${esc(u.perfil)}">${esc(GT.PERFIL_TXT[u.perfil] || u.perfil)}</span>`;
-      const bts = [a.senha && `<button type="button" data-uid="${esc(u.uid)}" data-ac="senha" title="Envia para o e-mail da pessoa o link para criar senha nova">Redefinir senha</button>`,
+      const bts = [a.acessos && `<button type="button" data-uid="${esc(u.uid)}" data-ac="acessos" title="Liberar ou bloquear abas só para esta pessoa">Acessos</button>`,
+        a.senha && `<button type="button" data-uid="${esc(u.uid)}" data-ac="senha" title="Envia para o e-mail da pessoa o link para criar senha nova">Redefinir senha</button>`,
         a.bloquear && `<button type="button" data-uid="${esc(u.uid)}" data-ac="${u.perfil === "bloqueado" ? "desbloquear" : "bloquear"}">${u.perfil === "bloqueado" ? "Desbloquear" : "Bloquear"}</button>`,
         a.apagar && `<button type="button" class="sx-danger" data-uid="${esc(u.uid)}" data-ac="apagar">Apagar</button>`].filter(Boolean).join(" ");
       return `<tr class="${u.perfil === "pendente" ? "sx-pend" : u.perfil === "bloqueado" ? "sx-bloq" : ""}"><td><button type="button" class="sx-nome" data-uid="${esc(u.uid)}" data-ac="perfil" title="Ver perfil">${esc(u.nome)}</button>${GT.sessao.uid === u.uid ? ' <span class="sx-sub">(você)</span>' : ""}</td><td>${esc(u.email)}</td><td>${nivel}</td><td>${selUnidade(u, a.unidade)}</td><td>${fmtData(u.criado_em)}</td><td class="sx-acs">${bts || '<span class="sx-sub">—</span>'}<span class="sx-okt sx-okt-u"></span></td></tr>`; }).join("")}</tbody></table>`;
@@ -104,6 +107,7 @@ async function clicou(e){
   const u = acha(b.dataset.uid); if(!u) return;
   try {
     if(b.dataset.ac === "perfil"){ window.App && App.abrirPerfil && App.abrirPerfil(u.uid); }
+    else if(b.dataset.ac === "acessos"){ abrirAcessos(u); }
     else if(b.dataset.ac === "senha"){
       if(!confirm(`Enviar para ${u.email} o link para criar uma senha nova?`)) return;
       await N().redefinir(u.email); ok(b, "✓ link enviado");
@@ -122,15 +126,70 @@ async function clicou(e){
 }
 
 /* ---------- Permissões ---------- */
+// Por nível (Configurações › Permissões) e por pessoa (Usuários › Acessos).
+// A lista de abas e a conta de quem pode o quê ficam no login.js (GT.MODULOS,
+// GT.permNivel, GT.podeComo); as regras do banco seguem a mesma conta.
+const NIVEIS_PERM = ["tecnico", "supervisor", "unidade"];
+let nivelSel = "tecnico";
+const MOD_PERMS = new Set(GT.MODULOS.map(m => m.perm));
+const funcoesPainel = () => GT.FUNCOES.filter(([k]) => !MOD_PERMS.has(k));
+// Nome legível de uma função, para o log: "Financeiro › Solicitações (editar)"
+function rotulo(f){
+  const x = GT.ABA_DE[f]; if(x) return `${x.m.nome} › ${x.a.nome} (${x.tipo})`;
+  const m = GT.MODULOS.find(m => m.perm === f); if(m) return `${m.nome} (módulo inteiro)`;
+  const fn = GT.FUNCOES.find(([k]) => k === f); return fn ? fn[1] : f;
+}
+const chave = (attrs, ligado, travado, aria) => `<label class="sx-sw2"><input type="checkbox" ${attrs}${ligado ? " checked" : ""}${travado ? " disabled" : ""} aria-label="${esc(aria)}"><span aria-hidden="true"></span></label>`;
+const quadroFixo = () => `<div class="sx-tbl"><table class="sx-perm"><tbody><tr class="sx-pg"><td colspan="2">Só administrador (fixo)</td></tr>${GT.FUNCOES_ADMIN.map(([t,e]) => `<tr><td><b>${esc(t)}</b><span class="sx-sub">${esc(e)}</span></td><td><span class="sx-okt" title="Administrador pode tudo">✓</span></td></tr>`).join("")}</tbody></table></div>`;
+
 function tabelaPerms(){
-  const el = $("#sxPerms"); if(!el) return; let grupo = "";
-  el.innerHTML = `<table class="sx-perm"><thead><tr><th>Função</th><th>Unidade</th><th>Técnico</th><th>Supervisor</th><th>Administrador</th></tr></thead><tbody>${GT.FUNCOES.map(([k,nome,g,exp]) => {
-    const cab = g !== grupo ? `<tr class="sx-pg"><td colspan="5">${esc(grupo = g)}</td></tr>` : "";
-    const cx = n => `<td><label class="sx-sw2"><input type="checkbox" data-nivel="${n}" data-func="${k}"${GT.perms[n] && GT.perms[n][k] ? " checked" : ""} aria-label="${esc(nome)} · ${GT.NIVEIS[n]}"><span aria-hidden="true"></span></label></td>`;
-    // Unidade nunca abre o painel (entra direto na Área do Cliente): coluna fixa em "—"
-    return cab + `<tr><td><b>${esc(nome)}</b><span class="sx-sub">${esc(exp)}</span></td><td><span class="flat">—</span></td>${cx("tecnico")}${cx("supervisor")}<td><span class="sx-okt" title="Administrador pode tudo">✓</span></td></tr>`; }).join("")}
-    <tr class="sx-pg"><td colspan="5">Nível Unidade (fixo)</td></tr><tr><td><b>Área do Cliente</b><span class="sx-sub">Quem tem o nível Unidade entra direto na Área do Cliente da unidade definida no cadastro: faz o pedido e acompanha até o recebimento.</span></td><td><span class="sx-okt">✓</span></td><td><span class="flat">—</span></td><td><span class="flat">—</span></td><td><span class="flat">—</span></td></tr>
-    <tr class="sx-pg"><td colspan="5">Só administrador (fixo)</td></tr>${GT.FUNCOES_ADMIN.map(([n,e]) => `<tr><td><b>${esc(n)}</b><span class="sx-sub">${esc(e)}</span></td><td><span class="flat">—</span></td><td><span class="flat">—</span></td><td><span class="flat">—</span></td><td><span class="sx-okt">✓</span></td></tr>`).join("")}</tbody></table>`;
+  const el = $("#sxPerms"); if(!el) return;
+  const pills = $("#sxPermsNiveis");
+  if(pills) pills.innerHTML = NIVEIS_PERM.map(n => `<button type="button" role="tab" data-nivel-sel="${n}" aria-selected="${n === nivelSel}">${esc(GT.NIVEIS[n])}</button>`).join("");
+  const n = nivelSel, v = f => GT.permNivel(n, f);
+  const cx = (f, travado, aria) => chave(`data-nivel="${n}" data-func="${esc(f)}"`, v(f), travado, aria + " · " + GT.NIVEIS[n]);
+  if(n === "unidade"){
+    // Unidade nunca abre o painel (entra direto na Área do Cliente): nada a ligar aqui
+    el.innerHTML = `<div class="sx-tbl"><table class="sx-perm"><tbody><tr class="sx-pg"><td colspan="2">Nível Unidade (fixo)</td></tr><tr><td><b>Área do Cliente</b><span class="sx-sub">Quem tem o nível Unidade entra direto na Área do Cliente da unidade definida no cadastro: faz o pedido e acompanha até o recebimento. Não abre o painel, o Financeiro nem o Inventário, então as abas não valem para este nível.</span></td><td><span class="sx-okt">✓</span></td></tr></tbody></table></div>` + quadroFixo();
+    return;
+  }
+  const painel = `<div class="sx-tbl"><table class="sx-perm"><thead><tr><th>Painel geral</th><th>Liberado</th></tr></thead><tbody>${funcoesPainel().map(([k,nome,g,exp]) => `<tr><td><b>${esc(nome)}</b><span class="sx-sub">${esc(g)} · ${esc(exp)}</span></td><td>${cx(k, false, nome)}</td></tr>`).join("")}</tbody></table></div>`;
+  const mods = GT.MODULOS.map(m => {
+    const on = v(m.perm), fn = GT.FUNCOES.find(([k]) => k === m.perm);
+    const linhas = m.abas.map(a => {
+      const ver = v(a.k + "_ver");
+      return `<tr><td class="sx-aba"><b>${esc(a.nome)}</b>${a.soAdmin ? '<span class="sx-sub">Começa liberada só para administrador.</span>' : ""}</td><td>${cx(a.k + "_ver", !on, m.nome + " › " + a.nome + " · ver")}</td><td>${a.editar ? cx(a.k + "_editar", !on || !ver, m.nome + " › " + a.nome + " · editar") : '<span class="flat">—</span>'}</td></tr>`;
+    }).join("");
+    return `<div class="sx-tbl"><table class="sx-perm"><thead><tr><th>${esc(m.nome)}</th><th>Ver</th><th>Editar</th></tr></thead><tbody><tr class="sx-mod"><td>Módulo inteiro<span class="sx-sub">${esc(fn ? fn[3] : "")} Desligado, o módulo some do menu com todas as abas.</span></td><td colspan="2">${cx(m.perm, false, m.nome + " · módulo inteiro")}</td></tr>${linhas}</tbody></table></div>`;
+  }).join("");
+  el.innerHTML = painel + mods + quadroFixo();
+}
+
+/* ---------- Acessos de uma pessoa (pop-up, só administrador) ---------- */
+let acessoU = null, acessoP = {};
+async function abrirAcessos(u){
+  acessoU = u; acessoP = {};
+  $("#sxAcessosSub").textContent = `${u.nome} · ${GT.PERFIL_TXT[u.perfil] || u.perfil}`;
+  $("#sxAcessosCorpo").innerHTML = '<p class="sx-sub">Carregando…</p>';
+  $("#sxAcessosMsg").textContent = "";
+  $("#sxAcessos").hidden = false;
+  try { acessoP = (await N().acessosPessoa(u.uid)) || {}; }
+  catch(err){ $("#sxAcessosCorpo").innerHTML = `<p class="sx-av">${esc(N().msgErro(err))}</p>`; return; }
+  pintarAcessos();
+  const x = $("#sxAcessosX"); if(x) x.focus();
+}
+function fecharAcessos(){ $("#sxAcessos").hidden = true; acessoU = null; }
+function pintarAcessos(){
+  const u = acessoU; if(!u) return; const n = u.perfil;
+  const sel = (f, aria) => {
+    const v = acessoP[f] || "", doNivel = GT.permNivel(n, f) ? "Liberado" : "Bloqueado";
+    return `<select data-func="${esc(f)}" aria-label="${esc(aria)}"><option value=""${!v ? " selected" : ""}>Seguir o nível (${doNivel})</option><option value="liberar"${v === "liberar" ? " selected" : ""}>Liberar</option><option value="bloquear"${v === "bloquear" ? " selected" : ""}>Bloquear</option></select>`;
+  };
+  // O que vale de fato (módulo e "ver" entram na conta)
+  const fica = f => GT.podeComo(n, acessoP, f) ? '<span class="sx-fica sim">✓ pode</span>' : '<span class="sx-fica">não pode</span>';
+  const painel = `<div class="sx-tbl"><table class="sx-perm"><thead><tr><th>Painel geral</th><th>Acesso</th><th>Fica</th></tr></thead><tbody>${funcoesPainel().map(([k,nome]) => `<tr><td><b>${esc(nome)}</b></td><td>${sel(k, nome)}</td><td>${fica(k)}</td></tr>`).join("")}</tbody></table></div>`;
+  const mods = GT.MODULOS.map(m => `<div class="sx-tbl"><table class="sx-perm"><thead><tr><th>${esc(m.nome)}</th><th>Ver</th><th>Editar</th></tr></thead><tbody><tr class="sx-mod"><td>Módulo inteiro</td><td colspan="2">${sel(m.perm, m.nome + " · módulo inteiro")} ${fica(m.perm)}</td></tr>${m.abas.map(a => `<tr><td class="sx-aba"><b>${esc(a.nome)}</b></td><td>${sel(a.k + "_ver", m.nome + " › " + a.nome + " · ver")} ${fica(a.k + "_ver")}</td><td>${a.editar ? sel(a.k + "_editar", m.nome + " › " + a.nome + " · editar") + " " + fica(a.k + "_editar") : '<span class="flat">—</span>'}</td></tr>`).join("")}</tbody></table></div>`).join("");
+  $("#sxAcessosCorpo").innerHTML = painel + mods;
 }
 
 let montado = false;
@@ -164,15 +223,35 @@ GT.montarUsuarios = () => {
   }
   if(souAdmin()){
     GT.tabelaPerms = tabelaPerms;
+    $("#sxPermsNiveis").addEventListener("click", e => { const b = e.target.closest("[data-nivel-sel]"); if(!b) return; nivelSel = b.dataset.nivelSel; tabelaPerms(); });
     $("#sxPerms").addEventListener("change", async e => {
       const c = e.target; if(!c.dataset.func) return; const msg = $("#sxPermsMsg");
+      const nivel = c.dataset.nivel, func = c.dataset.func;
       c.disabled = true;
-      try { await N().definirPermissao(c.dataset.nivel, c.dataset.func, c.checked);
-        (GT.perms[c.dataset.nivel] = GT.perms[c.dataset.nivel] || {})[c.dataset.func] = c.checked;
-        msg.className = "sx-msg sx-okt"; msg.textContent = "✓ salvo"; setTimeout(() => { msg.textContent = ""; }, 2500); }
-      catch(err){ c.checked = !c.checked; msg.className = "sx-msg sx-av"; msg.textContent = N().msgErro(err); }
-      c.disabled = false;
+      try { await N().definirPermissao(nivel, func, c.checked);
+        (GT.perms[nivel] = GT.perms[nivel] || {})[func] = c.checked;
+        // quem mudou e quando o log já registra; aqui vai de quem e o quê
+        log("Permissão alterada", `Nível ${GT.NIVEIS[nivel]} · ${rotulo(func)}: ${c.checked ? "liberado" : "bloqueado"}`);
+        msg.className = "sx-msg sx-okt"; msg.textContent = "✓ salvo"; setTimeout(() => { msg.textContent = ""; }, 2500);
+        tabelaPerms();   // liga/desliga o que depende desta (abas do módulo, editar da aba)
+      }
+      catch(err){ c.checked = !c.checked; c.disabled = false; msg.className = "sx-msg sx-av"; msg.textContent = N().msgErro(err); }
     });
+    // Pop-up Acessos: cada escolha grava na hora
+    $("#sxAcessosCorpo").addEventListener("change", async e => {
+      const s = e.target; if(!s.dataset.func || !acessoU) return;
+      const u = acessoU, f = s.dataset.func, val = s.value || null, msg = $("#sxAcessosMsg");
+      s.disabled = true;
+      try { await N().definirAcessoPessoa(u.uid, f, val);
+        if(val) acessoP[f] = val; else delete acessoP[f];
+        log("Acesso de usuário alterado", `${u.nome} (${u.email}) · ${rotulo(f)}: ${val === "liberar" ? "Liberar" : val === "bloquear" ? "Bloquear" : "Seguir o nível"}`);
+        msg.className = "sx-msg sx-okt"; msg.textContent = "✓ salvo"; setTimeout(() => { msg.textContent = ""; }, 2500);
+      } catch(err){ msg.className = "sx-msg sx-av"; msg.textContent = N().msgErro(err); }
+      pintarAcessos();
+    });
+    $("#sxAcessosX").onclick = fecharAcessos;
+    $("#sxAcessos").addEventListener("click", e => { if(e.target.id === "sxAcessos") fecharAcessos(); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("#sxAcessos").hidden) fecharAcessos(); });
     $("#sxPermsPad").onclick = async () => {
       if(!confirm("Voltar todas as permissões de Técnico e Supervisor para o padrão?")) return;
       try { await N().salvarPermissoes(GT.PERMS_PADRAO); GT.perms = JSON.parse(JSON.stringify(GT.PERMS_PADRAO)); tabelaPerms(); log("Permissões voltaram ao padrão", ""); }

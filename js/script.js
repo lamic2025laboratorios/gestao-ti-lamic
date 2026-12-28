@@ -79,6 +79,9 @@ const App = {
   },
 
   _secaoDireto(btn) {
+    // Sem permissão não abre, nem chamado direto (o botão já some do menu)
+    if (btn?.dataset?.perm && !App._podeVer(btn.dataset.perm)) return;
+    if (btn?.dataset?.tab === 'tab-home-config' && !App._cfgAbas().length) return;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
@@ -132,11 +135,11 @@ const App = {
   _forcarDashboardModulo(alvo, iframeEl) {
     try {
       const w = iframeEl.contentWindow; if (!w || !w.document) return;
-      if (alvo === 'tab-financeiro' && w.App && typeof w.App.adminTab === 'function') {
-        const btnDash = w.document.querySelector('.nav-item[data-tab="tab-dashboard"]');
-        if (btnDash) w.App.adminTab(btnDash);
-      } else if (alvo === 'tab-inventario' && typeof w.showUnitsView === 'function') {
-        w.showUnitsView();
+      // Abre a primeira aba liberada para a pessoa (normalmente o Dashboard)
+      if (alvo === 'tab-financeiro' && w.App && typeof w.App.abrirAbaInicial === 'function') {
+        w.App.abrirAbaInicial();
+      } else if (alvo === 'tab-inventario' && typeof w.invAbrirAbaInicial === 'function') {
+        w.invAbrirAbaInicial();
       }
     } catch (e) { console.error('[_forcarDashboardModulo] ' + alvo, e); }
   },
@@ -285,6 +288,8 @@ const App = {
     LS.save('adminUser', State.adminUser);
     App._pintarConta(s);
     App.initListeners();
+    // Permissão mudou (tabela do nível ou acessos da pessoa): ajusta na hora
+    if (GT.aoMudarPermissoes && !App._ouvePerms) { App._ouvePerms = true; GT.aoMudarPermissoes.push(() => App._permissoesMudaram()); }
     GT.montarUsuarios?.();
     App._entrarNoSistema();
     App.startIdleWatch();
@@ -625,7 +630,26 @@ const App = {
   // data-perm do menu → função da tabela de permissões
   _PERM_MODULO: { financeiro: 'ver_financeiro', inventario: 'ver_inventario' },
   _ehAdmin() { return !!(GT.sessao && GT.sessao.perfil === 'admin'); },
-  _podeVer(modulo) { return GT.pode(App._PERM_MODULO[modulo] || modulo); },
+  // Módulo aparece com a permissão dele E pelo menos uma aba liberada
+  _podeVer(modulo) {
+    const f = App._PERM_MODULO[modulo] || modulo;
+    if (!GT.pode(f)) return false;
+    const m = (GT.MODULOS || []).find(x => x.perm === f);
+    return !m || m.abas.some(a => GT.pode(a.k + '_ver'));
+  },
+
+  /* O administrador mudou alguma permissão (vale na hora, sem novo login):
+     menu do painel, abas de Configurações e abas dos módulos já abertos. */
+  _permissoesMudaram() {
+    if (!GT.sessao || App._ehTelaUnidade()) return;
+    App.aplicarPermissoes();
+    const abas = App._cfgAbas();
+    document.querySelectorAll('#cfg-tabs button[data-sec]').forEach(b => { b.hidden = !abas.includes(b.dataset.sec); });
+    if (App._cfgSecAtual && !abas.includes(App._cfgSecAtual) && document.getElementById('tab-home-config')?.classList.contains('active')) App.renderConfigAbas?.();
+    [['if-financeiro', w => w.App?.aplicarPermissoesAbas?.()], ['if-inventario', w => w.invAplicarPermissoes?.()]].forEach(([id, fn]) => {
+      try { const w = document.getElementById(id)?.contentWindow; if (w) fn(w); } catch (e) { console.error('[permissões] ' + id, e); }
+    });
+  },
 
   /* Esconde do menu o que o usuário logado não pode ver. O botão marcado com
      data-perm some da sidebar quando a função está desligada — e, se estiver
