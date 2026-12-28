@@ -442,7 +442,12 @@ function iniciarConexaoFirebase() {
   });
 
   // Escuta os Logs de rastreabilidade do inventário
-  DB.listen('itLogs', data => {
+  // Só os últimos LOGS_MAX (pela chave, que cresce com o tempo): o banco guarda
+  // todos, mas a tela não baixa o histórico inteiro a cada abertura.
+  const logsRef = (window._query && window._orderByKey && window._limitToLast)
+    ? window._query(DB.ref('itLogs'), window._orderByKey(), window._limitToLast(LOGS_MAX)) : DB.ref('itLogs');
+  window._onValue(logsRef, s => {
+    const data = s.val();
     // Cada log tem chave própria (ver registrarLog); os antigos continuam nas
     // chaves 0..1999. A ordem vem da data, mais recente primeiro — igual a antes.
     const pares = data ? Object.entries(data).filter(([, l]) => l) : [];
@@ -3094,6 +3099,8 @@ function addWifiRow() { addWifiRowInternal(document.getElementById('wifi-list-co
 function addWifiRowInternal(container, data = {}) {
     const div = document.createElement('div');
     div.className = 'wifi-input-group';
+    // O id da rede continua o mesmo ao salvar: é por ele que a senha (itSenhas) acha a rede
+    if (data.id) div.dataset.wid = data.id;
     div.innerHTML = `
         <button class="btn-remove-row" onclick="this.parentElement.remove()" title="Remover esta Rede">
             <i class="ph ph-trash"></i>
@@ -3163,6 +3170,7 @@ function saveWifi() {
             const ssid = row.querySelector('.wifi-ssid').value;
             if (ssid) {
                 unit.wifis.push({
+                    ...(row.dataset.wid ? { id: row.dataset.wid } : {}),
                     isp: row.querySelector('.wifi-isp').value, plan: row.querySelector('.wifi-plan').value,
                     ssid, pass: row.querySelector('.wifi-pass').value,
                     equip: row.querySelector('.wifi-equip').value, loc: row.querySelector('.wifi-loc').value,
@@ -3584,12 +3592,19 @@ async function exportData() {
         'itCategoriasAcesso'
     ];
 
+    // Cada caminho por si: se o usuário não pode ler um deles (regras do banco),
+    // os outros saem do mesmo jeito.
     const snaps = await Promise.all(
-        paths.map(p => window._get(window._ref(window._db, p)))
+        paths.map(p => window._get(window._ref(window._db, p)).catch(() => null))
     );
 
     const dados = {};
-    paths.forEach((p, i) => { dados[p] = snaps[i].val(); });
+    paths.forEach((p, i) => { dados[p] = snaps[i] ? snaps[i].val() : null; });
+    // Senhas dos guichês (itSenhas): entram no backup só para quem pode vê-las
+    if (typeof window.invSenhasJuntar === 'function') {
+        dados.itInventory = window.invSenhasJuntar('itInventory', dados.itInventory);
+        dados.itSettings  = window.invSenhasJuntar('itSettings',  dados.itSettings);
+    }
 
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
@@ -7427,12 +7442,9 @@ function registrarLog(equipCode, tipo, acao, detalhe, unitId) {
     invLogs.unshift(log);
     _logChaves.unshift(chave);
     DB.set('itLogs/' + chave, log);
-    // Não cresce pra sempre: passou de 2000, apaga os mais antigos
-    while (invLogs.length > LOGS_MAX) {
-        invLogs.pop();
-        const velha = _logChaves.pop();
-        if (velha) DB.remove('itLogs/' + velha);
-    }
+    // O log não é mais apagado sozinho (as regras do banco só deixam o
+    // administrador apagar). A tela guarda só os LOGS_MAX mais recentes.
+    while (invLogs.length > LOGS_MAX) { invLogs.pop(); _logChaves.pop(); }
 }
 
 /* ── Seção de origem de cada log ─────────────────────────────────────────

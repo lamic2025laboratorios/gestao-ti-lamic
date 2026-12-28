@@ -53,9 +53,9 @@ GT.PERMS_PADRAO = {
    Padrão: a aba segue o módulo. Quem tem "Ver o Financeiro" (ou o Inventário)
    continua vendo todas as abas dele, como antes, até o administrador desligar
    alguma. A exceção é soAdmin: a aba começa liberada só para administrador.
-   No banco (database.rules.json) já vale: o módulo do Inventário
-   (ver_inventario) e só administrador mudar permissões e acessos. A
-   conferência de cada aba no banco é o passo seguinte das regras. */
+   O banco (database.rules.json, gerado por ferramentas/gerar_regras.js a
+   partir desta lista) confere o mesmo: áreas, módulos e abas, por nível e
+   por pessoa. */
 GT.MODULOS = [
   {id:"financeiro", nome:"Financeiro", perm:"ver_financeiro", abas:[
     {k:"fin_dashboard",    nome:"Dashboard",     editar:false},
@@ -68,8 +68,23 @@ GT.MODULOS = [
     {k:"inv_acessos",      nome:"Acessos",       editar:true, soAdmin:true},
     {k:"inv_equip",        nome:"Equipamentos",  editar:true},
     {k:"inv_estoque",      nome:"Estoque",       editar:true},
-    {k:"inv_config",       nome:"Configurações", editar:true}]}
+    {k:"inv_config",       nome:"Configurações", editar:true},
+    // Não é aba do menu: mostra (ver) e deixa trocar (editar) as senhas de
+    // Wi-Fi, AnyDesk, PC e RDP dos guichês. Ficam num caminho próprio do banco
+    // (itSenhas), que só quem tem esta permissão lê.
+    {k:"inv_senhas",       nome:"Senhas dos guichês (Wi-Fi, AnyDesk, PC e RDP)", editar:true, semAba:true}]}
 ];
+/* Áreas: para onde a pessoa vai depois do login. Quem tem as duas escolhe ao
+   entrar; quem tem uma só entra direto nela. Tudo do painel (Dashboard,
+   módulos, Configurações) fica dentro da Área do Sistema.
+   Padrão (antes de o administrador mudar): Unidade só Solicitações; Técnico e
+   Supervisor só o Sistema. Administrador tem as duas. */
+GT.AREAS = [
+  ["area_sistema", "Área do Sistema", "Painel de gestão: Dashboard, Financeiro, Inventário e Configurações, conforme o que estiver liberado abaixo."],
+  ["area_solicitacoes", "Área de Solicitações", "Pedir ao TI e acompanhar autorização, envio e recebimento. Os pedidos vão para a unidade do cadastro da pessoa."]
+];
+GT.AREA_PADRAO = {unidade:{area_solicitacoes:true}, tecnico:{area_sistema:true}, supervisor:{area_sistema:true}};
+GT.ehArea = f => f === "area_sistema" || f === "area_solicitacoes";
 // função → {módulo, aba, tipo}: "fin_estoque_editar" → Financeiro, Estoque, editar
 GT.ABA_DE = {};
 GT.MODULOS.forEach(m => m.abas.forEach(a => {
@@ -80,13 +95,29 @@ GT.perms = JSON.parse(JSON.stringify(GT.PERMS_PADRAO));
 // Exceções por pessoa (permissoes_pessoa/<uid>): "liberar" ou "bloquear"; sem valor = segue o nível
 GT.permsPessoa = {};
 GT.sessao = null;
-// O que o NÍVEL dá, sem as exceções da pessoa. Aba sem valor gravado segue o módulo.
+/* O que o NÍVEL dá, sem as exceções da pessoa. Aba sem valor gravado fica
+   liberada (menos soAdmin): ela só vale com o módulo ligado (GT.podeComo), então
+   na prática segue o módulo, como antes. */
 GT.permNivel = (nivel, f) => {
   const t = GT.perms[nivel] || {};
   if(t[f] !== undefined) return !!t[f];
+  if(GT.ehArea(f)) return !!(GT.AREA_PADRAO[nivel] || {})[f];
   const x = GT.ABA_DE[f];
-  if(!x || x.a.soAdmin) return false;
-  return GT.permNivel(nivel, x.m.perm);
+  return !!x && !x.a.soAdmin;
+};
+/* Tabela COMPLETA de um ou mais níveis: toda função, área e aba com o valor
+   gravado. As regras do banco (database.rules.json) leem só o valor gravado
+   (permissoes/<nível>/<função>), sem recalcular os padrões, então a tabela no
+   banco precisa estar sempre completa. "fonte" = tabela a partir da qual
+   calcular (GT.perms atual ou GT.PERMS_PADRAO). */
+GT.todasFuncoes = () => GT.FUNCOES.map(([k]) => k).concat(GT.AREAS.map(([k]) => k), Object.keys(GT.ABA_DE));
+GT.tabelaCompleta = fonte => {
+  const antes = GT.perms; GT.perms = fonte || antes;
+  try {
+    const r = {};
+    ["unidade", "tecnico", "supervisor"].forEach(n => { r[n] = {}; GT.todasFuncoes().forEach(f => { r[n][f] = GT.permNivel(n, f); }); });
+    return r;
+  } finally { GT.perms = antes; }
 };
 // Regra de uma função para um nível + exceções de uma pessoa (sem as travas de módulo)
 const valorDe = (nivel, pessoa, f) => {
@@ -96,9 +127,12 @@ const valorDe = (nivel, pessoa, f) => {
   return GT.permNivel(nivel, f);
 };
 /* Pode? Ordem: administrador (pode tudo) → exceção da pessoa → nível.
-   Aba só vale com o módulo liberado; "editar" só vale com o "ver" da aba. */
+   Tudo o que não é área exige a Área do Sistema; aba só vale com o módulo
+   liberado; "editar" só vale com o "ver" da aba. */
 GT.podeComo = (nivel, pessoa, f) => {
   if(nivel === "admin") return true;
+  if(GT.ehArea(f)) return valorDe(nivel, pessoa, f);
+  if(!valorDe(nivel, pessoa, "area_sistema")) return false;
   const x = GT.ABA_DE[f];
   if(x){
     if(!valorDe(nivel, pessoa, x.m.perm)) return false;
@@ -132,7 +166,8 @@ N.msgErro = e => {
     "auth/invalid-email":"E-mail inválido.", "auth/missing-password":"Digite a senha.", "auth/missing-email":"Digite o e-mail.",
     "auth/email-already-in-use":"Já existe uma conta com este e-mail. Use \"Entrar\" ou \"Esqueci a senha\".",
     "auth/weak-password":"Senha fraca: use pelo menos 6 caracteres.",
-    "auth/too-many-requests":"Muitas tentativas. Aguarde alguns minutos e tente de novo.",
+    "auth/too-many-requests":"O Firebase travou o acesso deste e-mail por excesso de tentativas. Crie uma senha nova em \"Esqueci a senha\" ou aguarde alguns minutos.",
+    "auth/captcha-check-failed":"A verificação \"não sou um robô\" falhou. Tente de novo.",
     "auth/network-request-failed":"Sem conexão com o Firebase. Verifique a internet.",
     "auth/operation-not-allowed":"O login por e-mail e senha não está ativado no Firebase (Authentication > Sign-in method).",
     "auth/configuration-not-found":"O Authentication ainda não foi ativado neste projeto do Firebase (Console › Authentication › Vamos começar › E-mail/senha).",
@@ -151,7 +186,20 @@ N.entrar = async (email, senha, lembrar) => {
   await F().setPersistence(F().auth, lembrar ? F().browserLocalPersistence : F().browserSessionPersistence);
   return F().signInWithEmailAndPassword(F().auth, String(email).trim(), senha);
 };
-N.redefinir = email => F().sendPasswordResetEmail(F().auth, String(email).trim());
+/* E-mail de senha nova (Esqueci a senha e Usuários › Redefinir senha). Depois
+   de criar a senha no link, o botão "Continuar" volta para o sistema com
+   ?senha=nova: o login avisa e libera o bloqueio de tentativas deste e-mail. */
+N.endereco = () => location.origin + location.pathname.replace(/[^/]*$/, "");
+/* O texto do e-mail é o modelo do projeto no Firebase (Authentication ›
+   Templates › Redefinição de senha), em português, com a marca LAMIC. Vai sem
+   idioma no pedido para o Firebase usar esse modelo (idioma padrão do projeto:
+   pt-BR); com idioma, ele pode mandar o texto padrão dele no lugar. */
+N.redefinir = async email => {
+  const e = String(email).trim(), a = F().auth, idioma = a.languageCode;
+  try { a.languageCode = null; } catch(_){}
+  try { return await F().sendPasswordResetEmail(a, e, {url: N.endereco() + "?senha=nova&e=" + encodeURIComponent(e)}); }
+  finally { try { a.languageCode = idioma; } catch(_){} }
+};
 N.sair = () => F().signOut(F().auth);
 N.perfil = uid => ler("usuarios/" + uid);
 /* Cria o perfil de quem se cadastrou. Toda conta nova nasce "Aguardando
@@ -187,7 +235,7 @@ N.criarUsuario = async (nome, email, senha, perfil, unidade) => {
     const a2 = f.getAuth(sec);
     const c = await f.createUserWithEmailAndPassword(a2, String(email).trim(), senha);
     try { await f.updateProfile(c.user, {displayName:nome}); } catch(e){}
-    await window._set(ref("usuarios/" + c.user.uid), {nome:String(nome).trim(), email:c.user.email, perfil, unidade:(perfil === "unidade" && unidade) || null, criado_em:agora(), criado_por:quem()});
+    await window._set(ref("usuarios/" + c.user.uid), {nome:String(nome).trim(), email:c.user.email, perfil, unidade:unidade || null, criado_em:agora(), criado_por:quem()});
     try { await f.signOut(a2); } catch(e){}
     return c.user.uid;
   } finally { try { await f.deleteApp(sec); } catch(e){} }
@@ -200,9 +248,63 @@ N.salvarPermissoes = perms => window._set(ref("permissoes"), perms);
 N.definirPermissao = (nivel, funcao, valor) => window._set(ref("permissoes/" + nivel + "/" + funcao), !!valor);
 // Exceção de uma pessoa: "liberar", "bloquear" ou null (volta a seguir o nível). Só administrador grava.
 N.acessosPessoa = uid => ler("permissoes_pessoa/" + uid);
+N.acessosTodos = () => ler("permissoes_pessoa");   // Permissões › Por pessoa (só administrador lê)
 N.definirAcessoPessoa = (uid, funcao, valor) => window._set(ref("permissoes_pessoa/" + uid + "/" + funcao), valor === "liberar" || valor === "bloquear" ? valor : null);
 // Tabela padrão de permissões, montada como o login a monta (sem nó: padrão; sem supervisor: padrão dele)
 const permsDe = pm => pm ? {unidade:pm.unidade || {}, tecnico:pm.tecnico || {}, supervisor:pm.supervisor || GT.PERMS_PADRAO.supervisor} : JSON.parse(JSON.stringify(GT.PERMS_PADRAO));
+
+/* ══════════ Limite de tentativas de login ══════════
+   Neste aparelho, por e-mail: a partir do 3º erro pede o reCAPTCHA ("não sou
+   um robô") antes de cada nova tentativa; no 5º erro bloqueia o e-mail por
+   completo (nenhuma tentativa, nem com reCAPTCHA) por 24 horas, ou até a
+   pessoa criar uma senha nova pelo link do e-mail. Erros de vários e-mails
+   seguidos também acionam o reCAPTCHA.
+   Do lado do servidor, o próprio Firebase Auth trava o e-mail depois de muitas
+   tentativas (auth/too-many-requests), em qualquer aparelho. */
+const TENT = {chave:"tic_login_tentativas", captcha:3, bloqueio:5, janela:864e5, dur:864e5};
+const tentLer = () => { try { const t = JSON.parse(localStorage.getItem(TENT.chave) || "{}"); return t && typeof t === "object" ? t : {}; } catch(e){ return {}; } };
+const tentGravar = t => { try { localStorage.setItem(TENT.chave, JSON.stringify(t)); } catch(e){} };
+const tentEmail = e => String(e || "").trim().toLowerCase();
+function tentEstado(email){
+  const t = tentLer(), agora = Date.now(), r = (t.e || {})[tentEmail(email)] || {};
+  let erros = r.n || 0, ate = r.bloq || 0;
+  if(ate && agora >= ate){ erros = 0; ate = 0; }                       // bloqueio venceu
+  if(!ate && agora - (r.ts || 0) > TENT.janela) erros = 0;              // erros antigos não contam
+  const total = t.total && agora - t.total.ts <= TENT.janela ? t.total.n : 0;
+  return {erros, ate, total, captcha: erros >= TENT.captcha || total >= TENT.captcha};
+}
+function tentErro(email){
+  const t = tentLer(), agora = Date.now(), k = tentEmail(email), est = tentEstado(email);
+  t.e = t.e || {};
+  const n = est.erros + 1;
+  t.e[k] = {n, ts:agora, bloq: n >= TENT.bloqueio ? agora + TENT.dur : 0};
+  t.total = {n: est.total + 1, ts: agora};
+  tentGravar(t);
+  return tentEstado(email);
+}
+function tentLimpar(email){ const t = tentLer(); if(t.e) delete t.e[tentEmail(email)]; delete t.total; tentGravar(t); }
+const ERRO_SENHA = /auth\/(invalid-credential|wrong-password|user-not-found|invalid-login-credentials|invalid-email)/;
+const quandoTxt = ms => new Date(ms).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+const msgBloqueio = ate => `Acesso bloqueado neste aparelho depois de ${TENT.bloqueio} tentativas erradas. Para liberar agora, clique em "Esqueci a senha" e crie uma senha nova pelo link do e-mail. Sem isso, libera em ${quandoTxt(ate)}.`;
+GT.tentativas = {estado: tentEstado, limpar: tentLimpar};   // para os testes e para o suporte
+
+/* reCAPTCHA do próprio Firebase Auth (o mesmo do login por telefone): não
+   precisa criar chave nem conta à parte, e funciona nos domínios autorizados. */
+let captcha = null, captchaOk = false;
+async function mostrarCaptcha(){
+  const box = $("#auCaptcha"); if(!box || !F().RecaptchaVerifier) return;
+  box.hidden = false; captchaOk = false;
+  if(captcha){ try { captcha.clear(); } catch(e){} captcha = null; }
+  box.querySelectorAll(".au-captcha-alvo").forEach(n => n.remove());
+  const alvo = document.createElement("div"); alvo.className = "au-captcha-alvo"; box.appendChild(alvo);
+  try {
+    captcha = new (F().RecaptchaVerifier)(F().auth, alvo, {size:"normal",
+      callback: () => { captchaOk = true; msg(""); },
+      "expired-callback": () => { captchaOk = false; }});
+    await captcha.render();
+  } catch(e){ console.warn("[GT] reCAPTCHA", e); }
+}
+function esconderCaptcha(){ const box = $("#auCaptcha"); if(box) box.hidden = true; if(captcha){ try { captcha.clear(); } catch(e){} captcha = null; } captchaOk = false; }
 
 /* ══════════ Tela de login ══════════ */
 let resolver; GT.sessaoPronta = new Promise(r => resolver = r);
@@ -271,15 +373,48 @@ async function iniciar(){
   document.querySelectorAll("#auth .au-olho").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); const v = i.type === "password"; i.type = v ? "text" : "password"; b.setAttribute("aria-label", v ? "Esconder senha" : "Mostrar senha"); b.classList.toggle("on", v); });
 
   if(!F() || !F().auth){ mostrarAuth(); tela("entrar"); msg("Não foi possível carregar o login do Firebase. Recarregue a página."); return; }
+  let voltouSenhaNova = null;
+  try {
+    const q = new URLSearchParams(location.search);
+    if(q.get("senha") === "nova"){
+      voltouSenhaNova = q.get("e") || "";
+      tentLimpar(voltouSenhaNova);
+      history.replaceState(null, "", location.pathname + location.hash);
+    }
+  } catch(e){}
   try { F().auth.languageCode = "pt"; } catch(e){}
 
   let cadastrando = null;
   $("#fEntrar").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = f.querySelector("button[type=submit]");
     try { localStorage.setItem("tic_lembrar", lembrar.checked ? "1" : "0"); } catch(_){}
+    const email = f.email.value;
+    const est = tentEstado(email);
+    if(est.ate){ esconderCaptcha(); msg(msgBloqueio(est.ate)); return; }
+    if(est.captcha && !captchaOk){
+      if($("#auCaptcha").hidden || !captcha) await mostrarCaptcha();
+      msg("Por segurança, marque \"Não sou um robô\" e clique em Entrar de novo.");
+      return;
+    }
     ocupado(b, true, "Entrando…"); msg(""); carregando("Entrando...");
-    try { await N.entrar(f.email.value, f.senha.value, lembrar.checked); }
-    catch(err){ fecharCarregando(0); msg(N.msgErro(err)); ocupado(b, false); }
+    try {
+      await N.entrar(email, f.senha.value, lembrar.checked);
+      tentLimpar(email); esconderCaptcha();
+    }
+    catch(err){
+      fecharCarregando(0); ocupado(b, false);
+      const c = String((err && (err.code || err.message)) || "");
+      if(ERRO_SENHA.test(c)){
+        const d = tentErro(email);
+        if(d.ate){ esconderCaptcha(); msg(msgBloqueio(d.ate)); return; }
+        const resta = TENT.bloqueio - d.erros;
+        msg(`E-mail ou senha incorretos. ${resta === 1 ? "Resta 1 tentativa" : "Restam " + resta + " tentativas"} antes do bloqueio.` + (d.captcha ? " Marque \"Não sou um robô\" para tentar de novo." : ""));
+        if(d.captcha) mostrarCaptcha(); else esconderCaptcha();
+      } else {
+        msg(N.msgErro(err));
+        if(captcha) mostrarCaptcha();   // o reCAPTCHA vale uma tentativa só
+      }
+    }
   };
   $("#fCadastro").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = f.querySelector("button[type=submit]");
@@ -294,7 +429,7 @@ async function iniciar(){
   $("#fEsqueci").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = f.querySelector("button[type=submit]");
     ocupado(b, true, "Enviando…");
-    try { await N.redefinir(f.email.value); msg("Pronto. Se o e-mail estiver cadastrado, chega um link para criar uma senha nova (veja também o spam).", true); }
+    try { await N.redefinir(f.email.value); msg("Pronto! Se este e-mail estiver cadastrado, enviamos um link para criar uma senha nova. O link vale por 1 hora; veja também a caixa de spam. Depois de criar a senha, clique em \"Continuar\" para voltar e entrar.", true); }
     catch(err){ msg(N.msgErro(err)); }
     ocupado(b, false);
   };
@@ -306,7 +441,15 @@ async function iniciar(){
   };
 
   N.observar(async user => {
-    if(!user){ if(GT.sessao) location.reload(); mostrarAuth(); tela("entrar"); return; }
+    if(!user){
+      if(GT.sessao) location.reload();
+      mostrarAuth(); tela("entrar");
+      if(voltouSenhaNova !== null){
+        if(voltouSenhaNova) $("#auEmail").value = voltouSenhaNova;
+        msg("Senha nova criada. Entre com ela.", true); voltouSenhaNova = null;
+      }
+      return;
+    }
     if(GT.sessao) return; // já entrou; renovação de token não recarrega nada
     try {
       // durante o cadastro o perfil é criado logo depois do login: espera um pouco
@@ -322,7 +465,13 @@ async function iniciar(){
         // permissões do nível (Configurações › Permissões); se ainda não existem no banco, o administrador grava as padrão
         try { const pm = await N.carregarPermissoes();
           if(pm) GT.perms = permsDe(pm);
-          else if(p.perfil === "admin") await N.salvarPermissoes(GT.PERMS_PADRAO);
+          // O administrador deixa a tabela do banco completa (as regras leem só o
+          // valor gravado): grava o que falta, sem mudar o que já está lá
+          if(p.perfil === "admin"){
+            const cheia = GT.tabelaCompleta(GT.perms), falta = {};
+            Object.keys(cheia).forEach(n => Object.keys(cheia[n]).forEach(f => { if(!pm || !pm[n] || pm[n][f] === undefined) falta[n + "/" + f] = cheia[n][f]; }));
+            if(Object.keys(falta).length){ await window._update(ref("permissoes"), falta); GT.perms = permsDe(await N.carregarPermissoes()); }
+          }
         } catch(e){ console.warn("[GT] permissões padrão", e); }
         // exceções desta pessoa (Usuários › Acessos), já na primeira tela
         try { GT.permsPessoa = (await N.acessosPessoa(user.uid)) || {}; } catch(e){ GT.permsPessoa = {}; }

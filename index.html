@@ -10,11 +10,11 @@
   <script>document.documentElement.classList.add("carregando")</script>
   <script type="module">
     import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction }
+    import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction, query, orderByChild, equalTo, orderByKey, limitToLast }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
     import { getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
              sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
-             browserSessionPersistence, updateProfile }
+             browserSessionPersistence, updateProfile, RecaptchaVerifier }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     const firebaseConfig = {
       apiKey: "AIzaSyDH2gCOq5hbKTzaNVgaAZfKs0MvSTI2QkA",
@@ -30,6 +30,7 @@
     window._db=db; window._ref=ref; window._set=set; window._push=push;
     window._onValue=onValue; window._update=update; window._remove=remove; window._get=get;
     window._runTransaction=runTransaction;
+    window._query=query; window._orderByChild=orderByChild; window._equalTo=equalTo; window._orderByKey=orderByKey; window._limitToLast=limitToLast;
     // Login (Firebase Authentication, e-mail e senha) — usado pelo login.js e usuarios.js
     // Persistência explícita (localStorage / sessionStorage), a MESMA do financeiro.html.
     // Com o getAuth() padrão o Firebase "move" a sessão pro IndexedDB quando outra
@@ -38,7 +39,7 @@
     window._fb = { config: firebaseConfig, auth, initializeApp, deleteApp, getAuth,
                    onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
                    sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
-                   browserSessionPersistence, updateProfile };
+                   browserSessionPersistence, updateProfile, RecaptchaVerifier };
     window._firebaseReady=true;
     document.dispatchEvent(new Event("firebaseReady"));
   </script>
@@ -63,6 +64,7 @@
           <label class="au-lbl" for="auSenha">Senha</label>
           <div class="au-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="auSenha" name="senha" type="password" autocomplete="current-password" placeholder="Sua senha" required><button type="button" class="au-olho" aria-label="Mostrar senha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           <div class="au-linha2"><label class="au-sw"><input type="checkbox" id="auLembrar" checked><span class="au-tr" aria-hidden="true"></span>Lembrar de mim</label><a href="#" data-ir="esqueci">Esqueci a senha</a></div>
+          <div class="au-captcha" id="auCaptcha" hidden><p>Por segurança, confirme:</p></div>
           <p class="au-msg" role="alert"></p>
           <button type="submit" class="au-btn">Entrar</button>
         </form>
@@ -138,13 +140,24 @@
     <img class="unit-login-logo" src="img/LAMIC BRANCA.png" alt="LAMIC" onerror="this.style.display='none'" />
     <div class="unit-login-tagline">Sistema de Atendimento</div>
 
-    <div class="uni-cards uni-cards-1">
-      <button class="uni-card" onclick="App.abrirAreaCliente()">
+    <!-- Escolha da área: aparece para quem tem as duas (App._entrarNoSistema) -->
+    <div class="uni-cards uni-cards-1" id="uni-cards">
+      <button class="uni-card" id="uni-card-sistema" onclick="App.abrirAreaSistema()" hidden>
+        <span class="uni-card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        </span>
+        <span class="uni-card-txt">
+          <strong>Área do Sistema</strong>
+          <small>Dashboard, Financeiro, Inventário e Configurações</small>
+        </span>
+        <svg class="uni-card-seta" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="uni-card" id="uni-card-solicitacoes" onclick="App.abrirAreaCliente()">
         <span class="uni-card-ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
         </span>
         <span class="uni-card-txt">
-          <strong>Área do Cliente</strong>
+          <strong>Área de Solicitações</strong>
           <small>Peça ao TI e acompanhe autorização, envio e recebimento</small>
           <small class="uni-card-unidade" id="uni-minha-unidade">—</small>
         </span>
@@ -152,6 +165,7 @@
       </button>
     </div>
 
+    <p class="uni-sem-area" id="uni-sem-area" hidden>Seu usuário ainda não tem nenhuma área liberada. Fale com o administrador do sistema.</p>
     <div class="unit-login-footer">Laboratório LAMIC · Sistema de Atendimento</div>
   </div>
 </div>
@@ -198,6 +212,10 @@
       </nav>
       <div class="sidebar-account">
         <div class="sb-user-menu hidden" id="sb-user-menu">
+          <button class="sb-user-menu-item" id="sb-trocar-area" onclick="App.trocarArea()" hidden>
+            <svg viewBox="0 0 24 24" fill="none"><path d="M7 16l-4-4 4-4M3 12h14M17 8l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Trocar de área
+          </button>
           <button class="sb-user-menu-item danger" onclick="App.adminLogout()">
             <svg viewBox="0 0 24 24" fill="none"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="2"/></svg>
             Sair do sistema
@@ -282,7 +300,7 @@
 
           <!-- Usuários -->
           <section class="sx-p" id="cfg-sec-usuarios" hidden>
-            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI: entra direto na Área do Cliente da unidade escolhida aqui). Quem se cadastra pela tela de login fica "Aguardando aprovação". O botão <b>Acessos</b> (só administrador) libera ou bloqueia abas para uma pessoa, acima do que o nível dela permite.</p>
+            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI). Por padrão, Unidade entra na <b>Área de Solicitações</b> e os outros níveis na <b>Área do Sistema</b>; o administrador muda isso em Permissões, por nível ou por pessoa. A coluna Unidade é para onde vão os pedidos de quem tem a Área de Solicitações. Quem se cadastra pela tela de login fica "Aguardando aprovação". O botão <b>Acessos</b> (só administrador) libera ou bloqueia áreas e abas para uma pessoa, acima do que o nível dela permite.</p>
             <p class="sx-av" id="sxPendTxt"></p>
             <div class="sx-tbl" id="sxUsuarios"></div>
             <div class="sx-box" id="sxNovoBox" hidden><h3>Cadastrar usuário</h3>
@@ -299,7 +317,7 @@
 
           <!-- Permissões (só administrador) -->
           <section class="sx-p" id="cfg-sec-permissoes" hidden>
-            <p class="sx-sub">Escolha o nível e marque o que ele pode fazer. O <b>Administrador</b> pode tudo, sempre. A mudança é gravada na hora e já vale para quem está usando o sistema. Para uma pessoa só, use <b>Usuários › Acessos</b>: a escolha da pessoa vale mais que a do nível.</p>
+            <p class="sx-sub">Escolha o nível e marque o que ele pode fazer, começando pelas <b>áreas</b>: quem tem a Área do Sistema e a de Solicitações escolhe ao entrar; quem tem uma só entra direto nela. O <b>Administrador</b> pode tudo, sempre. A mudança é gravada na hora e já vale para quem está usando o sistema. Em <b>Por pessoa</b>, cada usuário aparece com as áreas, a unidade dos pedidos e o botão <b>Acessos</b>: a escolha da pessoa vale mais que a do nível.</p>
             <div class="sx-tabs" role="tablist" id="sxPermsNiveis"></div>
             <div id="sxPerms"></div>
             <div class="sx-acts"><button type="button" class="sx-b2" id="sxPermsPad">Voltar às permissões padrão</button><span id="sxPermsMsg" class="sx-msg"></span></div>

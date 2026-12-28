@@ -1,0 +1,191 @@
+// Uso: node ferramentas/gerar_regras.js  → regrava database.rules.json (não publica).
+// Publicar é outro passo, com backup antes (regras do projeto: CLAUDE.md).
+// Gera database.rules.json a partir de pedaços legíveis.
+// Modelo de permissões lido do próprio js/login.js (GT.FUNCOES, GT.MODULOS, GT.AREAS),
+// para as regras nunca ficarem diferentes do que a tela mostra.
+//
+// Ordem de decisão (igual ao GT.podeComo do login.js):
+//   administrador (pode tudo) → exceção da pessoa (permissoes_pessoa/<uid>/<f>:
+//   liberar/bloquear) → valor do nível (permissoes/<nível>/<f>).
+// A tabela permissoes fica sempre COMPLETA no banco (o login do administrador
+// completa o que faltar), então aqui só se lê o valor gravado: o que não está
+// gravado é NÃO (fecha por padrão).
+// Tudo, menos as duas áreas, exige a Área do Sistema; aba exige o módulo;
+// "editar" exige o "ver" da aba. Caminho não listado: só administrador.
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const PROJ = process.env.PROJ || path.join(__dirname, '..');
+const login = fs.readFileSync(path.join(PROJ, 'js/login.js'), 'utf8');
+const ini = login.indexOf('/* ---------- hierarquia'), fim = login.indexOf('GT.perms = JSON.parse');
+if (ini < 0 || fim < 0) throw new Error('não achei o modelo de permissões no login.js');
+const GT = {}; vm.runInNewContext(login.slice(ini, fim), { GT });
+
+const PERF = "root.child('usuarios/' + auth.uid + '/perfil')";
+const MEU = PERF + '.val()';
+const ADMIN = `${MEU} === 'admin'`;
+const NIV = `${PERF}.isString() && ${MEU}.matches(/^(supervisor|tecnico|unidade)$/)`;
+// Logado e com perfil que abre o sistema (pendente e bloqueado não)
+const LIB = `auth != null && ${PERF}.isString() && ${MEU}.matches(/^(admin|supervisor|tecnico|unidade)$/)`;
+const ADM = `auth != null && ${ADMIN}`;
+const MINHA_UNI = "root.child('usuarios/' + auth.uid + '/unidade').val()";
+
+const conhecidas = new Set(GT.FUNCOES.map(([k]) => k).concat(GT.AREAS.map(([k]) => k), Object.keys(GT.ABA_DE)));
+const pess = f => `root.child('permissoes_pessoa/' + auth.uid + '/${f}').val()`;
+// Valor de uma função para a pessoa logada (sem as travas): pessoa → nível
+const VD = f => {
+  if (!conhecidas.has(f)) throw new Error('função desconhecida: ' + f);
+  return `(${pess(f)} === 'liberar' || (${pess(f)} !== 'bloquear' && root.child('permissoes/' + ${MEU} + '/${f}').val() === true))`;
+};
+// O que precisa ser verdade para poder f (GT.podeComo)
+function req(f) {
+  if (GT.ehArea(f)) return [f];
+  const r = ['area_sistema'], x = GT.ABA_DE[f];
+  if (x) { r.push(x.m.perm); if (x.tipo === 'editar') r.push(x.a.k + '_ver'); }
+  r.push(f);
+  return [...new Set(r)];
+}
+// Pode qualquer uma das funções? Administrador sempre. O que é comum a todas
+// (área, módulo) entra uma vez só, para a regra não crescer à toa.
+function POD(...fs_) {
+  const rs = fs_.map(req);
+  const comum = rs[0].filter(k => rs.every(r => r.includes(k)));
+  const resto = rs.map(r => r.filter(k => !comum.includes(k)));
+  const partes = comum.map(VD);
+  if (!resto.some(r => !r.length)) partes.push('(' + resto.map(r => '(' + r.map(VD).join(' && ') + ')').join(' || ') + ')');
+  return `(auth != null && (${ADMIN} || (${NIV} && ${partes.join(' && ')})))`;
+}
+// Área de Solicitações, com unidade no cadastro
+const SOL = `(auth != null && (${ADMIN} || (${NIV} && ${VD('area_solicitacoes')})) && root.child('usuarios/' + auth.uid + '/unidade').isString())`;
+// Agente dos PCs: entra com a conta cujo e-mail está em itAgenteConta/email
+const AG = "auth != null && auth.token.email === root.child('itAgenteConta/email').val()";
+
+// ---- grupos de permissão (cada nó usa um) ----
+const SIS = POD('area_sistema');
+const FINR = POD('ver_financeiro');
+const FINW = POD('fin_solicitacoes_editar', 'fin_estoque_editar', 'fin_calendario_editar');
+const FINW_CFG = POD('fin_solicitacoes_editar', 'fin_estoque_editar', 'fin_calendario_editar', 'fin_config_editar');
+const FINCFG = POD('fin_config_editar');
+const CAD = POD('editar_cadastros', 'fin_config_editar');
+const INVR = POD('ver_inventario');
+const INVW = POD('inv_dashboard_editar', 'inv_equip_editar', 'inv_estoque_editar', 'inv_config_editar');
+
+// ---- usuários (cadastro, aprovação, bloqueio) ----
+const ALVO = "data.child('perfil').val()", NOVO = "newData.child('perfil').val()";
+// Cadastro novo pela própria pessoa: só nasce pendente, sem unidade
+const SELF = `auth != null && auth.uid === $uid && !data.exists() && ${NOVO} === 'pendente' && !newData.child('unidade').exists() && !newData.child('perfil_antes').exists()`;
+const CRIAR = `!data.exists() && ${POD('usuarios_criar')}`;
+const APAGAR = `data.exists() && !newData.exists() && ((${ALVO} === 'unidade' && ${POD('usuarios_apagar_unidade')}) || (${ALVO} === 'tecnico' && ${POD('usuarios_apagar_tecnico')}) || (${ALVO} === 'supervisor' && ${POD('usuarios_apagar_supervisor')}) || ((${ALVO} === 'pendente' || ${ALVO} === 'bloqueado') && ${POD('usuarios_aprovar')}))`;
+const EDITAR = `data.exists() && newData.exists() && (((${NOVO} === 'bloqueado' || ${ALVO} === 'bloqueado') && ${POD('usuarios_bloquear')}) || (${NOVO} !== 'bloqueado' && ${POD('usuarios_aprovar')}))`;
+// Conta de outra pessoa: administrador faz tudo; os outros níveis só com a
+// permissão e nunca em administrador (nem dando o nível Administrador)
+const OUTRO = `auth != null && auth.uid !== $uid && (${ADMIN} || (${ALVO} !== 'admin' && ${NOVO} !== 'admin' && (${CRIAR} || ${APAGAR} || ${EDITAR})))`;
+
+// Senha guardada dentro do inventário/Template: proibida (vai para itSenhas)
+const SEM_SENHA = { '.validate': 'false' };
+const SENHAS_PC = { access_any_pass: SEM_SENHA, access_pc_pass: SEM_SENHA, access_rdp_pass: SEM_SENHA };
+// Log: só acrescenta. Regravar a mesma chave só com o mesmo registro (duas
+// abas gravando o mesmo alerta). Apagar: só administrador (no nó de cima).
+const MESMO = campos => campos.map(c => `newData.child('${c}').val() === data.child('${c}').val()`).join(' && ');
+const leituraEscrita = (r, w) => ({ '.read': r, '.write': w });
+
+const regras = {
+  rules: {
+    usuarios: {
+      '.read': `${ADM} || ${POD('usuarios_ver')}`,
+      '$uid': {
+        '.read': 'auth != null && auth.uid === $uid',
+        '.write': `(${SELF}) || (${OUTRO})`,
+        '.validate': "newData.hasChild('perfil')",
+        perfil: { '.validate': "newData.isString() && newData.val().matches(/^(pendente|unidade|tecnico|supervisor|admin|bloqueado)$/)" }
+      }
+    },
+    // Tabela por nível: todo mundo lê (cada um calcula o que pode); só o administrador muda
+    permissoes: { '.read': LIB, '.write': ADM,
+      '$nivel': { '.validate': "$nivel.matches(/^(unidade|tecnico|supervisor)$/)",
+        '$func': { '.validate': "$func.matches(/^[a-z_]{3,40}$/) && newData.isBoolean()" } } },
+    // Exceções por pessoa: a pessoa lê só as dela; só o administrador muda
+    permissoes_pessoa: {
+      '.read': ADM, '.write': ADM,
+      '$uid': {
+        '.read': 'auth != null && auth.uid === $uid',
+        '$func': { '.validate': "$func.matches(/^[a-z_]{3,40}$/) && newData.isString() && newData.val().matches(/^(liberar|bloquear)$/)" }
+      }
+    },
+
+    // ---- Cadastros comuns: as duas áreas leem ----
+    units: leituraEscrita(LIB, CAD),
+    unitSetores: { '.read': LIB, '.write': CAD,
+      // Unidade sem setor ganha "Própria Unidade" na 1ª abertura (qualquer área)
+      '$u': { padrao: { '.write': `${LIB} && !data.exists() && newData.val() === 'Própria Unidade' && root.child('units/' + $u).exists()` } } },
+    groups: leituraEscrita(LIB, FINCFG),
+    groupMeta: leituraEscrita(LIB, FINCFG),
+    subOpts: leituraEscrita(LIB, FINCFG),
+    subgroups: leituraEscrita(LIB, FINCFG),
+
+    // ---- Financeiro ----
+    requests: {
+      // Painel: quem vê o Financeiro. Área de Solicitações: só os pedidos da
+      // própria unidade (consulta por unitId; a lista inteira é recusada)
+      '.read': `${FINR} || (${SOL} && query.orderByChild === 'unitId' && query.equalTo === ${MINHA_UNI})`,
+      '.write': FINW,
+      '.indexOn': ['unitId'],
+      '$id': {
+        // Solicitações: só cria pedido novo, da própria unidade, em nome próprio
+        '.write': `${SOL} && !data.exists() && newData.child('unitId').val() === ${MINHA_UNI} && newData.child('status').val() === 'Solicitado' && newData.child('solicitanteUid').val() === auth.uid`,
+        // ...e confirma o recebimento de pedido da própria unidade
+        recebidoAt: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()` },
+        recebidoPor: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()` },
+        recebidoPorUid: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.val() === auth.uid` }
+      }
+    },
+    meta: { '.read': FINR, '.write': FINW,
+      // Número sequencial dos pedidos (SL-n): a Área de Solicitações só avança o contador
+      lastSeq: { '.read': SOL, '.write': `${SOL} && newData.isNumber() && ((!data.exists() && newData.val() >= 1 && newData.val() <= 50) || (data.exists() && newData.val() > data.val() && newData.val() <= data.val() + 50))` } },
+    compras: leituraEscrita(FINR, FINW),
+    estoque: leituraEscrita(FINR, FINW),
+    estoqueMov: leituraEscrita(FINR, FINW),
+    suppliers: leituraEscrita(FINR, FINW_CFG),
+    config: leituraEscrita(FINR, FINW_CFG),
+    metas: leituraEscrita(FINR, FINW_CFG),
+    // Log de atividade: todos acrescentam; lê quem tem a Área do Sistema; só o administrador apaga
+    activityLog: { '.read': SIS, '.write': ADM, '$id': { '.write': `${LIB} && !data.exists() && newData.exists()` } },
+
+    // ---- Inventário ----
+    itInventory: { '.read': INVR, '.write': INVW,
+      '$u': { wifi_pass: SEM_SENHA, computers: { '$c': SENHAS_PC }, wifis: { '$w': { pass: SEM_SENHA } } } },
+    itSettings: { '.read': INVR, '.write': INVW, compPresets: { '$p': SENHAS_PC } },
+    // Senhas dos guichês (Wi-Fi, AnyDesk, PC, RDP e as dos Templates)
+    itSenhas: leituraEscrita(POD('inv_senhas_ver'), POD('inv_senhas_editar')),
+    itEquipamentos: leituraEscrita(INVR, INVW),
+    itCategoriasEquip: leituraEscrita(INVR, INVW),
+    itFabricantes: leituraEscrita(INVR, INVW),
+    itFornecedores: leituraEscrita(INVR, INVW),
+    itTiposEquip: leituraEscrita(INVR, INVW),
+    itConvenios: leituraEscrita(INVR, INVW),
+    // Aba Acessos (senhas de sistemas): começa só para administrador
+    itAccesses: leituraEscrita(POD('inv_acessos_ver'), POD('inv_acessos_editar')),
+    itCategoriasAcesso: leituraEscrita(INVR, POD('inv_acessos_editar', 'inv_config_editar')),
+    // Chave de assinatura das ações (cifrada com a senha da unidade)
+    itAcoesChaves: leituraEscrita(INVR, POD('inv_dashboard_editar')),
+    // Conta do agente: quem instala o agente (editar o Dashboard) baixa; só o administrador troca
+    itAgenteConta: leituraEscrita(POD('inv_dashboard_editar'), ADM),
+    itAgente: { '.read': INVR, '.write': INVW, '$pc': { '.read': AG, '.write': AG } },
+    itAgenteHist: { '.read': INVR, '.write': INVW, '$pc': { '.write': AG } },
+    itAgenteCmd: {
+      '.read': INVR, '.write': INVW,
+      // O agente só responde ou limpa ações que já existem; criar ação é do sistema (e vai assinada)
+      '$pc': { '.read': AG, '.indexOn': ['status'], '$id': { '.write': `${AG} && data.exists()` } }
+    },
+    itAgenteScript: { '.read': `(${INVR}) || (${AG})`, '.write': INVW },
+    itLogs: { '.read': INVR, '.write': ADM,
+      '$k': { '.write': `((${INVR}) && newData.exists() && (!data.exists() || (${MESMO(['acao', 'equipCode', 'user'])}))) || (${AG} && !data.exists() && newData.child('user').val() === 'agente')` } },
+    itAlertasLog: { '.read': INVR, '.write': ADM,
+      '$pc': { '$k': { '.write': `(${INVR}) && newData.exists() && (!data.exists() || (${MESMO(['id', 'estado'])}))` } } },
+
+    // Qualquer outro caminho (inclusive os antigos sem uso): só administrador
+    '$outro': { '.read': ADM, '.write': ADM }
+  }
+};
+const saida = process.argv[2] || path.join(PROJ, 'database.rules.json');
+const txt = JSON.stringify(regras, null, 2) + '\n';
+fs.writeFileSync(saida, txt);
+console.log('gravado', saida, (txt.length / 1024).toFixed(1), 'KB (limite 256 KB)');

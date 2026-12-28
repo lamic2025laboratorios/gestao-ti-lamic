@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction }
+    import { getDatabase, ref, set, push, onValue, update, remove, get, runTransaction, query, orderByChild, equalTo }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
     import { initializeAuth, browserLocalPersistence, browserSessionPersistence, onAuthStateChanged, signOut }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -44,6 +44,8 @@
       window._onValue=onValue; window._update=update; window._remove=remove; window._get=get;
       window._runTransaction=runTransaction;
     }
+    // Área de Solicitações: lê só os pedidos da própria unidade (as regras do banco exigem esse filtro)
+    window._query=query; window._orderByChild=orderByChild; window._equalTo=equalTo;
     // Mesma conta do login da casca (Firebase Auth): identifica o solicitante na Área do Cliente
     // Só na Área do Cliente (página aberta fora do iframe). Dentro do iframe do painel
     // o Auth NÃO é iniciado: abrir um segundo Auth na mesma aba fazia o Firebase mexer
@@ -63,7 +65,7 @@
      Este arquivo e um modulo: so o painel de solicitacao da unidade
      e o portal financeiro. -->
 
-<!-- ══ ÁREA DO CLIENTE — o solicitante faz o pedido e acompanha cada etapa ══
+<!-- ══ ÁREA DE SOLICITAÇÕES (antiga Área do Cliente) — o solicitante faz o pedido e acompanha cada etapa ══
      Solicitado → Aguardando autorização → Autorizado / Negado → Enviado → Recebido.
      "Recebido" é o próprio solicitante quem confirma (App.confirmarRecebimento). -->
 <div id="screen-request" class="screen ac">
@@ -71,7 +73,7 @@
     <div class="ac-in ac-top-in">
       <div class="ac-brand">
         <span class="ac-ico" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <div><b>Área do Cliente</b><small>Gestão TI · LAMIC</small></div>
+        <div><b>Área de Solicitações</b><small>Gestão TI · LAMIC</small></div>
       </div>
       <div class="ac-top-dir">
         <!-- Unidade vem do cadastro do usuário (Configurações › Usuários): só exibe -->
@@ -83,9 +85,10 @@
           <span class="ac-av" id="ac-av" aria-hidden="true">?</span>
           <span class="ac-user-tx"><b id="ac-nome">—</b><small id="ac-email"></small></span>
         </div>
-        <button type="button" class="ac-voltar" onclick="App.backToUnits()" title="Voltar ao menu" aria-label="Voltar ao menu">
+        <!-- Só para quem também tem a Área do Sistema (as duas áreas) -->
+        <button type="button" class="ac-voltar" id="ac-trocar-area" onclick="App.backToUnits()" title="Trocar de área" aria-label="Trocar de área" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-          <span>Menu</span>
+          <span>Trocar de área</span>
         </button>
         <button type="button" class="ac-sair" onclick="App.adminLogout()" title="Sair do sistema" aria-label="Sair do sistema">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
@@ -111,7 +114,7 @@
   </section>
 
   <div class="ac-in ac-corpo">
-    <nav class="ac-tabs" role="tablist" aria-label="Área do Cliente">
+    <nav class="ac-tabs" role="tablist" aria-label="Área de Solicitações">
       <button type="button" role="tab" data-ac="nova" aria-selected="true" onclick="App.clienteAba('nova')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         Nova solicitação

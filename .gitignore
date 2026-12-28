@@ -1,2 +1,41 @@
-# Backups de dados do Firebase: têm senhas (usuários, acessos, Wi-Fi) — nunca vão pro git
+# O site é publicado a partir deste repositório (GitHub Pages): tudo que entra
+# no git fica público. Nada de dados do banco, senha, chave ou log aqui.
+
+# Backups e exportações de dados do Firebase: têm senhas (usuários, acessos, Wi-Fi)
 backup/
+dados/
+lamicdadosti*.json
+*-rtdb-export.json
+Backup_Inventario_TI_*.json
+backup-ti-compras-*.json
+regras_antes_*.json
+
+# Relatórios baixados do sistema (logs com nomes e ações das pessoas)
+logs-*.csv
+logs-*.pdf
+
+# Conta e sessão do agente dos PCs, chaves e segredos
+conta-agente.txt
+chave-publica.txt
+sessao.json
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+serviceAccount*.json
+*firebase-adminsdk*.json
+
+# Firebase CLI e emulador
+.firebase/
+.firebaserc
+*.log
+firebase-debug*.log
+database-debug*.log
+ui-debug*.log
+
+# Configurações locais (do computador, não do projeto)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
