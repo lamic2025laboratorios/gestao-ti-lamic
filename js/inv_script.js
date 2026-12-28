@@ -627,11 +627,11 @@ function renderDashboardCards() {
     const convs = _conveniosOrdenados().filter(c => s.porConvenio[c.key]);
     // Card de periférico: o card inteiro é o botão que abre o relatório
     const tile = (tipo, icone, rotulo, valor, dica, extra = '') => `
-        <button type="button" class="dash-tile${extra}" onclick="openReport('${tipo}')" aria-label="${rotulo}: ${valor}. ${dica}">
-            <span class="dash-tile-ico"><i class="ph ${icone}" aria-hidden="true"></i></span>
-            <span class="dash-tile-num">${valor}</span>
-            <span class="dash-tile-rot">${rotulo}</span>
-            <span class="dash-tile-link">${dica}<i class="ph ph-arrow-right" aria-hidden="true"></i></span>
+        <button type="button" class="dash-tile${escHTML(extra)}" onclick="openReport('${escJSAttr(tipo)}')" aria-label="${escHTML(rotulo)}: ${escHTML(valor)}. ${escHTML(dica)}">
+            <span class="dash-tile-ico"><i class="ph ${escHTML(icone)}" aria-hidden="true"></i></span>
+            <span class="dash-tile-num">${escHTML(valor)}</span>
+            <span class="dash-tile-rot">${escHTML(rotulo)}</span>
+            <span class="dash-tile-link">${escHTML(dica)}<i class="ph ph-arrow-right" aria-hidden="true"></i></span>
         </button>`;
 
     dashContainer.innerHTML = `
@@ -641,21 +641,21 @@ function renderDashboardCards() {
                     <span class="dash-ico"><i class="ph ph-desktop" aria-hidden="true"></i></span>
                     <span class="dash-label">Total de equipamentos</span>
                 </span>
-                <span class="dash-valor"><strong>${s.totalDevices}</strong></span>
+                <span class="dash-valor"><strong>${escHTML(s.totalDevices)}</strong></span>
                 <ul class="dash-tipos">
-                    <li title="Desktops"><i class="ph ph-desktop-tower" aria-hidden="true"></i>Desktop <b>${s.desktop}</b></li>
-                    <li title="Notebooks"><i class="ph ph-laptop" aria-hidden="true"></i>Notebook <b>${s.notebook}</b></li>
-                    <li title="All In One"><i class="ph ph-monitor" aria-hidden="true"></i>All in One <b>${s.aio}</b></li>
+                    <li title="Desktops"><i class="ph ph-desktop-tower" aria-hidden="true"></i>Desktop <b>${escHTML(s.desktop)}</b></li>
+                    <li title="Notebooks"><i class="ph ph-laptop" aria-hidden="true"></i>Notebook <b>${escHTML(s.notebook)}</b></li>
+                    <li title="All In One"><i class="ph ph-monitor" aria-hidden="true"></i>All in One <b>${escHTML(s.aio)}</b></li>
                 </ul>
-                <span class="dash-barra" role="img" aria-label="Status: ${s.statusAtivo} ativo, ${s.statusManutencao} em manutenção, ${s.statusInativo} inativo">
+                <span class="dash-barra" role="img" aria-label="Status: ${escHTML(s.statusAtivo)} ativo, ${escHTML(s.statusManutencao)} em manutenção, ${escHTML(s.statusInativo)} inativo">
                     <span class="dash-barra-ok"    style="width:${pct(s.statusAtivo, totStatus)}%"></span>
                     <span class="dash-barra-aviso" style="width:${pct(s.statusManutencao, totStatus)}%"></span>
                     <span class="dash-barra-ruim"  style="width:${pct(s.statusInativo, totStatus)}%"></span>
                 </span>
                 <ul class="dash-legenda">
-                    <li><span class="dash-bola dot-ativo"></span>Ativo <b>${s.statusAtivo}</b></li>
-                    <li><span class="dash-bola dot-manut"></span>Manutenção <b>${s.statusManutencao}</b></li>
-                    <li><span class="dash-bola dot-inativo"></span>Inativo <b>${s.statusInativo}</b></li>
+                    <li><span class="dash-bola dot-ativo"></span>Ativo <b>${escHTML(s.statusAtivo)}</b></li>
+                    <li><span class="dash-bola dot-manut"></span>Manutenção <b>${escHTML(s.statusManutencao)}</b></li>
+                    <li><span class="dash-bola dot-inativo"></span>Inativo <b>${escHTML(s.statusInativo)}</b></li>
                 </ul>
             </article>
 
@@ -665,7 +665,7 @@ function renderDashboardCards() {
                     <span class="dash-label">Autorizações de convênio</span>
                 </span>
                 ${convs.length
-                    ? `<ul class="dash-conv-linha">${convs.map(c => `<li title="${_uvEsc(c.nome)}"><span class="dash-conv-bola" style="background:${_uvEsc(c.cor || '#334155')}"></span><span class="dash-conv-nome">${_uvEsc(c.nome)}</span><b>${s.porConvenio[c.key]}</b></li>`).join('')}</ul>
+                    ? `<ul class="dash-conv-linha">${convs.map(c => `<li title="${_uvEsc(c.nome)}"><span class="dash-conv-bola" style="background:${_uvEsc(c.cor || '#334155')}"></span><span class="dash-conv-nome">${_uvEsc(c.nome)}</span><b>${escHTML(s.porConvenio[c.key])}</b></li>`).join('')}</ul>
                        <p class="dash-nota">Guichês que autorizam cada convênio</p>`
                     : '<p class="dash-vazio">Nenhuma autorização de convênio cadastrada</p>'}
             </article>
@@ -675,7 +675,7 @@ function renderDashboardCards() {
                     <span class="dash-ico"><i class="ph ph-key" aria-hidden="true"></i></span>
                     <span class="dash-label">Gestão de licenças Windows</span>
                 </span>
-                <span class="dash-valor"><strong>${totalLicenses}</strong><span>licenças ativas</span></span>
+                <span class="dash-valor"><strong>${escHTML(totalLicenses)}</strong><span>licenças ativas</span></span>
                 <span class="dash-barra" role="img" aria-label="Windows: ${winOriginal} genuíno, ${winPirata} não genuíno">
                     <span class="dash-barra-ok"   style="width:${pct(winOriginal, totWin)}%"></span>
                     <span class="dash-barra-ruim" style="width:${pct(winPirata, totWin)}%"></span>
@@ -791,9 +791,9 @@ function openInlineForm(type, index = null) {
             document.getElementById('inl-pc-orig-unitid').value = t.unitId;
             document.getElementById('inl-pc-orig-compid').value = t.compId;
             const localAtual = document.getElementById('inl-pc-local-atual');
-            if (localAtual) localAtual.innerHTML = `Localização atual: <strong style="color:var(--blue);">${t.compName || ''} · ${t.unitName || ''}</strong>`;
+            if (localAtual) localAtual.innerHTML = `Localização atual: <strong style="color:var(--blue);">${escHTML(t.compName || '')} · ${escHTML(t.unitName || '')}</strong>`;
             const unitSel = document.getElementById('inl-pc-unit');
-            unitSel.innerHTML = inventoryData.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+            unitSel.innerHTML = inventoryData.map(u => `<option value="${escHTML(u.id)}">${escHTML(u.name)}</option>`).join('');
             unitSel.value = t.unitId;
             _atualizarSelectGuiche();
             const compSel = document.getElementById('inl-pc-compname');
@@ -1515,10 +1515,10 @@ function abrirSeletorHardware() {
     } else {
         list.innerHTML = itens.map(({ p, idx }) => {
             const specs = [p.hw_model, p.hw_cpu, p.hw_ram].filter(Boolean).join(' · ') || 'Sem dados de hardware';
-            const local = (p.unitId && p.compId) ? `<div class="picker-item-sub"><i class="ph ph-map-pin"></i> ${p.unitName} · ${p.compName}</div>` : '';
-            return `<div class="picker-item${String(idx) === currentIdx ? ' picker-item-selected' : ''}" onclick="_escolherHardware(${idx})">
-                <div class="picker-item-head"><i class="ph ph-cube"></i> <strong>${p.serial || p.name}</strong></div>
-                <div class="picker-item-sub">${specs}</div>
+            const local = (p.unitId && p.compId) ? `<div class="picker-item-sub"><i class="ph ph-map-pin"></i> ${escHTML(p.unitName)} · ${escHTML(p.compName)}</div>` : '';
+            return `<div class="picker-item${String(idx) === currentIdx ? ' picker-item-selected' : ''}" onclick="_escolherHardware(${escHTML(idx)})">
+                <div class="picker-item-head"><i class="ph ph-cube"></i> <strong>${escHTML(p.serial || p.name)}</strong></div>
+                <div class="picker-item-sub">${escHTML(specs)}</div>
                 ${local}
             </div>`;
         }).join('');
@@ -1629,8 +1629,8 @@ function _atualizarPreviewHardware() {
     }
     // Três blocos: Hardware, Acessos e Software (bloco sem nada não aparece)
     const bloco = (ico, titulo, linhas) => linhas.length ? `<div class="hw-grupo">
-            <h5><i class="ph ${ico}"></i>${titulo}</h5>
-            ${linhas.map(([l, v]) => `<div class="hw-preview-row"><span>${l}</span><b>${_uvEsc(v)}</b></div>`).join('')}
+            <h5><i class="ph ${escHTML(ico)}"></i>${escHTML(titulo)}</h5>
+            ${linhas.map(([l, v]) => `<div class="hw-preview-row"><span>${escHTML(l)}</span><b>${_uvEsc(v)}</b></div>`).join('')}
         </div>` : '';
     box.innerHTML = `<div class="hw-grupos">
         ${bloco('ph-cpu', 'Hardware', hardware)}
@@ -1786,7 +1786,7 @@ function abrirSeletorPeriferico(type) {
     _perifPickerTipo = type;
     const arrKey = PERIF_ARRAY_KEY[type];
     const currentId = document.getElementById(`picked-${type}-id`).value;
-    document.getElementById('periph-picker-title').innerHTML = `<i class="ph ${TIPO_ICON[type]}"></i> Selecionar ${TIPO_LABEL[type]} do Estoque`;
+    document.getElementById('periph-picker-title').innerHTML = `<i class="ph ${escHTML(TIPO_ICON[type])}"></i> Selecionar ${escHTML(TIPO_LABEL[type])} do Estoque`;
     const disponiveis = [];
     inventoryData.forEach(unit => (unit[arrKey] || []).forEach(reg => {
         if ((!reg.sourceCompId && reg.status === 'disponivel') || reg.id === currentId) disponiveis.push({ reg, unit });
@@ -1809,21 +1809,21 @@ function abrirSeletorPeriferico(type) {
     let html = '';
     if (disponiveis.length) {
         html += disponiveis.map(({ reg, unit }) => `
-            <div class="picker-item${reg.id === currentId ? ' picker-item-selected' : ''}" onclick="_escolherPeriferico('${reg.id}')">
-                <div class="picker-item-head"><i class="ph ${TIPO_ICON[type]}"></i> <strong>${reg.serial || '—'}</strong></div>
-                <div class="picker-item-sub">${reg.model || 'Sem modelo'} · ${unit ? unit.name : 'Estoque'}</div>
+            <div class="picker-item${reg.id === currentId ? ' picker-item-selected' : ''}" onclick="_escolherPeriferico('${escJSAttr(reg.id)}')">
+                <div class="picker-item-head"><i class="ph ${escHTML(TIPO_ICON[type])}"></i> <strong>${escHTML(reg.serial || '—')}</strong></div>
+                <div class="picker-item-sub">${escHTML(reg.model || 'Sem modelo')} · ${escHTML(unit ? unit.name : 'Estoque')}</div>
             </div>`).join('');
     }
     if (emRede.length) {
         html += `<div class="picker-section-title"><i class="ph ph-wifi-high"></i> Em rede nesta unidade — conectar este guichê (conta como 1 equipamento)</div>`;
         html += emRede.map(reg => `
-            <div class="picker-item" onclick="_escolherPerifericoRede('${reg.id}')">
-                <div class="picker-item-head"><i class="ph ${TIPO_ICON[type]}"></i> <strong>${reg.serial || '—'}</strong></div>
-                <div class="picker-item-sub">${reg.model || 'Sem modelo'} · IP ${reg.ip} · em uso por ${reg.sourceCompName || '—'}</div>
+            <div class="picker-item" onclick="_escolherPerifericoRede('${escJSAttr(reg.id)}')">
+                <div class="picker-item-head"><i class="ph ${escHTML(TIPO_ICON[type])}"></i> <strong>${escHTML(reg.serial || '—')}</strong></div>
+                <div class="picker-item-sub">${escHTML(reg.model || 'Sem modelo')} · IP ${escHTML(reg.ip)} · em uso por ${escHTML(reg.sourceCompName || '—')}</div>
             </div>`).join('');
     }
     if (!html) {
-        html = `<div class="estoque-empty">Nenhum(a) ${TIPO_LABEL[type]} disponível em estoque. Cadastre em Estoque → Adicionar Equipamento.</div>`;
+        html = `<div class="estoque-empty">Nenhum(a) ${escHTML(TIPO_LABEL[type])} disponível em estoque. Cadastre em Estoque → Adicionar Equipamento.</div>`;
     }
     list.innerHTML = html;
     document.getElementById('periph-picker-modal').classList.remove('hidden');
@@ -1930,7 +1930,7 @@ function _atualizarPreviewPeriferico(type) {
     if (conn === 'shared') {
         const host = document.getElementById(`host-${type}`)?.value || '';
         box.innerHTML = host && model
-            ? `<div class="hw-preview-row"><span>Compartilhada de ${host}</span><b>${model}</b></div>`
+            ? `<div class="hw-preview-row"><span>Compartilhada de ${escHTML(host)}</span><b>${escHTML(model)}</b></div>`
             : '<span class="hw-preview-empty">Escolha o guichê de origem (USB)</span>';
         return;
     }
@@ -1948,7 +1948,7 @@ function _atualizarPreviewPeriferico(type) {
     // equipamento de rede da unidade (conta como 1 só)
     const ip = document.getElementById(`ip-${type}`)?.value;
     const rotulo = serial || ((conn === 'network' || conn === 'chromecast') && ip ? `Em rede · ${ip}` : TIPO_LABEL[type]);
-    box.innerHTML = `<div class="hw-preview-row"><span>${rotulo}</span><b>${model}</b></div>`;
+    box.innerHTML = `<div class="hw-preview-row"><span>${escHTML(rotulo)}</span><b>${escHTML(model)}</b></div>`;
 }
 
 function _vincularPerifericosDoGuiche(u, d) {
@@ -2051,9 +2051,9 @@ function abrirSeletorModeloParaGuiche(unitId, compId) {
     } else {
         list.innerHTML = disponiveis.map(({ p, idx }) => {
             const specs = [p.hw_model, p.hw_cpu, p.hw_ram].filter(Boolean).join(' · ') || 'Sem dados de hardware';
-            return `<div class="picker-item" onclick="_anexarModeloAoGuiche(${idx})">
-                <div class="picker-item-head"><i class="ph ph-cube"></i> <strong>${p.serial || p.name}</strong></div>
-                <div class="picker-item-sub">${specs}</div>
+            return `<div class="picker-item" onclick="_anexarModeloAoGuiche(${escHTML(idx)})">
+                <div class="picker-item-head"><i class="ph ph-cube"></i> <strong>${escHTML(p.serial || p.name)}</strong></div>
+                <div class="picker-item-sub">${escHTML(specs)}</div>
             </div>`;
         }).join('');
     }
@@ -2279,23 +2279,23 @@ function renderComputers() {
         let cardsHtml = unit.wifis.map((w, idx) => {
             const passHtml = w.pass
                 ? `<div class="wfc-pass-wrap">
-                     <span class="wfc-pass-text" data-pass="${w.pass}">••••••••</span>
+                     <span class="wfc-pass-text" data-pass="${escHTML(w.pass)}">••••••••</span>
                      <button class="wfc-eye-btn" onclick="toggleWifiPass(this)" title="Mostrar/Ocultar"><i class="ph ph-eye"></i></button>
-                     <button class="wfc-eye-btn" onclick="copyValue('${w.pass}')" title="Copiar senha"><i class="ph ph-copy"></i></button>
+                     <button class="wfc-eye-btn" onclick="copyValue('${escJSAttr(w.pass)}')" title="Copiar senha"><i class="ph ph-copy"></i></button>
                    </div>`
                 : '<span class="wfc-none">—</span>';
             return `
-            <div class="wifi-card ${idx === 0 ? 'active' : ''}" data-idx="${idx}">
+            <div class="wifi-card ${idx === 0 ? 'active' : ''}" data-idx="${escHTML(idx)}">
                 <div class="wfc-header">
-                    <div class="wfc-isp-badge">${w.isp || '—'}</div>
-                    <div class="wfc-access-badge ${w.access === 'Público' ? 'wfc-public' : 'wfc-private'}">${w.access || '—'}</div>
+                    <div class="wfc-isp-badge">${escHTML(w.isp || '—')}</div>
+                    <div class="wfc-access-badge ${w.access === 'Público' ? 'wfc-public' : 'wfc-private'}">${escHTML(w.access || '—')}</div>
                 </div>
-                <div class="wfc-ssid"><i class="ph ph-wifi-high"></i> ${w.ssid || '—'}</div>
+                <div class="wfc-ssid"><i class="ph ph-wifi-high"></i> ${escHTML(w.ssid || '—')}</div>
                 <div class="wfc-grid">
-                    ${w.plan    ? `<div class="wfc-item"><span class="wfc-label">Plano</span><strong>${w.plan}</strong></div>` : ''}
-                    ${w.func    ? `<div class="wfc-item"><span class="wfc-label">Função</span><strong>${w.func}</strong></div>` : ''}
-                    ${w.equip   ? `<div class="wfc-item"><span class="wfc-label">Equipamento</span><strong>${w.equip}</strong></div>` : ''}
-                    ${w.loc     ? `<div class="wfc-item"><span class="wfc-label">Localização</span><strong>${w.loc}</strong></div>` : ''}
+                    ${w.plan    ? `<div class="wfc-item"><span class="wfc-label">Plano</span><strong>${escHTML(w.plan)}</strong></div>` : ''}
+                    ${w.func    ? `<div class="wfc-item"><span class="wfc-label">Função</span><strong>${escHTML(w.func)}</strong></div>` : ''}
+                    ${w.equip   ? `<div class="wfc-item"><span class="wfc-label">Equipamento</span><strong>${escHTML(w.equip)}</strong></div>` : ''}
+                    ${w.loc     ? `<div class="wfc-item"><span class="wfc-label">Localização</span><strong>${escHTML(w.loc)}</strong></div>` : ''}
                     <div class="wfc-item wfc-item-pass"><span class="wfc-label">Senha</span>${passHtml}</div>
                 </div>
             </div>`;
@@ -2304,10 +2304,10 @@ function renderComputers() {
         const navHtml = total > 1 ? `
             <div class="wifi-carousel-nav">
                 <button class="wfc-nav-btn" onclick="wifiNav(-1)" title="Anterior"><i class="ph ph-caret-left"></i></button>
-                <span class="wfc-counter" id="wfc-counter">1 / ${total}</span>
+                <span class="wfc-counter" id="wfc-counter">1 / ${escHTML(total)}</span>
                 <button class="wfc-nav-btn" onclick="wifiNav(1)" title="Próximo"><i class="ph ph-caret-right"></i></button>
             </div>
-            <div class="wifi-dots" id="wifi-dots">${unit.wifis.map((_,i) => `<span class="wfc-dot${i===0?' active':''}" onclick="wifiGoTo(${i})"></span>`).join('')}</div>` : '';
+            <div class="wifi-dots" id="wifi-dots">${unit.wifis.map((_,i) => `<span class="wfc-dot${i===0?' active':''}" onclick="wifiGoTo(${escHTML(i)})"></span>`).join('')}</div>` : '';
 
         wifiContainer.innerHTML = `<div class="wifi-carousel" id="wifi-carousel">${cardsHtml}</div>${navHtml}`;
         // store total for navigator
@@ -2333,19 +2333,19 @@ const panelBadge = comp.per_tv ?
                 _conveniosDoGuiche(comp).map(c =>
                     `<span class="plan-badge" style="background:${_uvEsc(c.cor || '#334155')}" title="${_uvEsc(c.nome)}">${_uvEsc(c.sigla || _siglaConvenio(c.nome))}</span>`
                 ).join('') + '</div>';
-            const pcCell = `<div class="id-cell-content"><div class="pc-name-row">${typeIcon} <strong>${comp.name}</strong></div>${unisenhas}${panelBadge}${planBadges}</div>`;
-            const hwItem = (l, v) => v ? `<li><div class="info-content"><strong>${l}:</strong> <span>${v}</span></div></li>` : '';
+            const pcCell = `<div class="id-cell-content"><div class="pc-name-row">${typeIcon} <strong>${escHTML(comp.name)}</strong></div>${unisenhas}${panelBadge}${planBadges}</div>`;
+            const hwItem = (l, v) => v ? `<li><div class="info-content"><strong>${escHTML(l)}:</strong> <span>${escHTML(v)}</span></div></li>` : '';
             let hwHTML = `<ul class="detail-list">${hwItem('Modelo', comp.hw_model)}${hwItem('CPU', comp.hw_cpu)}${hwItem('Placa Mãe', comp.hw_mobo)}${hwItem('RAM', comp.hw_ram)}${hwItem('Disco', comp.hw_disk)}${hwItem('GPU', comp.hw_gpu)}${hwItem('Monitor', comp.hw_monitor)}</ul>`;
             const peripItem = (l, n, t, i, h) => {
                 if (!n) return '';
                 let bC = '', bT = '', ex = '';
                 if (t === 'usb') { bC = 'bg-usb'; bT = 'USB'; }
-                else if (t === 'network') { bC = 'bg-net'; bT = 'REDE'; if (i) ex = `<span class="ip-display">${i}</span>`; }
-                else if (t === 'shared') { bC = 'bg-shared'; bT = 'COMPART.'; if (h) ex = `<span class="host-display">De: ${h}</span>`; }
+                else if (t === 'network') { bC = 'bg-net'; bT = 'REDE'; if (i) ex = `<span class="ip-display">${escHTML(i)}</span>`; }
+                else if (t === 'shared') { bC = 'bg-shared'; bT = 'COMPART.'; if (h) ex = `<span class="host-display">De: ${escHTML(h)}</span>`; }
                 else if (t === 'hdmi') { bC = 'bg-hdmi'; bT = 'HDMI'; }
                 else if (t === 'vga') { bC = 'bg-vga'; bT = 'VGA'; }
-                else if (t === 'chromecast') { bC = 'bg-chromecast'; bT = 'CHROMECAST'; if (i) ex = `<span class="ip-display">${i}</span>`; }
-                return `<li><div class="info-content"><strong>${l}:</strong> <span>${n}</span></div><div class="info-status"><span class="conn-badge ${bC}">${bT}</span>${ex}</div></li>`;
+                else if (t === 'chromecast') { bC = 'bg-chromecast'; bT = 'CHROMECAST'; if (i) ex = `<span class="ip-display">${escHTML(i)}</span>`; }
+                return `<li><div class="info-content"><strong>${escHTML(l)}:</strong> <span>${escHTML(n)}</span></div><div class="info-status"><span class="conn-badge ${bC}">${bT}</span>${ex}</div></li>`;
             };
             let pHTML = `<ul class="detail-list">${peripItem('Impressora', comp.per_printer, comp.per_printer_type, comp.ip_printer, comp.host_printer)}${peripItem('Etiquetadora', comp.per_label, comp.per_label_type, comp.ip_label, comp.host_label)}${peripItem('Térmica', comp.per_thermal, comp.per_thermal_type, comp.ip_thermal, comp.host_thermal)}${peripItem('Webcam', comp.per_webcam, comp.per_webcam_type, comp.ip_webcam, comp.host_webcam)}${peripItem('TV', comp.per_tv, comp.per_tv_type, comp.ip_tv, comp.host_tv)}</ul>`;
             if (pHTML === '<ul class="detail-list"></ul>') pHTML = '<span style="color:#ccc; font-size:0.8rem;">--</span>';
@@ -2354,40 +2354,40 @@ const panelBadge = comp.per_tv ?
 
             // Status badge
             const compStatus = comp.status || 'ativo';
-            const statusBadge = `<span class="status-badge status-${compStatus}">${getStatusLabel(compStatus)}</span>`;
+            const statusBadge = `<span class="status-badge status-${escHTML(compStatus)}">${getStatusLabel(compStatus)}</span>`;
 
             const trHw = document.createElement('tr');
-            trHw.innerHTML = `<td>${pcCell}</td><td>${hwHTML}</td><td>${pHTML}</td><td><div class="os-row">${comp.os || 'N/A'} ${comp.os_arch ? `<span class="arch-badge">${comp.os_arch}</span>` : ''}</div><span class="license-badge ${licClass}">${licText}</span></td><td>${statusBadge}</td><td><div style="display:flex;gap:5px;"><button class="btn-icon" onclick="editComputer('${comp.id}')"><i class="ph ph-pencil-simple"></i></button><button class="btn-icon" onclick="desvincularGuiche('${comp.id}')" title="Desvincular equipamentos — voltam pro estoque; o guichê permanece"><i class="ph ph-arrow-u-up-left"></i></button></div></td>`;
+            trHw.innerHTML = `<td>${pcCell}</td><td>${hwHTML}</td><td>${pHTML}</td><td><div class="os-row">${escHTML(comp.os || 'N/A')} ${comp.os_arch ? `<span class="arch-badge">${escHTML(comp.os_arch)}</span>` : ''}</div><span class="license-badge ${licClass}">${licText}</span></td><td>${statusBadge}</td><td><div style="display:flex;gap:5px;"><button class="btn-icon" onclick="editComputer('${escJSAttr(comp.id)}')"><i class="ph ph-pencil-simple"></i></button><button class="btn-icon" onclick="desvincularGuiche('${escJSAttr(comp.id)}')" title="Desvincular equipamentos — voltam pro estoque; o guichê permanece"><i class="ph ph-arrow-u-up-left"></i></button></div></td>`;
             listHw.appendChild(trHw);
 
             const passField = (p) => p
                 ? `<div class="password-mask">
-                     <span class="pass-text" data-pass="${p}">••••••</span>
+                     <span class="pass-text" data-pass="${escHTML(p)}">••••••</span>
                      <button class="btn-mini btn-mini-eye" onclick="togglePass(this)" title="Mostrar/Ocultar"><i class="ph ph-eye"></i></button>
-                     <button class="btn-mini btn-mini-copy" onclick="copyValue('${p}')" title="Copiar senha"><i class="ph ph-copy"></i></button>
+                     <button class="btn-mini btn-mini-copy" onclick="copyValue('${escJSAttr(p)}')" title="Copiar senha"><i class="ph ph-copy"></i></button>
                    </div>`
                 : '<span class="no-value">---</span>';
             const anyPassField = (id, pass) => `
-                <div class="access-field-row"><span class="access-field-label">ID:</span> <span class="access-field-val">${id || '<span class="no-value">--</span>'}</span></div>
+                <div class="access-field-row"><span class="access-field-label">ID:</span> <span class="access-field-val">${escHTML(id) || '<span class="no-value">--</span>'}</span></div>
                 <div class="access-field-row"><span class="access-field-label">Senha:</span> ${pass
                     ? `<div class="password-mask inline">
-                         <span class="pass-text" data-pass="${pass}">••••••</span>
+                         <span class="pass-text" data-pass="${escHTML(pass)}">••••••</span>
                          <button class="btn-mini btn-mini-eye" onclick="togglePass(this)" title="Mostrar"><i class="ph ph-eye"></i></button>
-                         <button class="btn-mini btn-mini-copy" onclick="copyValue('${pass}')" title="Copiar"><i class="ph ph-copy"></i></button>
+                         <button class="btn-mini btn-mini-copy" onclick="copyValue('${escJSAttr(pass)}')" title="Copiar"><i class="ph ph-copy"></i></button>
                        </div>`
                     : '<span class="no-value">--</span>'}</div>`;
             const rdpField = (user, pass) => `
-                <div class="access-field-row"><span class="access-field-label">User:</span> <span class="access-field-val">${user || '<span class="no-value">--</span>'}</span></div>
+                <div class="access-field-row"><span class="access-field-label">User:</span> <span class="access-field-val">${escHTML(user) || '<span class="no-value">--</span>'}</span></div>
                 <div class="access-field-row"><span class="access-field-label">Senha:</span> ${pass
                     ? `<div class="password-mask inline">
-                         <span class="pass-text" data-pass="${pass}">••••••</span>
+                         <span class="pass-text" data-pass="${escHTML(pass)}">••••••</span>
                          <button class="btn-mini btn-mini-eye" onclick="togglePass(this)" title="Mostrar"><i class="ph ph-eye"></i></button>
-                         <button class="btn-mini btn-mini-copy" onclick="copyValue('${pass}')" title="Copiar"><i class="ph ph-copy"></i></button>
+                         <button class="btn-mini btn-mini-copy" onclick="copyValue('${escJSAttr(pass)}')" title="Copiar"><i class="ph ph-copy"></i></button>
                        </div>`
                     : '<span class="no-value">--</span>'}</div>`;
             const trAcc = document.createElement('tr');
             trAcc.innerHTML = `
-                <td><div class="pc-name-row">${typeIcon} <strong>${comp.name}</strong></div></td>
+                <td><div class="pc-name-row">${typeIcon} <strong>${escHTML(comp.name)}</strong></div></td>
                 <td>${passField(comp.access_pc_pass)}</td>
                 <td>${anyPassField(comp.access_any_id, comp.access_any_pass)}</td>
                 <td>${rdpField(comp.access_rdp_user, comp.access_rdp_pass)}</td>
@@ -2404,7 +2404,7 @@ const panelBadge = comp.per_tv ?
         unit.mobiles.forEach(mob => {
             let waBadge = mob.wa_temp ? '<br><span class="wa-badge">WhatsApp 90 Dias</span>' : '';
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${mob.model}</strong><div class="pass-info">${mob.user}</div></td><td>${mob.number}</td><td><ul class="detail-list" style="margin:0;"><li><strong>CPU:</strong> ${mob.cpu}</li><li><strong>RAM:</strong> ${mob.ram}</li><li><strong>ROM:</strong> ${mob.rom}</li></ul></td><td>${waBadge || '<span style="color:#999">--</span>'}</td><td><div style="display:flex;gap:5px;"><button class="btn-icon" onclick="openMobileModal('${mob.id}')"><i class="ph ph-pencil-simple"></i></button><button class="btn-icon" onclick="desvincularMobile('${mob.id}')" title="Desvincular — devolve pro estoque como Disponível (apagar de vez, só na aba Estoque)"><i class="ph ph-arrow-u-up-left"></i></button></div></td>`;
+            tr.innerHTML = `<td><strong>${escHTML(mob.model)}</strong><div class="pass-info">${escHTML(mob.user)}</div></td><td>${escHTML(mob.number)}</td><td><ul class="detail-list" style="margin:0;"><li><strong>CPU:</strong> ${escHTML(mob.cpu)}</li><li><strong>RAM:</strong> ${escHTML(mob.ram)}</li><li><strong>ROM:</strong> ${escHTML(mob.rom)}</li></ul></td><td>${waBadge || '<span style="color:#999">--</span>'}</td><td><div style="display:flex;gap:5px;"><button class="btn-icon" onclick="openMobileModal('${escJSAttr(mob.id)}')"><i class="ph ph-pencil-simple"></i></button><button class="btn-icon" onclick="desvincularMobile('${escJSAttr(mob.id)}')" title="Desvincular — devolve pro estoque como Disponível (apagar de vez, só na aba Estoque)"><i class="ph ph-arrow-u-up-left"></i></button></div></td>`;
             listMob.appendChild(tr);
         });
     }
@@ -2511,27 +2511,27 @@ function renderLicenses() {
         if (!lic.expiry) {
             expiryDisplay = '<span style="color:#aaa; font-style:italic;">Sem validade</span>';
         } else if (expiryStatus === 'lic-expired') {
-            expiryDisplay = `<span class="${expiryStatus}" title="Licença expirada">⚠ ${formatDate(lic.expiry)}</span>`;
+            expiryDisplay = `<span class="${expiryStatus}" title="Licença expirada">⚠ ${escHTML(formatDate(lic.expiry))}</span>`;
         } else if (expiryStatus === 'lic-expiring') {
-            expiryDisplay = `<span class="${expiryStatus}" title="Vencendo em breve">⚠ ${formatDate(lic.expiry)}</span>`;
+            expiryDisplay = `<span class="${expiryStatus}" title="Vencendo em breve">⚠ ${escHTML(formatDate(lic.expiry))}</span>`;
         } else {
-            expiryDisplay = `<span class="${expiryStatus}">${formatDate(lic.expiry)}</span>`;
+            expiryDisplay = `<span class="${expiryStatus}">${escHTML(formatDate(lic.expiry))}</span>`;
         }
         const keyDisplay = lic.key
             ? `<div class="key-mask">
-                 <span class="key-text" data-key="${lic.key}">••••-••••-••••</span>
+                 <span class="key-text" data-key="${escHTML(lic.key)}">••••-••••-••••</span>
                  <button class="btn-mini btn-mini-eye" onclick="toggleLicKey(this)" title="Mostrar/Ocultar"><i class="ph ph-eye"></i></button>
-                 <button class="btn-mini btn-mini-copy" onclick="copyValue('${lic.key}')" title="Copiar chave"><i class="ph ph-copy"></i></button>
+                 <button class="btn-mini btn-mini-copy" onclick="copyValue('${escJSAttr(lic.key)}')" title="Copiar chave"><i class="ph ph-copy"></i></button>
                </div>`
             : '<span class="no-value">---</span>';
 
         tr.innerHTML = `
-            <td><strong>${lic.software}</strong>${lic.notes ? `<div class="pass-info">${lic.notes}</div>` : ''}</td>
-            <td><span class="lic-type-badge ${typeClass}">${typeLabel}</span></td>
+            <td><strong>${escHTML(lic.software)}</strong>${lic.notes ? `<div class="pass-info">${escHTML(lic.notes)}</div>` : ''}</td>
+            <td><span class="lic-type-badge ${escHTML(typeClass)}">${escHTML(typeLabel)}</span></td>
             <td>${keyDisplay}</td>
-            <td style="text-align:center;"><span class="seats-badge">${lic.seats || 1}</span></td>
+            <td style="text-align:center;"><span class="seats-badge">${escHTML(lic.seats || 1)}</span></td>
             <td>${expiryDisplay}</td>
-            <td>${lic.computer || '<span style="color:#aaa; font-size:0.8rem; font-style:italic;">Geral</span>'}</td>
+            <td>${escHTML(lic.computer) || '<span style="color:#aaa; font-size:0.8rem; font-style:italic;">Geral</span>'}</td>
             <td><span style="color:#94a3b8;font-size:.72rem;" title="A licença segue o Template do PC — desvincular o PC do guichê remove ela daqui junto">segue o Template</span></td>
         `;
         tbody.appendChild(tr);
@@ -2713,14 +2713,14 @@ function openReport(type) {
             detailedList.forEach(item => {
                 const tr = document.createElement('tr');
                 let connectionInfo = '';
-                if (item.type === 'network') connectionInfo = `<br><small style="color:#28a745">IP: ${item.ip}</small>`;
-                else if (item.type === 'chromecast') connectionInfo = `<br><small style="color:#6c757d">Chromecast${item.ip ? ': ' + item.ip : ''}</small>`;
+                if (item.type === 'network') connectionInfo = `<br><small style="color:#28a745">IP: ${escHTML(item.ip)}</small>`;
+                else if (item.type === 'chromecast') connectionInfo = `<br><small style="color:#6c757d">Chromecast${escHTML(item.ip ? ': ' + item.ip : '')}</small>`;
                 else if (item.type === 'hdmi') connectionInfo = '<br><small style="color:#6c757d">HDMI</small>';
                 else if (item.type === 'vga') connectionInfo = '<br><small style="color:#6c757d">VGA</small>';
-                else if (item.type === 'mobile') connectionInfo = `<br><small style="color:#007bff">${item.ip}</small>`;
+                else if (item.type === 'mobile') connectionInfo = `<br><small style="color:#007bff">${escHTML(item.ip)}</small>`;
                 else connectionInfo = '<br><small style="color:#007bff">Local</small>';
-                const statusHtml = item.status ? `<br><span class="status-badge status-${item.status}" style="font-size:0.65rem;">${getStatusLabel(item.status)}</span>` : '';
-                tr.innerHTML = `<td><strong style="color:var(--primary-color);">${item.unitName}</strong><div style="font-size:0.9rem; margin-top:2px;">${item.compName}</div></td><td style="text-align:right; vertical-align:middle;"><strong>${item.model}</strong>${connectionInfo}${statusHtml}</td>`;
+                const statusHtml = item.status ? `<br><span class="status-badge status-${escHTML(item.status)}" style="font-size:0.65rem;">${getStatusLabel(item.status)}</span>` : '';
+                tr.innerHTML = `<td><strong style="color:var(--primary-color);">${escHTML(item.unitName)}</strong><div style="font-size:0.9rem; margin-top:2px;">${escHTML(item.compName)}</div></td><td style="text-align:right; vertical-align:middle;"><strong>${escHTML(item.model)}</strong>${connectionInfo}${statusHtml}</td>`;
                 tbody.appendChild(tr);
             });
         }
@@ -2746,7 +2746,7 @@ function openReport(type) {
         Object.keys(modelStats).forEach(model => {
             const s = modelStats[model];
             const modelTotal = s.usbCount + s.ips.size;
-            if (modelTotal > 0) { grandTotal += modelTotal; rowsHTML += `<tr><td>${model}</td><td style="text-align:center;"><span class="qty-badge">${modelTotal}</span></td></tr>`; }
+            if (modelTotal > 0) { grandTotal += modelTotal; rowsHTML += `<tr><td>${escHTML(model)}</td><td style="text-align:center;"><span class="qty-badge">${escHTML(modelTotal)}</span></td></tr>`; }
         });
         if (type === 'printer') title = "Modelos de Impressoras";
         else if (type === 'label') title = "Modelos de Etiquetadoras";
@@ -2781,9 +2781,9 @@ function renderUnits() {
         const inativoCount = unit.computers ? unit.computers.filter(c => temHw(c) && (c.status || 'ativo') !== 'ativo').length : 0;
         const licCount = unit.licenses ? unit.licenses.length : 0;
         let subInfo = '';
-        if (mobileCount > 0) subInfo += `<span class="unit-sub-info"><i class="ph ph-device-mobile" aria-hidden="true"></i> ${mobileCount} celular(es)</span>`;
-        if (licCount > 0) subInfo += `<span class="unit-sub-info unit-sub-lic"><i class="ph ph-certificate" aria-hidden="true"></i> ${licCount} licença(s)</span>`;
-        if (inativoCount > 0) subInfo += `<span class="unit-sub-info unit-sub-alert"><i class="ph ph-warning" aria-hidden="true"></i> ${inativoCount} fora de operação</span>`;
+        if (mobileCount > 0) subInfo += `<span class="unit-sub-info"><i class="ph ph-device-mobile" aria-hidden="true"></i> ${escHTML(mobileCount)} celular(es)</span>`;
+        if (licCount > 0) subInfo += `<span class="unit-sub-info unit-sub-lic"><i class="ph ph-certificate" aria-hidden="true"></i> ${escHTML(licCount)} licença(s)</span>`;
+        if (inativoCount > 0) subInfo += `<span class="unit-sub-info unit-sub-alert"><i class="ph ph-warning" aria-hidden="true"></i> ${escHTML(inativoCount)} fora de operação</span>`;
         // Status da unidade (Ativa / Inativa / Fechada temporariamente) — o mesmo
         // que aparece dentro da unidade; aqui é só leitura.
         const st = typeof _uvStatusUnidade === 'function' ? _uvStatusUnidade(unit) : 'ativa';
@@ -2795,15 +2795,15 @@ function renderUnits() {
                     <h3>${_uvEsc(unit.name)}</h3>
                 </div>
                 <div class="unit-card-meta">
-                    <span class="unit-card-st ${stInfo.cls}"><span class="unit-card-st-bola"></span>${stInfo.rotulo}</span>
+                    <span class="unit-card-st ${escHTML(stInfo.cls)}"><span class="unit-card-st-bola"></span>${escHTML(stInfo.rotulo)}</span>
                     ${subInfo}
                 </div>
                 <div class="unit-card-rodape">
-                    <span class="unit-card-num"><strong>${count}</strong> equipamento${count !== 1 ? 's' : ''}</span>
+                    <span class="unit-card-num"><strong>${escHTML(count)}</strong> equipamento${count !== 1 ? 's' : ''}</span>
                     <div class="unit-card-acts">
-                        <button class="btn-icon" onclick="abrirLogsUnidade('${unit.id}')" title="Histórico desta unidade" aria-label="Histórico desta unidade"><i class="ph ph-clock-counter-clockwise"></i></button>
-                        <button class="btn-icon" onclick="editUnit('${unit.id}')" title="Editar unidade" aria-label="Editar unidade"><i class="ph ph-pencil-simple"></i></button>
-                        <button class="btn-icon btn-delete" onclick="deleteUnit('${unit.id}')" title="Excluir unidade" aria-label="Excluir unidade"><i class="ph ph-trash"></i></button>
+                        <button class="btn-icon" onclick="abrirLogsUnidade('${escJSAttr(unit.id)}')" title="Histórico desta unidade" aria-label="Histórico desta unidade"><i class="ph ph-clock-counter-clockwise"></i></button>
+                        <button class="btn-icon" onclick="editUnit('${escJSAttr(unit.id)}')" title="Editar unidade" aria-label="Editar unidade"><i class="ph ph-pencil-simple"></i></button>
+                        <button class="btn-icon btn-delete" onclick="deleteUnit('${escJSAttr(unit.id)}')" title="Excluir unidade" aria-label="Excluir unidade"><i class="ph ph-trash"></i></button>
                     </div>
                 </div>
             </div>`;
@@ -2868,7 +2868,7 @@ function openMobileModal(id = null, modo = 'unidade', editavel = false, soLeitur
     if (m && isEstoque) {
         locInfo.style.display = '';
         locInfo.innerHTML = found.unit
-            ? `<i class="ph ph-map-pin"></i> Localizado em: <strong>${found.unit.name}</strong>${m.user ? ` · usuário ${m.user}` : ''}`
+            ? `<i class="ph ph-map-pin"></i> Localizado em: <strong>${escHTML(found.unit.name)}</strong>${escHTML(m.user ? ` · usuário ${m.user}` : '')}`
             : '<i class="ph ph-package"></i> No depósito do Estoque (sem unidade)';
     } else {
         locInfo.style.display = 'none';
@@ -2950,9 +2950,9 @@ function abrirSeletorCelularDisponivel() {
         list.innerHTML = '<div class="estoque-empty">Nenhum Celular disponível em estoque. Cadastre em Estoque → Adicionar Equipamento.</div>';
     } else {
         list.innerHTML = disponiveis.map(({ m, unit }) => `
-            <div class="picker-item" onclick="_escolherCelularDoEstoque('${m.id}')">
-                <div class="picker-item-head"><i class="ph ph-device-mobile"></i> <strong>${m.serial || '—'}</strong></div>
-                <div class="picker-item-sub">${m.model || 'Sem modelo'} · ${unit ? unit.name : 'Estoque'}</div>
+            <div class="picker-item" onclick="_escolherCelularDoEstoque('${escJSAttr(m.id)}')">
+                <div class="picker-item-head"><i class="ph ph-device-mobile"></i> <strong>${escHTML(m.serial || '—')}</strong></div>
+                <div class="picker-item-sub">${escHTML(m.model || 'Sem modelo')} · ${escHTML(unit ? unit.name : 'Estoque')}</div>
             </div>`).join('');
     }
     document.getElementById('periph-picker-modal').classList.remove('hidden');
@@ -3123,26 +3123,26 @@ function addWifiRowInternal(container, data = {}) {
             </div>
             <div class="form-group" style="margin:0">
                 <label>Plano Contratado</label>
-                <input type="text" class="wifi-plan" placeholder="Ex: 500 Mega" value="${data.plan || ''}">
+                <input type="text" class="wifi-plan" placeholder="Ex: 500 Mega" value="${escHTML(data.plan || '')}">
             </div>
             <div class="form-group" style="margin:0">
                 <label>Equipamento / ONU</label>
-                <input type="text" class="wifi-equip" placeholder="Ex: Roteador Intelbras" value="${data.equip || ''}">
+                <input type="text" class="wifi-equip" placeholder="Ex: Roteador Intelbras" value="${escHTML(data.equip || '')}">
             </div>
             <div class="form-group" style="margin:0">
                 <label>Localização Física</label>
-                <input type="text" class="wifi-loc" placeholder="Ex: Recepção / CPD" value="${data.loc || ''}">
+                <input type="text" class="wifi-loc" placeholder="Ex: Recepção / CPD" value="${escHTML(data.loc || '')}">
             </div>
         </div>
 
         <div class="wifi-inputs-grid" style="margin-top: 12px;">
             <div class="form-group" style="margin:0">
                 <label>Nome do Wi-Fi (SSID)</label>
-                <input type="text" class="wifi-ssid" placeholder="Ex: Lamic_Clientes" value="${data.ssid || ''}">
+                <input type="text" class="wifi-ssid" placeholder="Ex: Lamic_Clientes" value="${escHTML(data.ssid || '')}">
             </div>
             <div class="form-group" style="margin:0">
                 <label>Senha de Segurança</label>
-                <input type="text" class="wifi-pass" placeholder="Senha da Rede" value="${data.pass || ''}">
+                <input type="text" class="wifi-pass" placeholder="Senha da Rede" value="${escHTML(data.pass || '')}">
             </div>
             <div class="form-group" style="margin:0">
                 <label>Nível de Acesso</label>
@@ -3154,7 +3154,7 @@ function addWifiRowInternal(container, data = {}) {
             </div>
             <div class="form-group" style="margin:0">
                 <label>Função Operacional</label>
-                <input type="text" class="wifi-func" placeholder="Ex: Uso Corporativo" value="${data.func || ''}">
+                <input type="text" class="wifi-func" placeholder="Ex: Uso Corporativo" value="${escHTML(data.func || '')}">
             </div>
         </div>
     `;
@@ -3227,7 +3227,7 @@ function populateHostOptions(eId) {
         const atual = s.value;
         const elegiveis = (u.computers || []).filter(c => c.id !== eId && c[fModel] && (c[fType] || 'usb') === 'usb');
         s.innerHTML = '<option value="">— Guichê de origem (USB) —</option>' +
-            elegiveis.map(c => `<option value="${c.name}">${c.name} · ${c[fModel]}</option>`).join('');
+            elegiveis.map(c => `<option value="${escHTML(c.name)}">${escHTML(c.name)} · ${escHTML(c[fModel])}</option>`).join('');
         if ([...s.options].some(o => o.value === atual)) s.value = atual;
     });
 }
@@ -3241,15 +3241,15 @@ function abrirSeletorCompartilhado(type) {
     const u = inventoryData.find(x => x.id === currentUnitId);
     const fModel = PERIF_FIELD[type], fType = fModel + '_type';
     const elegiveis = (u?.computers || []).filter(c => c.id !== compIdAtual && c[fModel] && (c[fType] || 'usb') === 'usb');
-    document.getElementById('periph-picker-title').innerHTML = `<i class="ph ${TIPO_ICON[type]}"></i> Compartilhar ${TIPO_LABEL[type]} — equipamentos conectados nesta unidade`;
+    document.getElementById('periph-picker-title').innerHTML = `<i class="ph ${escHTML(TIPO_ICON[type])}"></i> Compartilhar ${escHTML(TIPO_LABEL[type])} — equipamentos conectados nesta unidade`;
     const list = document.getElementById('periph-picker-list');
     if (!elegiveis.length) {
-        list.innerHTML = `<div class="estoque-empty">Nenhum guichê desta unidade tem ${TIPO_LABEL[type]} via USB pra compartilhar.</div>`;
+        list.innerHTML = `<div class="estoque-empty">Nenhum guichê desta unidade tem ${escHTML(TIPO_LABEL[type])} via USB pra compartilhar.</div>`;
     } else {
         list.innerHTML = elegiveis.map(c => `
-            <div class="picker-item" onclick="_escolherHostCompartilhado('${c.name.replace(/'/g, "\\'")}')">
-                <div class="picker-item-head"><i class="ph ${TIPO_ICON[type]}"></i> <strong>${c[fModel]}</strong></div>
-                <div class="picker-item-sub">Conectada via USB em ${c.name} — usar compartilhada</div>
+            <div class="picker-item" onclick="_escolherHostCompartilhado('${escJSAttr(c.name.replace(/'/g, "\\'"))}')">
+                <div class="picker-item-head"><i class="ph ${escHTML(TIPO_ICON[type])}"></i> <strong>${escHTML(c[fModel])}</strong></div>
+                <div class="picker-item-sub">Conectada via USB em ${escHTML(c.name)} — usar compartilhada</div>
             </div>`).join('');
     }
     document.getElementById('periph-picker-modal').classList.remove('hidden');
@@ -4089,7 +4089,7 @@ function _uvAvisoGuiche(faltando, devolver) {
             <div class="uv-avg-bloco-tit"><i class="ph ph-prohibit"></i> Falta equipamento obrigatório</div>
             ${faltando.map(f => `
                 <div class="uv-avg-item">
-                    <span class="uv-avg-item-ico"><i class="ph ${TIPO_ICON[f.type] || 'ph-plug'}"></i></span>
+                    <span class="uv-avg-item-ico"><i class="ph ${escHTML(TIPO_ICON[f.type] || 'ph-plug')}"></i></span>
                     <div class="uv-avg-item-txt">
                         <strong>${_uvEsc(TIPO_LABEL[f.type])}</strong>
                         <small>Exigido por ${f.convenios.map(c => `<b>${_uvEsc(c.nome)}</b>`).join(', ')} — este guichê não tem.</small>
@@ -4104,7 +4104,7 @@ function _uvAvisoGuiche(faltando, devolver) {
             <div class="uv-avg-bloco-tit"><i class="ph ph-arrow-u-up-left"></i> Volta pro Estoque</div>
             ${devolver.map(x => `
                 <div class="uv-avg-item">
-                    <span class="uv-avg-item-ico"><i class="ph ${TIPO_ICON[x.type] || 'ph-plug'}"></i></span>
+                    <span class="uv-avg-item-ico"><i class="ph ${escHTML(TIPO_ICON[x.type] || 'ph-plug')}"></i></span>
                     <div class="uv-avg-item-txt">
                         <strong>${_uvEsc(TIPO_LABEL[x.type])} — ${_uvEsc(x.modelo)}</strong>
                         <small>Nenhum convênio marcado neste guichê precisa mais ${x.type === 'webcam' ? 'dela' : 'dele'}.</small>
@@ -4170,10 +4170,10 @@ function _uvTileConvenio(c, opts) {
     const o = opts || {};
     const tag = o.onclick ? 'button' : 'div';
     return `<${tag} class="uv-cvt${o.onclick ? ' uv-cvt-btn' : ''}${o.off ? ' uv-cvt-off' : ''}"` +
-        `${o.onclick ? ` onclick="${o.onclick}"` : ''} title="${_uvEsc(o.title || c.nome)}">
+        `${o.onclick ? ` onclick="${escHTML(o.onclick)}"` : ''} title="${_uvEsc(o.title || c.nome)}">
         <span class="uv-cvt-logo" style="background:${_uvEsc(c.cor || '#334155')}">${_uvEsc(c.sigla || _siglaConvenio(c.nome))}</span>
         <span class="uv-cvt-nome">${_uvEsc(c.nome)}</span>
-        ${o.n != null ? `<span class="uv-cvt-n${o.n ? '' : ' zero'}">${o.n}</span>` : ''}
+        ${o.n != null ? `<span class="uv-cvt-n${o.n ? '' : ' zero'}">${escHTML(o.n)}</span>` : ''}
     </${tag}>`;
 }
 
@@ -4193,8 +4193,8 @@ function _uvAbrirConvenio(key) {
     const cor = (c && c.cor) || CORES_CONVENIO[0];
     const exige = Array.isArray(c && c.exige) ? c.exige : [];
     const swatches = CORES_CONVENIO.map(x =>
-        `<button type="button" class="uv-cv-sw${x === cor ? ' sel' : ''}" style="background:${x}" data-cor="${x}"
-            onclick="_uvEscolherCorConvenio('${x}')" title="${x}"></button>`).join('');
+        `<button type="button" class="uv-cv-sw${x === cor ? ' sel' : ''}" style="background:${escHTML(x)}" data-cor="${escHTML(x)}"
+            onclick="_uvEscolherCorConvenio('${escJSAttr(x)}')" title="${escHTML(x)}"></button>`).join('');
     invJanela({
         id: 'uv-convenio-modal', tamanho: 'p',
         titulo: c ? 'Editar convênio' : 'Novo convênio',
@@ -4210,7 +4210,7 @@ function _uvAbrirConvenio(key) {
             <label>Cor da bolinha</label>
             <div class="uv-cv-swatches" id="uv-cv-swatches">${swatches}</div>
             <div class="uv-cv-cor-linha">
-                <input type="color" id="uv-cv-cor" value="${cor}" oninput="_uvPreverConvenio()">
+                <input type="color" id="uv-cv-cor" value="${escHTML(cor)}" oninput="_uvPreverConvenio()">
                 <span>Escolha uma cor pronta ou personalize aqui.</span>
             </div>
         </div>
@@ -4473,10 +4473,10 @@ function renderCategoriasAcesso() {
         return `
         <li><div class="cf-row">
             <span class="cf-selo cf-selo-cor" style="--cf-selo-cor:${_cfEsc(c.cor || '#334155')}">${_cfEsc(_cfInicial(c.nome))}</span>
-            <span class="cf-row-txt"><span class="cf-row-tit">${nome}</span><span class="cf-row-leg">${usados} acesso${usados !== 1 ? 's' : ''}</span></span>
+            <span class="cf-row-txt"><span class="cf-row-tit">${nome}</span><span class="cf-row-leg">${escHTML(usados)} acesso${usados !== 1 ? 's' : ''}</span></span>
             <span class="cf-row-acoes">
-                <button type="button" class="cf-iconbtn" onclick="abrirCategoriaAcesso('${c.id}')" title="Editar grupo" aria-label="Editar grupo ${nome}">${_cfIcone('lapis')}</button>
-                <button type="button" class="cf-iconbtn cf-iconbtn-del" onclick="excluirCategoriaAcesso('${c.id}')" title="Excluir grupo" aria-label="Excluir grupo ${nome}">${_cfIcone('lixo')}</button>
+                <button type="button" class="cf-iconbtn" onclick="abrirCategoriaAcesso('${escJSAttr(c.id)}')" title="Editar grupo" aria-label="Editar grupo ${nome}">${_cfIcone('lapis')}</button>
+                <button type="button" class="cf-iconbtn cf-iconbtn-del" onclick="excluirCategoriaAcesso('${escJSAttr(c.id)}')" title="Excluir grupo" aria-label="Excluir grupo ${nome}">${_cfIcone('lixo')}</button>
             </span>
         </div></li>`;
     }).join('');
@@ -4506,7 +4506,7 @@ function renderConveniosConfig() {
         return `
         <li><div class="cf-row">
             <span class="cf-selo cf-selo-cor" style="--cf-selo-cor:${_cfEsc(c.cor || '#334155')}">${_cfEsc(_cfInicial(c.nome))}</span>
-            <span class="cf-row-txt"><span class="cf-row-tit">${nome}</span><span class="cf-row-leg">${n ? `${n} guichê${n !== 1 ? 's' : ''} atende${n !== 1 ? 'm' : ''}` : 'Nenhum guichê atende'}${exige ? ` · exige ${_cfEsc(exige)}` : ''}</span></span>
+            <span class="cf-row-txt"><span class="cf-row-tit">${nome}</span><span class="cf-row-leg">${escHTML(n ? `${n} guichê${n !== 1 ? 's' : ''} atende${n !== 1 ? 'm' : ''}` : 'Nenhum guichê atende')}${exige ? ` · exige ${_cfEsc(exige)}` : ''}</span></span>
             <span class="cf-row-acoes">
                 <button type="button" class="cf-iconbtn" onclick="_uvAbrirConvenio('${key}')" title="Editar convênio" aria-label="Editar convênio ${nome}">${_cfIcone('lapis')}</button>
                 <button type="button" class="cf-iconbtn cf-iconbtn-del" onclick="_uvExcluirConvenio('${key}')" title="Excluir convênio" aria-label="Excluir convênio ${nome}">${_cfIcone('lixo')}</button>
@@ -4540,8 +4540,8 @@ function _renderSwatchesCatAcesso(corAtual) {
     if (!box) return;
     box.innerHTML = CORES_CATEGORIA_ACESSO.map(cor => `
         <button type="button" class="cat-swatch${cor.toLowerCase() === (corAtual || '').toLowerCase() ? ' active' : ''}"
-                style="background:${cor}" title="${cor}"
-                onclick="_escolherCorCatAcesso('${cor}')"></button>`).join('');
+                style="background:${escHTML(cor)}" title="${escHTML(cor)}"
+                onclick="_escolherCorCatAcesso('${escJSAttr(cor)}')"></button>`).join('');
 }
 
 function _escolherCorCatAcesso(cor) {
@@ -4617,7 +4617,7 @@ function excluirCategoriaAcesso(id) {
         titulo: 'Excluir grupo',
         sub: 'Essa ação não pode ser desfeita.',
         pergunta: `Tem certeza que deseja excluir o grupo <b>${_uvEsc(c.nome)}</b>?`,
-        aviso: naTela ? `<b>${naTela} acesso${plural ? 's' : ''}</b> ${plural ? 'estão' : 'está'} neste grupo e ${plural ? 'vão' : 'vai'} para "Outros". Nenhum acesso é apagado.` : '',
+        aviso: naTela ? `<b>${escHTML(naTela)} acesso${plural ? 's' : ''}</b> ${plural ? 'estão' : 'está'} neste grupo e ${plural ? 'vão' : 'vai'} para "Outros". Nenhum acesso é apagado.` : '',
         nota: naTela ? '' : 'O grupo está vazio: nenhum acesso é afetado.',
         aoConfirmar: () => _excluirCategoriaAcessoConfirmado(id)
     });
@@ -4642,7 +4642,7 @@ function _excluirCategoriaAcessoConfirmado(id) {
 function _tagAcesso(ativo, rotulo) {
     const cor = ativo ? '#28a745' : '#6c757d';
     const ico = ativo ? 'ph-check-circle' : 'ph-x-circle';
-    return `<span style="background:${cor}; color:white; padding:4px 8px; border-radius:12px; font-size:0.7rem; font-weight:bold; display:inline-flex; align-items:center; gap:4px;"><i class="ph ${ico}"></i> ${ativo ? 'COM' : 'SEM'} ${rotulo}</span>`;
+    return `<span style="background:${cor}; color:white; padding:4px 8px; border-radius:12px; font-size:0.7rem; font-weight:bold; display:inline-flex; align-items:center; gap:4px;"><i class="ph ${ico}"></i> ${ativo ? 'COM' : 'SEM'} ${escHTML(rotulo)}</span>`;
 }
 
 function renderAccesses() {
@@ -4668,7 +4668,7 @@ function renderAccesses() {
         const labelStyle = isBoldLabel ? 'class="no-select" style="font-weight: bold;"' : 'class="no-select"';
         // Valor num <span> próprio (sem espaço solto no texto) — clique duplo
         // seleciona só o dado, sem incluir espaço no início.
-        return `<div><strong ${labelStyle}>${label}:</strong><span class="acc-val">${value}</span></div>`;
+        return `<div><strong ${labelStyle}>${escHTML(label)}:</strong><span class="acc-val">${escHTML(value)}</span></div>`;
     };
 
     // Ícone "i": aparece em Ações quando o acesso tem uma explicação cadastrada.
@@ -4676,7 +4676,7 @@ function renderAccesses() {
     const infoBtn = acc => acc.informacao && acc.informacao.trim()
         ? `<span class="acc-info-btn" onclick="event.stopPropagation();this.classList.toggle('open')">
              <i class="ph ph-info"></i>
-             <span class="acc-info-tip">${acc.informacao}</span>
+             <span class="acc-info-tip">${escHTML(acc.informacao)}</span>
            </span>`
         : '';
 
@@ -4699,7 +4699,7 @@ function renderAccesses() {
         };
         
         const iconClass = isClosed ? 'ph ph-caret-down toggle-icon rotated' : 'ph ph-caret-down toggle-icon';
-        header.innerHTML = `<span style="font-weight: bold; text-transform: uppercase; color: white;"><i class="ph ph-folder-open" style="color: white;"></i> ${cat} (${items.length})</span><i class="${iconClass}" style="color: white;"></i>`;
+        header.innerHTML = `<span style="font-weight: bold; text-transform: uppercase; color: white;"><i class="ph ph-folder-open" style="color: white;"></i> ${escHTML(cat)} (${escHTML(items.length)})</span><i class="${iconClass}" style="color: white;"></i>`;
 
         const contentDiv = document.createElement('div');
         contentDiv.id = sectionId;
@@ -4747,23 +4747,23 @@ function renderAccesses() {
                             return `
                             <tr>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; word-break: break-word;">
-                                    <strong>${acc.setor}</strong>
-                                    ${acc.funcao ? `<div class="acc-funcao-badge">${acc.funcao}</div>` : ''}
+                                    <strong>${escHTML(acc.setor)}</strong>
+                                    ${acc.funcao ? `<div class="acc-funcao-badge">${escHTML(acc.funcao)}</div>` : ''}
                                 </td>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; word-break: break-word; vertical-align: middle;">
-                                    ${acc.linkDrive ? `<a href="${acc.linkDrive}" target="_blank" style="background:${btnColor}; color:white; padding:6px 12px; border-radius:4px; text-decoration:none; font-weight:bold; display:inline-block; border:none; font-size: 0.75rem;"><i class="ph ph-link"></i> ${btnLabel}</a>` : '<span style="color:#999; font-style:italic;">Sem Link</span>'}
+                                    ${acc.linkDrive ? `<a href="${escURL(acc.linkDrive)}" target="_blank" style="background:${btnColor}; color:white; padding:6px 12px; border-radius:4px; text-decoration:none; font-weight:bold; display:inline-block; border:none; font-size: 0.75rem;"><i class="ph ph-link"></i> ${btnLabel}</a>` : '<span style="color:#999; font-style:italic;">Sem Link</span>'}
                                 </td>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; font-size: 0.85rem; word-break: break-word;">
                                     ${showField('Usuário', acc.emailCorp)}
                                     ${showField('Senha', acc.passCpanel)}
                                 </td>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; word-break: break-word; vertical-align: middle;">
-                                    <strong>${acc.depto || '--'}</strong>
+                                    <strong>${escHTML(acc.depto || '--')}</strong>
                                 </td>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;">
                                     <div style="display:flex;gap:5px;align-items:center;">
-                                        <button class="btn-icon" onclick="openAccessModal('${acc.id}')"><i class="ph ph-pencil-simple"></i></button>
-                                        <button class="btn-icon btn-delete" onclick="deleteAccess('${acc.id}')"><i class="ph ph-trash"></i></button>
+                                        <button class="btn-icon" onclick="openAccessModal('${escJSAttr(acc.id)}')"><i class="ph ph-pencil-simple"></i></button>
+                                        <button class="btn-icon btn-delete" onclick="deleteAccess('${escJSAttr(acc.id)}')"><i class="ph ph-trash"></i></button>
                                         ${infoBtn(acc)}
                                     </div>
                                 </td>
@@ -4773,8 +4773,8 @@ function renderAccesses() {
                             return `
                             <tr>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; word-break: break-word;">
-                                    <strong>${acc.setor}</strong>
-                                    ${acc.funcao ? `<div class="acc-funcao-badge">${acc.funcao}</div>` : ''}
+                                    <strong>${escHTML(acc.setor)}</strong>
+                                    ${acc.funcao ? `<div class="acc-funcao-badge">${escHTML(acc.funcao)}</div>` : ''}
                                 </td>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee; word-break: break-word;">
                                     ${showField('Depto', acc.depto)}
@@ -4796,13 +4796,13 @@ function renderAccesses() {
                                         ${_tagAcesso(acc.twoFA, '2FA')}
                                     </div>
                                     <div>
-                                        ${acc.linkDrive ? `<a href="${acc.linkDrive}" target="_blank" style="background:#e8f0fe; color:#0b4a99; padding:4px 8px; border-radius:4px; text-decoration:none; font-weight:bold; border:1px solid #0b4a99; display:inline-block;"><i class="ph ph-link"></i> Ver Senha no Drive</a>` : '<span style="color:#999; font-style:italic;">Sem link do Drive</span>'}
+                                        ${acc.linkDrive ? `<a href="${escURL(acc.linkDrive)}" target="_blank" style="background:#e8f0fe; color:#0b4a99; padding:4px 8px; border-radius:4px; text-decoration:none; font-weight:bold; border:1px solid #0b4a99; display:inline-block;"><i class="ph ph-link"></i> Ver Senha no Drive</a>` : '<span style="color:#999; font-style:italic;">Sem link do Drive</span>'}
                                     </div>
                                 </td>
                                 <td style="padding: 10px; border-bottom: 1px solid #eee;">
                                     <div style="display:flex;gap:5px;align-items:center;">
-                                        <button class="btn-icon" onclick="openAccessModal('${acc.id}')"><i class="ph ph-pencil-simple"></i></button>
-                                        <button class="btn-icon btn-delete" onclick="deleteAccess('${acc.id}')"><i class="ph ph-trash"></i></button>
+                                        <button class="btn-icon" onclick="openAccessModal('${escJSAttr(acc.id)}')"><i class="ph ph-pencil-simple"></i></button>
+                                        <button class="btn-icon btn-delete" onclick="deleteAccess('${escJSAttr(acc.id)}')"><i class="ph ph-trash"></i></button>
                                         ${infoBtn(acc)}
                                     </div>
                                 </td>
@@ -5075,10 +5075,10 @@ function openLicensesModal() {
                 const chaveOuObs = lic.key || lic.chave || lic.obs || '--';
 
                 tr.innerHTML = `
-                    <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>${unit.name}</strong></td>
-                    <td style="padding: 10px; border-bottom: 1px solid #eee;"><i class="ph ph-desktop"></i> ${guicheNome}</td>
-                    <td style="padding: 10px; border-bottom: 1px solid #eee; color: #0b4a99; font-weight: bold;">${licencaNome}</td>
-                    <td style="padding: 10px; border-bottom: 1px solid #eee; font-family: monospace;">${chaveOuObs}</td>
+                    <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>${escHTML(unit.name)}</strong></td>
+                    <td style="padding: 10px; border-bottom: 1px solid #eee;"><i class="ph ph-desktop"></i> ${escHTML(guicheNome)}</td>
+                    <td style="padding: 10px; border-bottom: 1px solid #eee; color: #0b4a99; font-weight: bold;">${escHTML(licencaNome)}</td>
+                    <td style="padding: 10px; border-bottom: 1px solid #eee; font-family: monospace;">${escHTML(chaveOuObs)}</td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -5327,7 +5327,7 @@ function _renderCatSub(key) {
         const li = document.createElement('li');
         li.className = 'ecl-clickable';
         li.onclick = () => openRowActions('catsub', key, v, v);
-        li.innerHTML = `<span style="flex:1;">${v}</span><i class="ph ph-caret-right ecl-caret"></i>`;
+        li.innerHTML = `<span style="flex:1;">${escHTML(v)}</span><i class="ph ph-caret-right ecl-caret"></i>`;
         list.appendChild(li);
     });
 }
@@ -5375,7 +5375,7 @@ function editCatSubItem(key, oldVal) {
     const inpEl   = document.getElementById('quick-add-input');
     const confirmBtn = document.querySelector('#quick-add-modal .btn-primary');
 
-    if (titleEl) titleEl.innerHTML = `<i class="ph ph-pencil-simple"></i> Editar ${cfg.label}`;
+    if (titleEl) titleEl.innerHTML = `<i class="ph ph-pencil-simple"></i> Editar ${escHTML(cfg.label)}`;
     if (labelEl) labelEl.textContent = 'Novo nome';
     if (inpEl)   { inpEl.value = oldVal; }
     if (confirmBtn) { confirmBtn.innerHTML = '<i class="ph ph-floppy-disk"></i> Salvar alteração'; confirmBtn.onclick = confirmEditCatSubItem; }
@@ -5431,7 +5431,7 @@ function quickAddItem(key) {
     const titleEl = document.getElementById('quick-add-title');
     const labelEl = document.getElementById('quick-add-label');
     const inpEl   = document.getElementById('quick-add-input');
-    if (titleEl) titleEl.innerHTML = `<i class="${cfg.icon}"></i> Novo ${cfg.label}`;
+    if (titleEl) titleEl.innerHTML = `<i class="${escHTML(cfg.icon)}"></i> Novo ${escHTML(cfg.label)}`;
     if (labelEl) labelEl.textContent = cfg.label;
     if (inpEl)   { inpEl.value = ''; }
     document.getElementById('quick-add-modal').classList.remove('hidden');
@@ -5865,8 +5865,8 @@ function _renderEquipThumbs() {
     _equipImagens.forEach((src, i) => {
         const item = document.createElement('div');
         item.className = 'equip-thumb-item';
-        item.innerHTML = `<img src="${src}" alt="img ${i+1}">
-            <button class="equip-thumb-del" onclick="_removeEquipImg(${i})" title="Remover">
+        item.innerHTML = `<img src="${escURL(src)}" alt="img ${escHTML(i+1)}">
+            <button class="equip-thumb-del" onclick="_removeEquipImg(${escHTML(i)})" title="Remover">
                 <i class="ph ph-x"></i>
             </button>`;
         grid.appendChild(item);
@@ -6353,7 +6353,7 @@ function _atualizarSelectGuiche() {
         const ocupadoIdx = (typeof _presetIndexForComp === 'function') ? _presetIndexForComp(unitId, c.id) : -1;
         const ocupado = ocupadoIdx > -1 && c.id !== origCompId;
         const ocupante = ocupado ? (modelSettings.compPresets[ocupadoIdx].serial || modelSettings.compPresets[ocupadoIdx].name) : '';
-        return `<option value="${c.id}">${c.name}${ocupado ? ` — ocupado (${ocupante})` : ''}</option>`;
+        return `<option value="${escHTML(c.id)}">${escHTML(c.name)}${escHTML(ocupado ? ` — ocupado (${ocupante})` : '')}</option>`;
     }).join('');
     if ([...sel.options].some(o => o.value === origCompId)) sel.value = origCompId;
 }
@@ -6411,7 +6411,7 @@ function renderEstoqueUnits() {
         const btn = document.createElement('button');
         btn.className = 'estoque-unit-item' + (unit.id === _estoqueUnitId ? ' active' : '');
         btn.onclick = () => { _estoqueUnitId = unit.id; renderEstoqueUnits(); renderEstoqueComps(); };
-        btn.innerHTML = `<i class="ph ph-buildings"></i><span>${unit.name}</span>`;
+        btn.innerHTML = `<i class="ph ph-buildings"></i><span>${escHTML(unit.name)}</span>`;
         list.appendChild(btn);
     });
 }
@@ -6445,26 +6445,26 @@ function renderEstoqueComps() {
             ].filter(([, v]) => v);
             const clickAction = gerado
                 ? `openInlineForm('compPreset', ${idx})`
-                : `abrirSeletorModeloParaGuiche('${unit.id}','${comp.id}')`;
+                : `abrirSeletorModeloParaGuiche('${escJS(unit.id)}','${escJS(comp.id)}')`;
             return `
-            <div class="estoque-modelo-card" onclick="${clickAction}" title="${gerado ? 'Clique para ver / editar o Modelo' : 'Clique para anexar um Modelo disponível do estoque'}">
+            <div class="estoque-modelo-card" onclick="${escHTML(clickAction)}" title="${gerado ? 'Clique para ver / editar o Modelo' : 'Clique para anexar um Modelo disponível do estoque'}">
                 <div class="equip-status-dot ${dotClass}"></div>
-                ${gerado ? `<button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${serial}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>` : ''}
-                ${gerado ? `<button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); deleteCompPreset(${idx})" title="Excluir Modelo"><i class="ph ph-trash"></i></button>` : ''}
+                ${gerado ? `<button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(serial)}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>` : ''}
+                ${gerado ? `<button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); deleteCompPreset(${escHTML(idx)})" title="Excluir Modelo"><i class="ph ph-trash"></i></button>` : ''}
                 <div class="estoque-comp-head">
                     <div class="estoque-comp-icon-box"><i class="ph ph-desktop-tower"></i></div>
-                    <strong>${gerado ? serial : comp.name}</strong>
+                    <strong>${escHTML(gerado ? serial : comp.name)}</strong>
                     ${gerado ? '' : '<span class="estoque-badge-pend">Sem modelo</span>'}
                 </div>
                 <ul class="estoque-modelo-specs">
-                    ${specs.length ? specs.map(([l, v]) => `<li><span>${l}</span><b>${v}</b></li>`).join('') : '<li class="estoque-modelo-specs-empty">Sem dados de hardware</li>'}
+                    ${specs.length ? specs.map(([l, v]) => `<li><span>${escHTML(l)}</span><b>${escHTML(v)}</b></li>`).join('') : '<li class="estoque-modelo-specs-empty">Sem dados de hardware</li>'}
                 </ul>
                 ${!gerado ? `<div class="estoque-comp-actions">
-                    <button class="btn-small" onclick="event.stopPropagation(); abrirSeletorModeloParaGuiche('${unit.id}','${comp.id}')">
+                    <button class="btn-small" onclick="event.stopPropagation(); abrirSeletorModeloParaGuiche('${escJSAttr(unit.id)}','${escJSAttr(comp.id)}')">
                         <i class="ph ph-plus"></i> Adicionar Modelo
                     </button>
                 </div>` : ''}
-                <div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${unit.name} · ${comp.name}</div>
+                <div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${escHTML(unit.name)} · ${escHTML(comp.name)}</div>
             </div>`;
         }).join('')}</div>`;
     }
@@ -6477,12 +6477,12 @@ function renderEstoqueComps() {
     todosOsTipos.forEach(([type, arrKey]) => {
         const regs = unit[arrKey] || [];
         if (!regs.length) return;
-        html += `<h4 class="estoque-subgroup-title"><i class="ph ${TIPO_ICON[type]}"></i> ${TIPO_LABEL[type]}</h4>`;
+        html += `<h4 class="estoque-subgroup-title"><i class="ph ${escHTML(TIPO_ICON[type])}"></i> ${escHTML(TIPO_LABEL[type])}</h4>`;
         html += `<div class="estoque-comps-grid">${regs.map(reg => _renderEquipCard(reg, type, unit)).join('')}</div>`;
     });
 
     if (!html) {
-        html = `<div class="estoque-empty">${unit.name} ainda não tem equipamentos cadastrados.</div>`;
+        html = `<div class="estoque-empty">${escHTML(unit.name)} ainda não tem equipamentos cadastrados.</div>`;
     }
     panel.innerHTML = html;
 }
@@ -6850,7 +6850,7 @@ let _partPickerTipo = null;
 function abrirSeletorPeca(tipo) {
     _partPickerTipo = tipo;
     const cfg = PART_TIPOS[tipo];
-    document.getElementById('part-picker-title').innerHTML = `<i class="ph ${cfg.icon}"></i> Selecionar ${cfg.label}`;
+    document.getElementById('part-picker-title').innerHTML = `<i class="ph ${escHTML(cfg.icon)}"></i> Selecionar ${escHTML(cfg.label)}`;
     document.getElementById('part-picker-clear').classList.toggle('hidden', cfg.multi);
     const selecionadas = cfg.multi ? _pcPresetParts[tipo] : (_pcPresetParts[tipo] ? [_pcPresetParts[tipo]] : []);
     // Multi (RAM/Disco): a já escolhida some da lista — só aparecem as que
@@ -6860,12 +6860,12 @@ function abrirSeletorPeca(tipo) {
         : _partsStore()[tipo].filter(p => p.status === 'disponivel' || selecionadas.includes(p.id));
     const list = document.getElementById('part-picker-list');
     if (!itens.length) {
-        list.innerHTML = `<div class="estoque-empty">Nenhum(a) ${cfg.label} disponível na Lista. Registre a entrada em Estoque → Lista → Entrada de Novo Item.</div>`;
+        list.innerHTML = `<div class="estoque-empty">Nenhum(a) ${escHTML(cfg.label)} disponível na Lista. Registre a entrada em Estoque → Lista → Entrada de Novo Item.</div>`;
     } else {
         list.innerHTML = itens.map(p => `
-            <div class="picker-item${selecionadas.includes(p.id) ? ' picker-item-selected' : ''}" onclick="_escolherPeca('${p.id}')">
-                <div class="picker-item-head"><i class="ph ${cfg.icon}"></i> <strong>${p.serial}</strong></div>
-                <div class="picker-item-sub">${p.spec || '—'}</div>
+            <div class="picker-item${selecionadas.includes(p.id) ? ' picker-item-selected' : ''}" onclick="_escolherPeca('${escJSAttr(p.id)}')">
+                <div class="picker-item-head"><i class="ph ${escHTML(cfg.icon)}"></i> <strong>${escHTML(p.serial)}</strong></div>
+                <div class="picker-item-sub">${escHTML(p.spec || '—')}</div>
             </div>`).join('');
     }
     document.getElementById('part-picker-modal').classList.remove('hidden');
@@ -6915,9 +6915,9 @@ function abrirSeletorLicenca() {
         list.innerHTML = '<div class="estoque-empty">Nenhuma Licença disponível no estoque. Registre a entrada em Estoque → Lista → Entrada de Novo Item → Licença de Software.</div>';
     } else {
         list.innerHTML = itens.map(l => `
-            <div class="picker-item${l.id === currentId ? ' picker-item-selected' : ''}" onclick="_escolherLicencaEstoque('${l.id}')">
-                <div class="picker-item-head"><i class="ph ph-certificate"></i> <strong>${l.serial}</strong></div>
-                <div class="picker-item-sub">${l.software} · ${l.type}${l.expiry ? ' · vence ' + new Date(l.expiry).toLocaleDateString('pt-BR') : ''}</div>
+            <div class="picker-item${l.id === currentId ? ' picker-item-selected' : ''}" onclick="_escolherLicencaEstoque('${escJSAttr(l.id)}')">
+                <div class="picker-item-head"><i class="ph ph-certificate"></i> <strong>${escHTML(l.serial)}</strong></div>
+                <div class="picker-item-sub">${escHTML(l.software)} · ${escHTML(l.type)}${escHTML(l.expiry ? ' · vence ' + new Date(l.expiry).toLocaleDateString('pt-BR') : '')}</div>
             </div>`).join('');
     }
     document.getElementById('part-picker-modal').classList.remove('hidden');
@@ -6938,7 +6938,7 @@ function _renderLicencaPreviewTemplate() {
     box.innerHTML = [
         ['Código', l.serial], ['Software', l.software], ['Tipo', l.type],
         ['Chave', l.key ? '••••••' : ''], ['Seats', l.seats], ['Validade', l.expiry ? new Date(l.expiry).toLocaleDateString('pt-BR') : '']
-    ].filter(([, v]) => v).map(([lab, v]) => `<div class="hw-preview-row"><span>${lab}</span><b>${v}</b></div>`).join('');
+    ].filter(([, v]) => v).map(([lab, v]) => `<div class="hw-preview-row"><span>${escHTML(lab)}</span><b>${escHTML(v)}</b></div>`).join('');
 }
 
 // Marca em_uso a licença escolhida e libera a que saiu do Template.
@@ -7074,10 +7074,10 @@ function _renderPecasDoTemplate() {
             // retirar (o Template não salva enquanto ela estiver montada)
             const defeituosa = p.status === 'danificado' || p.status === 'manutencao';
             const removeBtn = (cfg.multi)
-                ? `<button type="button" class="part-chip-remove" onclick="_removerPecaMulti('${tipo}','${id}')" title="Remover"><i class="ph ph-x"></i></button>`
-                : (defeituosa ? `<button type="button" class="part-chip-remove" onclick="_removerPecaSlot('${tipo}')" title="Retirar a peça com defeito"><i class="ph ph-x"></i></button>` : '');
+                ? `<button type="button" class="part-chip-remove" onclick="_removerPecaMulti('${escJSAttr(tipo)}','${escJSAttr(id)}')" title="Remover"><i class="ph ph-x"></i></button>`
+                : (defeituosa ? `<button type="button" class="part-chip-remove" onclick="_removerPecaSlot('${escJSAttr(tipo)}')" title="Retirar a peça com defeito"><i class="ph ph-x"></i></button>` : '');
             const motivoTitle = defeituosa ? ` title="${p.status === 'danificado' ? 'DANIFICADA' : 'Em manutenção'}${p.motivoDano ? ': ' + p.motivoDano.replace(/"/g, '&quot;') : ''}"` : '';
-            return `<div class="hw-preview-row${defeituosa ? ' part-chip-defeituosa' : ''}"${motivoTitle}><span>${p.serial}</span><b>${p.spec || '—'}</b>${removeBtn}</div>`;
+            return `<div class="hw-preview-row${defeituosa ? ' part-chip-defeituosa' : ''}"${motivoTitle}><span>${escHTML(p.serial)}</span><b>${escHTML(p.spec || '—')}</b>${removeBtn}</div>`;
         }).join('');
     });
 }
@@ -7182,17 +7182,17 @@ function abrirLixeira(categoria) {
             return `
             <div class="log-entry trash-entry">
                 <label class="trash-check">
-                    <input type="checkbox" class="trash-item-check" value="${t.id}" onchange="_syncTrashSelecao()">
+                    <input type="checkbox" class="trash-item-check" value="${escHTML(t.id)}" onchange="_syncTrashSelecao()">
                 </label>
                 <div class="trash-entry-body">
                     <div class="log-entry-head">
-                        <strong>${t.rotulo || 'Item'}</strong>
-                        <span class="log-entry-when">apaga em ${Math.max(dias, 0)} dia(s)</span>
+                        <strong>${escHTML(t.rotulo || 'Item')}</strong>
+                        <span class="log-entry-when">apaga em ${escHTML(Math.max(dias, 0))} dia(s)</span>
                     </div>
-                    ${t.codigo ? `<div class="log-entry-code">${t.codigo}</div>` : ''}
+                    ${t.codigo ? `<div class="log-entry-code">${escHTML(t.codigo)}</div>` : ''}
                     <div class="log-entry-user" style="gap:8px;">
-                        <button class="btn-small" onclick="restaurarDaLixeira('${t.id}')"><i class="ph ph-arrow-counter-clockwise"></i> Restaurar</button>
-                        <button class="btn-small" onclick="excluirDaLixeira('${t.id}')" style="color:var(--red);"><i class="ph ph-trash"></i> Apagar de vez</button>
+                        <button class="btn-small" onclick="restaurarDaLixeira('${escJSAttr(t.id)}')"><i class="ph ph-arrow-counter-clockwise"></i> Restaurar</button>
+                        <button class="btn-small" onclick="excluirDaLixeira('${escJSAttr(t.id)}')" style="color:var(--red);"><i class="ph ph-trash"></i> Apagar de vez</button>
                     </div>
                 </div>
             </div>`;
@@ -7218,7 +7218,7 @@ function _syncTrashSelecao() {
     const btn = document.getElementById('trash-del-sel-btn');
     if (btn) {
         btn.disabled = n === 0;
-        btn.innerHTML = `<i class="ph ph-trash"></i> Apagar selecionados${n ? ` (${n})` : ''}`;
+        btn.innerHTML = `<i class="ph ph-trash"></i> Apagar selecionados${escHTML(n ? ` (${n})` : '')}`;
     }
 }
 
@@ -7517,10 +7517,10 @@ function abrirLogsEquipamento(equipCode, secao, unitId, unitName) {
     const modal = document.getElementById('logs-modal');
     if (!modal) return;
     document.getElementById('logs-modal-title').innerHTML = unitId
-        ? `<i class="ph ph-clock-counter-clockwise"></i> Histórico — ${unitName || 'Unidade'}`
+        ? `<i class="ph ph-clock-counter-clockwise"></i> Histórico — ${escHTML(unitName || 'Unidade')}`
         : equipCode
-        ? `<i class="ph ph-clock-counter-clockwise"></i> Histórico — ${equipCode}`
-        : `<i class="ph ph-clock-counter-clockwise"></i> ${LOG_SECAO_TITULO[secao] || 'Logs do Inventário'}`;
+        ? `<i class="ph ph-clock-counter-clockwise"></i> Histórico — ${escHTML(equipCode)}`
+        : `<i class="ph ph-clock-counter-clockwise"></i> ${escHTML(LOG_SECAO_TITULO[secao] || 'Logs do Inventário')}`;
     const linhas = unitId ? invLogs.filter(l => l.unitId === unitId)
                  : equipCode ? invLogs.filter(l => l.equipCode === equipCode)
                  : _logsDaSecao(secao);
@@ -7532,12 +7532,12 @@ function abrirLogsEquipamento(equipCode, secao, unitId, unitName) {
         body.innerHTML = linhas.map(l => `
             <div class="log-entry">
                 <div class="log-entry-head">
-                    <strong>${l.acao}</strong>
-                    <span class="log-entry-when">${new Date(l.ts).toLocaleString('pt-BR')}</span>
+                    <strong>${escHTML(l.acao)}</strong>
+                    <span class="log-entry-when">${escHTML(new Date(l.ts).toLocaleString('pt-BR'))}</span>
                 </div>
-                ${l.equipCode ? `<div class="log-entry-code">${l.equipCode}</div>` : ''}
-                ${l.detalhe ? `<div class="log-entry-det">${l.detalhe}</div>` : ''}
-                <div class="log-entry-user"><i class="ph ph-user"></i> ${l.user} ${l.admin ? '<span class="log-admin-badge">Administrador</span>' : ''}</div>
+                ${l.equipCode ? `<div class="log-entry-code">${escHTML(l.equipCode)}</div>` : ''}
+                ${l.detalhe ? `<div class="log-entry-det">${escHTML(l.detalhe)}</div>` : ''}
+                <div class="log-entry-user"><i class="ph ph-user"></i> ${escHTML(l.user)} ${l.admin ? '<span class="log-admin-badge">Administrador</span>' : ''}</div>
             </div>`).join('');
     }
     modal.classList.remove('hidden');
@@ -7718,7 +7718,7 @@ function abrirEntradaLicenca(licId = null, editavel = false, soLeitura = false) 
         const preset = (modelSettings.compPresets || []).find(p => p.licenseStockId === lic.id);
         const local = preset && preset.compName ? ` — ${preset.compName} (${preset.unitName})` : '';
         tplInfo.style.display = '';
-        tplInfo.innerHTML = `<i class="ph ph-desktop-tower"></i> Conectada ao Template: <strong>${(preset && (preset.serial || preset.name)) || lic.usedBy || '—'}</strong>${local}`;
+        tplInfo.innerHTML = `<i class="ph ph-desktop-tower"></i> Conectada ao Template: <strong>${escHTML((preset && (preset.serial || preset.name)) || lic.usedBy || '—')}</strong>${escHTML(local)}`;
     } else {
         tplInfo.style.display = 'none';
     }
@@ -7987,22 +7987,22 @@ function _renderEquipCard(reg, type, unit, soLeitura = false) {
     // soLeitura (Gráfico): abre em visualização sem lápis e sem lixeira —
     // edição e exclusão são pela Lista
     let clickAction, delAction;
-    if (type === 'mobile') { clickAction = `_openMobileFromEstoque('${unitId}','${reg.id}',${soLeitura})`; delAction = `_deleteMobileFromEstoque('${unitId}','${reg.id}')`; }
-    else { clickAction = `openEquipPresetModal('${type}','${unitId}','${reg.id}',false,${soLeitura})`; delAction = `_deleteEquipRegistro('${type}','${unitId}','${reg.id}')`; }
+    if (type === 'mobile') { clickAction = `_openMobileFromEstoque('${escJS(unitId)}','${escJS(reg.id)}',${soLeitura})`; delAction = `_deleteMobileFromEstoque('${escJS(unitId)}','${escJS(reg.id)}')`; }
+    else { clickAction = `openEquipPresetModal('${escJS(type)}','${escJS(unitId)}','${escJS(reg.id)}',false,${soLeitura})`; delAction = `_deleteEquipRegistro('${escJS(type)}','${escJS(unitId)}','${escJS(reg.id)}')`; }
     return `
-    <div class="estoque-modelo-card${soLeitura ? ' card-grafico' : ''}" onclick="${clickAction}" title="${soLeitura ? 'Visualização (somente leitura — editar é pela Lista)' : 'Clique para ver / editar'}">
+    <div class="estoque-modelo-card${soLeitura ? ' card-grafico' : ''}" onclick="${escHTML(clickAction)}" title="${soLeitura ? 'Visualização (somente leitura — editar é pela Lista)' : 'Clique para ver / editar'}">
         <div class="equip-status-dot ${dotClass}"></div>
-        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${serial || ''}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
-        ${!soLeitura ? `<button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); ${delAction}" title="Excluir (vai pra lixeira, 30 dias pra restaurar)"><i class="ph ph-trash"></i></button>` : ''}
+        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(serial || '')}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
+        ${!soLeitura ? `<button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); ${escHTML(delAction)}" title="Excluir (vai pra lixeira, 30 dias pra restaurar)"><i class="ph ph-trash"></i></button>` : ''}
         <div class="estoque-comp-head">
-            <div class="estoque-comp-icon-box"><i class="ph ${TIPO_ICON[type]}"></i></div>
-            <strong>${serial || titulo || '—'}</strong>
+            <div class="estoque-comp-icon-box"><i class="ph ${escHTML(TIPO_ICON[type])}"></i></div>
+            <strong>${escHTML(serial || titulo || '—')}</strong>
         </div>
         <ul class="estoque-modelo-specs">
-            <li><span>Modelo</span><b>${titulo || '—'}</b></li>
-            ${reg.connType ? `<li><span>Conexão</span><b>${reg.connType}${reg.ip ? ' · ' + reg.ip : ''}</b></li>` : ''}
+            <li><span>Modelo</span><b>${escHTML(titulo || '—')}</b></li>
+            ${reg.connType ? `<li><span>Conexão</span><b>${escHTML(reg.connType)}${escHTML(reg.ip ? ' · ' + reg.ip : '')}</b></li>` : ''}
         </ul>
-        <div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${localizacao}</div>
+        <div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${escHTML(localizacao)}</div>
     </div>`;
 }
 
@@ -8042,19 +8042,19 @@ function _renderPcPresetCard(p, idx) {
     // ser editável aqui — é onde se troca/retira a peça danificada. Clicar
     // abre as Informações (mostra a peça danificada); o lápis abre a edição.
     return `
-    <div class="estoque-modelo-card card-pc-preset" onclick="openInlineForm('compPreset', ${idx})" title="Editar Template — trocar ou retirar peça">
+    <div class="estoque-modelo-card card-pc-preset" onclick="openInlineForm('compPreset', ${escHTML(idx)})" title="Editar Template — trocar ou retirar peça">
         <div class="equip-status-dot ${dotClass}"></div>
-        <button class="btn-icon estoque-modelo-info" onclick="event.stopPropagation(); abrirInfoTemplate(${idx})" title="Informações (peças, licença, danos)"><i class="ph ph-info"></i></button>
-        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${p.serial || p.name}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
-        <button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); deleteCompPreset(${idx})" title="Desmontar Template — peças voltam pro Estoque"><i class="ph ph-trash"></i></button>
+        <button class="btn-icon estoque-modelo-info" onclick="event.stopPropagation(); abrirInfoTemplate(${escHTML(idx)})" title="Informações (peças, licença, danos)"><i class="ph ph-info"></i></button>
+        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(p.serial || p.name)}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
+        <button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); deleteCompPreset(${escHTML(idx)})" title="Desmontar Template — peças voltam pro Estoque"><i class="ph ph-trash"></i></button>
         <div class="estoque-comp-head">
             <div class="estoque-comp-icon-box"><i class="ph ph-cube"></i></div>
-            <strong>${p.serial || p.name}</strong>
+            <strong>${escHTML(p.serial || p.name)}</strong>
         </div>
         <ul class="estoque-modelo-specs">
-            ${specs.length ? specs.map(([l, v]) => `<li><span>${l}</span><b>${v}</b></li>`).join('') : '<li class="estoque-modelo-specs-empty">Sem dados de hardware</li>'}
+            ${specs.length ? specs.map(([l, v]) => `<li><span>${escHTML(l)}</span><b>${escHTML(v)}</b></li>`).join('') : '<li class="estoque-modelo-specs-empty">Sem dados de hardware</li>'}
         </ul>
-        ${origem ? `<div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${origem}</div>` : ''}
+        ${origem ? `<div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${escHTML(origem)}</div>` : ''}
     </div>`;
 }
 
@@ -8064,13 +8064,13 @@ function abrirInfoTemplate(idx) {
     const p = modelSettings.compPresets[idx];
     if (!p) return;
     const codigo = p.serial || p.name;
-    document.getElementById('logs-modal-title').innerHTML = `<i class="ph ph-info"></i> Informações — ${codigo}`;
+    document.getElementById('logs-modal-title').innerHTML = `<i class="ph ph-info"></i> Informações — ${escHTML(codigo)}`;
     let html = '';
 
     // Aviso de pendências (peça faltando ou com defeito) — mostra o motivo
     const problemas = (typeof _faltasDoTemplate === 'function') ? _faltasDoTemplate(p) : [];
     if (problemas.length) {
-        html += `<div class="info-alerta-defeito"><i class="ph ph-warning-circle"></i> <strong>PC com pendência:</strong><ul>${problemas.map(f => `<li>${f}</li>`).join('')}</ul></div>`;
+        html += `<div class="info-alerta-defeito"><i class="ph ph-warning-circle"></i> <strong>PC com pendência:</strong><ul>${problemas.map(f => `<li>${escHTML(f)}</li>`).join('')}</ul></div>`;
     }
 
     // Peças montadas
@@ -8087,12 +8087,12 @@ function abrirInfoTemplate(idx) {
             pecasHtml.push(`
             <div class="log-entry${danificada ? ' lista-row-danificada' : (emManut ? ' lista-row-manutencao' : '')}">
                 <div class="log-entry-head">
-                    <strong><i class="ph ${cfg.icon}"></i> ${cfg.label}</strong>
+                    <strong><i class="ph ${escHTML(cfg.icon)}"></i> ${escHTML(cfg.label)}</strong>
                     <span class="equip-status-dot equip-status-dot-inline ${dot}"></span>
                 </div>
-                <div class="log-entry-code">${pc.serial}</div>
-                <div class="log-entry-det">${pc.spec || '—'}</div>
-                ${defeito ? `<div class="log-entry-det" style="color:var(--red);font-weight:600;">⚠ ${danificada ? 'Danificada' : 'Em manutenção'}: ${pc.motivoDano || 'sem motivo informado'}</div>` : ''}
+                <div class="log-entry-code">${escHTML(pc.serial)}</div>
+                <div class="log-entry-det">${escHTML(pc.spec || '—')}</div>
+                ${defeito ? `<div class="log-entry-det" style="color:var(--red);font-weight:600;">⚠ ${danificada ? 'Danificada' : 'Em manutenção'}: ${escHTML(pc.motivoDano || 'sem motivo informado')}</div>` : ''}
             </div>`);
         });
     });
@@ -8104,8 +8104,8 @@ function abrirInfoTemplate(idx) {
         if (lic) html += `
         <div class="log-entry">
             <div class="log-entry-head"><strong><i class="ph ph-certificate"></i> Licença</strong></div>
-            <div class="log-entry-code">${lic.serial}</div>
-            <div class="log-entry-det">${lic.software} · ${lic.type}${lic.expiry ? ' · vence ' + new Date(lic.expiry).toLocaleDateString('pt-BR') : ''}</div>
+            <div class="log-entry-code">${escHTML(lic.serial)}</div>
+            <div class="log-entry-det">${escHTML(lic.software)} · ${escHTML(lic.type)}${escHTML(lic.expiry ? ' · vence ' + new Date(lic.expiry).toLocaleDateString('pt-BR') : '')}</div>
         </div>`;
     }
 
@@ -8229,8 +8229,8 @@ function renderEstoqueCatalogo() {
     const totalG = tCounts.azul + tCounts.verde + tCounts.amarelo + tCounts.vermelho;
     const chipCont = (val, dotCls, rotulo, n) =>
         `<button type="button" class="lista-counter lista-counter-btn${statusFiltro === val ? ' active' : ''}"
-                 onclick="setFiltroStatusGrafico('${val}')" title="${val === 'todos' ? 'Mostrar todos os status' : 'Filtrar por ' + rotulo}">
-            ${dotCls ? `<span class="equip-status-dot equip-status-dot-inline ${dotCls}"></span>` : ''} ${n} ${rotulo}
+                 onclick="setFiltroStatusGrafico('${escJSAttr(val)}')" title="${escHTML(val === 'todos' ? 'Mostrar todos os status' : 'Filtrar por ' + rotulo)}">
+            ${dotCls ? `<span class="equip-status-dot equip-status-dot-inline ${escHTML(dotCls)}"></span>` : ''} ${escHTML(n)} ${escHTML(rotulo)}
          </button>`;
     const contadores = `
     <div class="estoque-lista-counters" style="margin-bottom:12px; justify-content:flex-end;">
@@ -8261,7 +8261,7 @@ function renderEstoqueCatalogo() {
         if (!grupo.length) return '';
         return `
         <div class="estoque-grupo-status">
-            <div class="picker-section-title"><span class="equip-status-dot equip-status-dot-inline ${dot}"></span> ${titulo} (${grupo.length})</div>
+            <div class="picker-section-title"><span class="equip-status-dot equip-status-dot-inline ${escHTML(dot)}"></span> ${escHTML(titulo)} (${escHTML(grupo.length)})</div>
             <div class="estoque-comps-grid">${grupo.map(c => c.html).join('')}</div>
         </div>`;
     }).join('');
@@ -8274,18 +8274,18 @@ function _renderLicencaCard(l) {
     const preset = l.status === 'em_uso' ? (modelSettings.compPresets || []).find(p => p.licenseStockId === l.id) : null;
     const local = preset ? `${preset.serial || preset.name}${preset.compName ? ' · ' + preset.compName + ' (' + preset.unitName + ')' : ''}` : 'Estoque';
     return `
-    <div class="estoque-modelo-card card-grafico" onclick="abrirEntradaLicenca('${l.id}', false, true)" title="Visualização (somente leitura — editar é pela Lista)">
+    <div class="estoque-modelo-card card-grafico" onclick="abrirEntradaLicenca('${escJSAttr(l.id)}', false, true)" title="Visualização (somente leitura — editar é pela Lista)">
         <div class="equip-status-dot ${dotClass}"></div>
-        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${l.serial || ''}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
+        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(l.serial || '')}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
         <div class="estoque-comp-head">
             <div class="estoque-comp-icon-box"><i class="ph ph-certificate"></i></div>
-            <strong>${l.serial || '—'}</strong>
+            <strong>${escHTML(l.serial || '—')}</strong>
         </div>
         <ul class="estoque-modelo-specs">
-            <li><span>Software</span><b>${l.software || '—'}</b></li>
-            <li><span>Tipo</span><b>${l.type || '—'}</b></li>
+            <li><span>Software</span><b>${escHTML(l.software || '—')}</b></li>
+            <li><span>Tipo</span><b>${escHTML(l.type || '—')}</b></li>
         </ul>
-        <div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${local}</div>
+        <div class="estoque-origem-badge"><i class="ph ph-map-pin"></i> ${escHTML(local)}</div>
     </div>`;
 }
 
@@ -8344,8 +8344,8 @@ function _coletarLinhasLista() {
                 especificacao: peca.spec, led: _statusToLed(peca.status),
                 statusLabel,
                 rowClass: _rowClassPorStatus(peca.status),
-                onClick: `abrirEntradaPeca('${tipo}','${peca.id}')`,
-                onDelete: `_deletePecaLista('${tipo}','${peca.id}')`
+                onClick: `abrirEntradaPeca('${escJS(tipo)}','${escJS(peca.id)}')`,
+                onDelete: `_deletePecaLista('${escJS(tipo)}','${escJS(peca.id)}')`
             });
         });
     }
@@ -8355,8 +8355,8 @@ function _coletarLinhasLista() {
             const especificacao = reg.model || '';
             const codigo = reg.serial;
             let onClick, onDelete;
-            if (type === 'mobile') { onClick = `openMobileModal('${reg.id}','estoque')`; onDelete = `deleteMobile('${reg.id}')`; }
-            else { onClick = `openEquipPresetModal('${type}','','${reg.id}')`; onDelete = `_deleteEquipRegistro('${type}','','${reg.id}')`; }
+            if (type === 'mobile') { onClick = `openMobileModal('${escJS(reg.id)}','estoque')`; onDelete = `deleteMobile('${escJS(reg.id)}')`; }
+            else { onClick = `openEquipPresetModal('${escJS(type)}','','${escJS(reg.id)}')`; onDelete = `_deleteEquipRegistro('${escJS(type)}','','${escJS(reg.id)}')`; }
             out.push({
                 icon: TIPO_ICON[type], label: TIPO_LABEL[type], codigo,
                 especificacao, led: _statusToLed(reg.status),
@@ -8374,8 +8374,8 @@ function _coletarLinhasLista() {
                 icon: 'ph-certificate', label: 'Licença', codigo: l.serial,
                 especificacao: `${l.software} · ${l.type}`, led: _statusToLed(l.status),
                 rowClass: _rowClassPorStatus(l.status),
-                onClick: `abrirEntradaLicenca('${l.id}')`,
-                onDelete: `_deleteLicencaLista('${l.id}')`
+                onClick: `abrirEntradaLicenca('${escJS(l.id)}')`,
+                onDelete: `_deleteLicencaLista('${escJS(l.id)}')`
             });
         });
     }
@@ -8718,10 +8718,10 @@ function _renderListaBody() {
     const countersEl = document.getElementById('estoque-lista-counters');
     if (countersEl) {
         countersEl.innerHTML = `
-        <span class="lista-counter lc-disp"><span class="equip-status-dot equip-status-dot-inline dot-disp"></span> ${counts.azul} disponíveis</span>
-        <span class="lista-counter lc-uso"><span class="equip-status-dot equip-status-dot-inline dot-uso"></span> ${counts.verde} em uso</span>
-        <span class="lista-counter lc-danif"><span class="equip-status-dot equip-status-dot-inline dot-inativo"></span> ${counts.vermelho} danificados</span>
-        <span class="lista-counter lc-manut"><span class="equip-status-dot equip-status-dot-inline dot-manut"></span> ${counts.amarelo} manutenção</span>`;
+        <span class="lista-counter lc-disp"><span class="equip-status-dot equip-status-dot-inline dot-disp"></span> ${escHTML(counts.azul)} disponíveis</span>
+        <span class="lista-counter lc-uso"><span class="equip-status-dot equip-status-dot-inline dot-uso"></span> ${escHTML(counts.verde)} em uso</span>
+        <span class="lista-counter lc-danif"><span class="equip-status-dot equip-status-dot-inline dot-inativo"></span> ${escHTML(counts.vermelho)} danificados</span>
+        <span class="lista-counter lc-manut"><span class="equip-status-dot equip-status-dot-inline dot-manut"></span> ${escHTML(counts.amarelo)} manutenção</span>`;
     }
 
     const q = _listaBusca.trim().toLowerCase();
@@ -8740,7 +8740,7 @@ function _renderListaBody() {
     body.innerHTML = `
     <table class="estoque-lista-table">
         <thead><tr><th></th><th>Tipo</th><th>Código</th><th>Especificação</th><th>Status</th><th></th></tr></thead>
-        <tbody>${linhas.map(_renderListaRow).join('')}</tbody>
+        <tbody>${escHTML(linhas.map(_renderListaRow).join(''))}</tbody>
     </table>`;
 }
 
@@ -8748,13 +8748,13 @@ function _renderListaRow({ icon, label, codigo, especificacao, led, onClick, onD
     const dotClass = _ledToDotClass(led);
     const rotulo = statusLabel || (led === 'azul' ? 'Disponível' : led === 'verde' ? 'Em uso' : led === 'amarelo' ? 'Manutenção' : 'Danificado');
     return `
-    <tr class="${rowClass || ''}" ${onClick ? `onclick="${onClick}" title="Clique para ver / editar"` : ''}>
+    <tr class="${escHTML(rowClass || '')}" ${onClick ? `onclick="${escHTML(onClick)}" title="Clique para ver / editar"` : ''}>
         <td class="estoque-lista-dot-cell"><span class="equip-status-dot equip-status-dot-inline ${dotClass}"></span></td>
-        <td><i class="ph ${icon}"></i> ${label}</td>
-        <td class="estoque-lista-codigo">${codigo || '—'}</td>
-        <td>${especificacao || '—'}</td>
-        <td>${rotulo}</td>
-        <td class="estoque-lista-del-cell">${onDelete ? `<button class="btn-icon btn-delete" onclick="event.stopPropagation(); ${onDelete}" title="Apagar do estoque"><i class="ph ph-trash"></i></button>` : ''}</td>
+        <td><i class="ph ${escHTML(icon)}"></i> ${escHTML(label)}</td>
+        <td class="estoque-lista-codigo">${escHTML(codigo || '—')}</td>
+        <td>${escHTML(especificacao || '—')}</td>
+        <td>${escHTML(rotulo)}</td>
+        <td class="estoque-lista-del-cell">${onDelete ? `<button class="btn-icon btn-delete" onclick="event.stopPropagation(); ${escHTML(onDelete)}" title="Apagar do estoque"><i class="ph ph-trash"></i></button>` : ''}</td>
     </tr>`;
 }
 
@@ -8806,7 +8806,7 @@ function openEquipPresetModal(type, unitId, regId, editavel = false, soLeitura =
     document.getElementById('eq-preset-model').value = isNew ? '' : (reg.model || '');
     // Sugestões com os modelos pré-definidos do tipo (Configurações)
     const sugestoes = document.getElementById('eq-preset-model-suggestions');
-    if (sugestoes) sugestoes.innerHTML = (modelSettings[type] || []).map(m => `<option value="${m}">`).join('');
+    if (sugestoes) sugestoes.innerHTML = (modelSettings[type] || []).map(m => `<option value="${escHTML(m)}">`).join('');
 
     const connInfo = document.getElementById('eq-preset-conn-info');
     if (!isNew && reg.sourceCompId && reg.connType) {
@@ -8831,9 +8831,9 @@ function openEquipPresetModal(type, unitId, regId, editavel = false, soLeitura =
     const vinculado = !isNew && reg.sourceCompId && found.unit;
     locSection.classList.toggle('hidden', !vinculado);
     if (vinculado) {
-        document.getElementById('eq-loc-atual').innerHTML = `Localização atual: <strong style="color:var(--blue);">${reg.sourceCompName || ''} · ${found.unit.name}</strong>`;
+        document.getElementById('eq-loc-atual').innerHTML = `Localização atual: <strong style="color:var(--blue);">${escHTML(reg.sourceCompName || '')} · ${escHTML(found.unit.name)}</strong>`;
         const unitSel = document.getElementById('eq-loc-unit');
-        unitSel.innerHTML = inventoryData.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+        unitSel.innerHTML = inventoryData.map(u => `<option value="${escHTML(u.id)}">${escHTML(u.name)}</option>`).join('');
         unitSel.value = found.unit.id;
         _eqLocAtualizarGuiches();
     }
@@ -8918,7 +8918,7 @@ function _eqLocAtualizarGuiches() {
     const origCompId = atual?.reg?.sourceCompId || '';
     sel.innerHTML = (unit?.computers || []).map(c => {
         const ocupante = (unit[arrKey] || []).find(r => r.sourceCompId === c.id && r.id !== regId);
-        return `<option value="${c.id}">${c.name}${ocupante ? ` — ocupado (${ocupante.serial})` : ''}</option>`;
+        return `<option value="${escHTML(c.id)}">${escHTML(c.name)}${escHTML(ocupante ? ` — ocupado (${ocupante.serial})` : '')}</option>`;
     }).join('');
     if ([...sel.options].some(o => o.value === origCompId)) sel.value = origCompId;
 }
@@ -9236,7 +9236,7 @@ function abrirEntradaPeca(tipo, pecaId = null, editavel = null) {
         const preset = (modelSettings.compPresets || []).find(p => (p.serial || p.name) === peca.usedBy);
         const local = preset && preset.compName ? ` — ${preset.compName} (${preset.unitName})` : '';
         tplInfo.style.display = '';
-        tplInfo.innerHTML = `Montada no Template: <strong style="color:var(--blue);">${peca.usedBy}</strong>${local}`;
+        tplInfo.innerHTML = `Montada no Template: <strong style="color:var(--blue);">${escHTML(peca.usedBy)}</strong>${escHTML(local)}`;
     } else {
         tplInfo.style.display = 'none';
     }
@@ -9496,15 +9496,15 @@ function renderEquipGrid() {
 
         const rows = fields.map(f => `
             <div class="equip-row">
-                <span class="equip-row-lbl"><i class="ph ${f.icon}"></i> ${f.lbl}</span>
-                <span class="equip-row-val">${f.val || '—'}</span>
+                <span class="equip-row-lbl"><i class="ph ${escHTML(f.icon)}"></i> ${escHTML(f.lbl)}</span>
+                <span class="equip-row-val">${escHTML(f.val || '—')}</span>
             </div>`).join('');
 
         // Setor (categoria) em azul, Tipo/Subtipo em roxo — cores diferentes
         // pra distinguir os dois de relance
         const tags = [
-            e.categoria ? `<span class="equip-tag equip-tag-categoria">${e.categoria}</span>` : '',
-            e.tipo      ? `<span class="equip-tag equip-tag-tipo">${e.tipo}</span>`            : ''
+            e.categoria ? `<span class="equip-tag equip-tag-categoria">${escHTML(e.categoria)}</span>` : '',
+            e.tipo      ? `<span class="equip-tag equip-tag-tipo">${escHTML(e.tipo)}</span>`            : ''
         ].join('');
 
         const dotClass = e.status === 'Em Manutenção' ? 'dot-manut'
@@ -9517,14 +9517,14 @@ function renderEquipGrid() {
         card.innerHTML = `
             <div class="equip-status-dot ${dotClass}"></div>
             <div class="card-actions">
-                <button class="btn-icon" title="Histórico" onclick="event.stopPropagation();abrirLogsEquipamento('${e.codigo || e.serie || ''}')"><i class="ph ph-clock-counter-clockwise"></i></button>
-                <button class="btn-icon" title="Editar" onclick="event.stopPropagation();openEquipModal('${e.id}')"><i class="ph ph-pencil-simple"></i></button>
-                <button class="btn-icon btn-delete" title="Excluir" onclick="event.stopPropagation();deleteEquip('${e.id}')"><i class="ph ph-trash"></i></button>
+                <button class="btn-icon" title="Histórico" onclick="event.stopPropagation();abrirLogsEquipamento('${escJSAttr(e.codigo || e.serie || '')}')"><i class="ph ph-clock-counter-clockwise"></i></button>
+                <button class="btn-icon" title="Editar" onclick="event.stopPropagation();openEquipModal('${escJSAttr(e.id)}')"><i class="ph ph-pencil-simple"></i></button>
+                <button class="btn-icon btn-delete" title="Excluir" onclick="event.stopPropagation();deleteEquip('${escJSAttr(e.id)}')"><i class="ph ph-trash"></i></button>
             </div>
             <div class="equip-card-body">
                 <div class="equip-card-top">
                     <div class="equip-card-icon-box"><i class="ph ph-monitor"></i></div>
-                    <div class="equip-card-name" style="text-transform:uppercase;">${e.nome || '—'}</div>
+                    <div class="equip-card-name" style="text-transform:uppercase;">${escHTML(e.nome || '—')}</div>
                 </div>
                 <div class="equip-card-rows">${rows}</div>
                 ${tags ? `<div class="equip-card-tags">${tags}</div>` : ''}
@@ -9912,8 +9912,8 @@ function _renderEquipDocsEdit() {
         const item = document.createElement('div');
         item.className = 'equip-docs-edit-item';
         item.innerHTML = `<i class="ph ph-folder edc-icon"></i>
-            <span class="edc-name">${a.nomeExibicao || a.nome}</span>
-            <button class="btn-icon btn-delete" title="Remover" onclick="_markDocRemoved('${a.id}')"><i class="ph ph-x"></i></button>`;
+            <span class="edc-name">${escHTML(a.nomeExibicao || a.nome)}</span>
+            <button class="btn-icon btn-delete" title="Remover" onclick="_markDocRemoved('${escJSAttr(a.id)}')"><i class="ph ph-x"></i></button>`;
         list.appendChild(item);
     });
 }
@@ -10074,7 +10074,7 @@ function renderEquipDocs(anexos) {
         const date    = a.uploadAt ? new Date(a.uploadAt).toLocaleDateString('pt-BR') : '';
         const viewUrl = a.viewUrl || (a.driveId ? `https://drive.google.com/file/d/${a.driveId}/view` : '');
         // Reconstrói viewUrl a partir de driveId se vier vazio
-        const finalUrl = viewUrl || (a.driveId ? `https://drive.google.com/file/d/${a.driveId}/view` : '');
+        const finalUrl = urlSegura(viewUrl || (a.driveId ? `https://drive.google.com/file/d/${a.driveId}/view` : ''));
 
         const div = document.createElement('div');
         div.className = 'eqd-doc-view-item';
@@ -10083,8 +10083,8 @@ function renderEquipDocs(anexos) {
         div.innerHTML = `
             <i class="ph ph-folder-simple edc-icon" style="color:#f59e0b;font-size:1.6rem;"></i>
             <div class="edc-info">
-                <div class="edc-name">${a.nomeExibicao || a.nome}</div>
-                <div class="edc-meta">${date}${finalUrl ? ' · Clique para abrir no Drive' : ' · Link indisponível'}</div>
+                <div class="edc-name">${escHTML(a.nomeExibicao || a.nome)}</div>
+                <div class="edc-meta">${escHTML(date)}${finalUrl ? ' · Clique para abrir no Drive' : ' · Link indisponível'}</div>
             </div>
             ${finalUrl ? '<i class="ph ph-arrow-square-out" style="color:var(--blue);font-size:1rem;flex-shrink:0;"></i>' : '<i class="ph ph-warning" style="color:var(--amber);font-size:1rem;flex-shrink:0;"></i>'}`;
         list.appendChild(div);
@@ -10107,10 +10107,10 @@ function openFilePreview(previewUrl, nome, viewUrl) {
     const title    = document.getElementById('file-preview-title');
     const openLink = document.getElementById('file-preview-open');
 
-    title.innerHTML = `<i class="ph ph-file"></i> ${nome}`;
-    openLink.href   = viewUrl || previewUrl;
+    title.innerHTML = `<i class="ph ph-file"></i> ${escHTML(nome)}`;
+    openLink.href   = urlSegura(viewUrl || previewUrl);
     // Usa a URL de preview do Google Drive — renderiza PDF, imagem, doc, etc.
-    iframe.src = previewUrl;
+    iframe.src = urlSegura(previewUrl);
     modal.classList.remove('hidden');
 }
 
@@ -10173,8 +10173,8 @@ function _renderCarousel() {
 
     const src = _imgSrc(_carImgs[_carIdx]);
     track.innerHTML = `
-        <img src="${src}" class="eqd-car-img" onerror="this.style.display='none'">
-        <button class="eqd-car-del" title="Remover imagem" onclick="event.stopPropagation();removeCarouselImg(${_carIdx})">
+        <img src="${escURL(src)}" class="eqd-car-img" onerror="this.style.display='none'">
+        <button class="eqd-car-del" title="Remover imagem" onclick="event.stopPropagation();removeCarouselImg(${escHTML(_carIdx)})">
             <i class="ph ph-trash"></i>
         </button>`;
 
@@ -10344,7 +10344,7 @@ function _uvSenha(p) {
         `<button class="btn-mini btn-mini-copy" onclick="copyValue('${_uvJs(p)}')" title="Copiar"><i class="ph ph-copy"></i></button></span>`;
 }
 function _uvVazio(icone, texto) {
-    return `<div class="uv-empty"><i class="ph ${icone}"></i><p>${_uvEsc(texto)}</p></div>`;
+    return `<div class="uv-empty"><i class="ph ${escHTML(icone)}"></i><p>${_uvEsc(texto)}</p></div>`;
 }
 
 /* ── Render principal ─────────────────────────────────────────── */
@@ -10394,7 +10394,7 @@ function _uvRender() {
         dica = `${plural(comps.length, 'guichê cadastrado', 'guichês cadastrados')}.`;
     }
     const botaoFixo = (m, ico, rotulo, fn) =>
-        `<button type="button" class="uv-chip uv-chip-ico ${modo === m ? 'active' : ''}"${modo === m ? ' aria-current="page"' : ''} onclick="${fn}" title="${rotulo}" aria-label="${rotulo}"><i class="ph ${ico}"></i></button>`;
+        `<button type="button" class="uv-chip uv-chip-ico ${modo === m ? 'active' : ''}"${modo === m ? ' aria-current="page"' : ''} onclick="${escHTML(fn)}" title="${escHTML(rotulo)}" aria-label="${escHTML(rotulo)}"><i class="ph ${escHTML(ico)}"></i></button>`;
     faixa.innerHTML =
         `<span class="cf-seg-rotulo" id="uv-seg-rotulo">Unidade</span>
         <nav class="uv-seg" aria-labelledby="uv-seg-rotulo">
@@ -10412,7 +10412,7 @@ function _uvRender() {
         return `<button type="button" class="uv-chip ${ativo ? 'active' : ''} ${vazio ? 'uv-chip-vazio' : ''}"${ativo ? ' aria-current="page"' : ''} onclick="_uvSelecionarGuiche('${_uvJs(c.id)}')" title="${_uvEsc(c.name)}${vazio ? ' · sem equipamento' : ''}">
             <i class="ph ${_uvIconeTipo(c)}"></i>
             <span class="uv-chip-nome">${_uvEsc(c.name)}</span>
-            <span class="uv-dot uv-dot-${st}" title="${_uvEsc(getStatusLabel(st))}"></span>
+            <span class="uv-dot uv-dot-${escHTML(st)}" title="${_uvEsc(getStatusLabel(st))}"></span>
         </button>`;
     }).join('') + (busca && !visiveis.length ? '<span class="uv-chip-nada">Nenhum guichê encontrado</span>' : '') +
         `</nav>
@@ -10459,13 +10459,13 @@ function _uvRenderStatusUnidade(u) {
     if (!u) { wrap.innerHTML = ''; return; }
     const st = _uvStatusUnidade(u);
     wrap.innerHTML = `
-        <button class="uv-status-pill ${UV_STATUS_UNIDADE[st].cls}" onclick="_uvToggleMenuStatus(event)" title="Alterar status da unidade">
-            <span class="uv-status-bolinha"></span>${UV_STATUS_UNIDADE[st].rotulo}<i class="ph ph-caret-down"></i>
+        <button class="uv-status-pill ${escHTML(UV_STATUS_UNIDADE[st].cls)}" onclick="_uvToggleMenuStatus(event)" title="Alterar status da unidade">
+            <span class="uv-status-bolinha"></span>${escHTML(UV_STATUS_UNIDADE[st].rotulo)}<i class="ph ph-caret-down"></i>
         </button>
         <div class="uv-menu hidden" id="uv-status-menu">
             ${Object.keys(UV_STATUS_UNIDADE).map(k => `
-                <button class="uv-menu-item ${k === st ? 'active' : ''}" onclick="_uvDefinirStatusUnidade('${k}')">
-                    <span class="uv-status-bolinha ${UV_STATUS_UNIDADE[k].cls}"></span>${UV_STATUS_UNIDADE[k].rotulo}
+                <button class="uv-menu-item ${k === st ? 'active' : ''}" onclick="_uvDefinirStatusUnidade('${escJSAttr(k)}')">
+                    <span class="uv-status-bolinha ${escHTML(UV_STATUS_UNIDADE[k].cls)}"></span>${escHTML(UV_STATUS_UNIDADE[k].rotulo)}
                 </button>`).join('')}
         </div>`;
 }
@@ -10512,7 +10512,7 @@ function _uvHtmlCabecalhoGuiche(u, comp) {
         <div class="uv-gh-titulo">
             <i class="ph ${_uvIconeTipo(comp)} uv-gh-ico"></i>
             <h3>${_uvEsc(comp.name)}</h3>
-            <span class="uv-gh-status uv-gh-${st}"><span class="uv-dot uv-dot-${st}"></span>${_uvEsc(getStatusLabel(st))}</span>
+            <span class="uv-gh-status uv-gh-${escHTML(st)}"><span class="uv-dot uv-dot-${escHTML(st)}"></span>${_uvEsc(getStatusLabel(st))}</span>
             ${tpl ? `<span class="uv-gh-sep">|</span><span class="uv-gh-tpl" title="Template (hardware montado)">${_uvEsc(tpl.serial || tpl.name || '')}</span>` : ''}
             <button class="uv-icon-btn" onclick="editComputer('${id}')" title="Editar guichê"><i class="ph ph-pencil-simple"></i></button>
         </div>
@@ -10863,8 +10863,8 @@ function _uvSerieUnidade(u) {
 // Card do Dashboard. Com `onclick` vira botão e ganha a setinha de "abre algo".
 function _uvDashCard({ ico, rotulo, valor, sub, cls, onclick, texto }) {
     const tag = onclick ? 'button' : 'div';
-    return `<${tag} class="uv-dc ${cls || ''}${onclick ? ' uv-dc-click' : ''}"${onclick ? ` onclick="${onclick}"` : ''}>
-        <span class="uv-dc-ico"><i class="ph ${ico}"></i></span>
+    return `<${tag} class="uv-dc ${escHTML(cls || '')}${onclick ? ' uv-dc-click' : ''}"${onclick ? ` onclick="${escHTML(onclick)}"` : ''}>
+        <span class="uv-dc-ico"><i class="ph ${escHTML(ico)}"></i></span>
         <span class="uv-dc-corpo">
             <span class="uv-dc-rot">${_uvEsc(rotulo)}</span>
             <strong class="uv-dc-val${texto ? ' uv-dc-val-txt' : ''}">${_uvEsc(valor)}</strong>
@@ -10881,9 +10881,9 @@ function _uvCardComputadores(u, t) {
 
     const tipo = (rotulo, n, ico) => !n ? '' : `
         <div class="uv-tipo">
-            <i class="ph ${ico}"></i>
-            <span class="uv-tipo-n">${n}</span>
-            <span class="uv-tipo-rot">${rotulo}</span>
+            <i class="ph ${escHTML(ico)}"></i>
+            <span class="uv-tipo-n">${escHTML(n)}</span>
+            <span class="uv-tipo-rot">${escHTML(rotulo)}</span>
         </div>`;
     const tipos = tipo('Desktops', t.porTipo.desktop, 'ph-desktop-tower') +
                   tipo('Notebooks', t.porTipo.notebook, 'ph-laptop') +
@@ -10903,10 +10903,10 @@ function _uvCardComputadores(u, t) {
             const cls = v >= 90 ? 'critico' : (v >= 75 ? 'aperto' : (v >= 50 ? 'ok' : 'folga'));
             return `<div class="uv-desemp-pc">
                 <span class="uv-desemp-nome" title="${_uvEsc(p.nome)}">${_uvEsc(p.nome)}</span>
-                <span class="uv-desemp-tr"><span class="uv-desemp-fill uv-df-${cls}" style="width:${v}%"></span></span>
-                <b class="uv-desemp-v">${v}%</b>
-                <span class="uv-desemp-ram">${p.ramGB != null ? p.ramGB + ' GB' : '—'}</span>
-                <span class="uv-diag-pin uv-dt-${p.diag.cls}" title="${_uvEsc(p.diag.rotulo)}"></span>
+                <span class="uv-desemp-tr"><span class="uv-desemp-fill uv-df-${cls}" style="width:${escHTML(v)}%"></span></span>
+                <b class="uv-desemp-v">${escHTML(v)}%</b>
+                <span class="uv-desemp-ram">${escHTML(p.ramGB != null ? p.ramGB + ' GB' : '—')}</span>
+                <span class="uv-diag-pin uv-dt-${escHTML(p.diag.cls)}" title="${_uvEsc(p.diag.rotulo)}"></span>
             </div>`;
         }).join('');
 
@@ -10915,31 +10915,31 @@ function _uvCardComputadores(u, t) {
         const pedem = d.pcs.filter(p => p.diag.nivel !== 'ok')
             .sort((a, b) => ordem[a.diag.nivel] - ordem[b.diag.nivel]);
         const diagLista = pedem.map(p => `
-            <div class="uv-diag uv-diag-${p.diag.cls}">
+            <div class="uv-diag uv-diag-${escHTML(p.diag.cls)}">
                 <div class="uv-diag-top">
                     <strong>${_uvEsc(p.nome)}</strong>
-                    <span class="uv-desemp-tag uv-dt-${p.diag.cls}">${p.diag.rotulo}</span>
+                    <span class="uv-desemp-tag uv-dt-${escHTML(p.diag.cls)}">${escHTML(p.diag.rotulo)}</span>
                 </div>
-                ${p.diag.motivos.map(m => `<div class="uv-diag-motivo"><i class="ph ${m.ico}"></i><span>${_uvEsc(m.txt)}</span></div>`).join('')}
+                ${p.diag.motivos.map(m => `<div class="uv-diag-motivo"><i class="ph ${escHTML(m.ico)}"></i><span>${_uvEsc(m.txt)}</span></div>`).join('')}
             </div>`).join('');
         const diagnostico = `
             <div class="uv-diag-bloco">
                 <div class="uv-desemp-lista-tit">Diagnóstico de upgrade
-                    <small>${d.trocar ? `${d.trocar} precisa de melhoria` : ''}${d.trocar && d.atencao ? ' · ' : ''}${d.atencao ? `${d.atencao} para acompanhar` : ''}${!d.trocar && !d.atencao ? 'nenhum PC pedindo melhoria' : ''}</small>
+                    <small>${escHTML(d.trocar ? `${d.trocar} precisa de melhoria` : '')}${d.trocar && d.atencao ? ' · ' : ''}${escHTML(d.atencao ? `${d.atencao} para acompanhar` : '')}${!d.trocar && !d.atencao ? 'nenhum PC pedindo melhoria' : ''}</small>
                 </div>
-                ${pedem.length ? diagLista : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Todos os ${d.pcs.length} PC(s) medidos dão conta da rotina.</div>`}
-                ${d.semAgente ? `<p class="uv-nota">${d.semAgente} PC(s) sem agente não entram no diagnóstico — instale o agente neles para serem avaliados.</p>` : ''}
+                ${pedem.length ? diagLista : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Todos os ${escHTML(d.pcs.length)} PC(s) medidos dão conta da rotina.</div>`}
+                ${d.semAgente ? `<p class="uv-nota">${escHTML(d.semAgente)} PC(s) sem agente não entram no diagnóstico — instale o agente neles para serem avaliados.</p>` : ''}
             </div>`;
         desempenho = `
             <div class="uv-desemp-topo">
-                <div class="uv-desemp-aro uv-da-${d.faixa.cls}">
-                    <strong>${pct}%</strong>
+                <div class="uv-desemp-aro uv-da-${escHTML(d.faixa.cls)}">
+                    <strong>${escHTML(pct)}%</strong>
                     <small>de uso</small>
                 </div>
                 <div class="uv-desemp-txt">
-                    <span class="uv-desemp-tag uv-dt-${d.faixa.cls}">${d.faixa.rotulo}</span>
-                    <p>${d.faixa.frase}</p>
-                    <small>Média de ${d.pcs.length} PC(s) com agente${d.semAgente ? ` · ${d.semAgente} sem agente ficaram de fora` : ''}</small>
+                    <span class="uv-desemp-tag uv-dt-${escHTML(d.faixa.cls)}">${escHTML(d.faixa.rotulo)}</span>
+                    <p>${escHTML(d.faixa.frase)}</p>
+                    <small>Média de ${escHTML(d.pcs.length)} PC(s) com agente${escHTML(d.semAgente ? ` · ${d.semAgente} sem agente ficaram de fora` : '')}</small>
                 </div>
             </div>
             <div class="uv-met-grid uv-met-grid-2">
@@ -10958,7 +10958,7 @@ function _uvCardComputadores(u, t) {
     }
 
     return `<div class="uv-card uv-dash-pcs">
-        <div class="uv-card-title">Computadores da unidade <small>${t.computadores} com hardware vinculado</small></div>
+        <div class="uv-card-title">Computadores da unidade <small>${escHTML(t.computadores)} com hardware vinculado</small></div>
         ${tipos ? `<div class="uv-tipos">${tipos}</div>` : ''}
         <div class="uv-desemp">
             <div class="uv-desemp-tit">Desempenho <small>média das últimas 24h</small></div>
@@ -10982,7 +10982,7 @@ function _uvCardOutrosEquip(t) {
     const cards = lista.map(_uvDashCard).join('');
     return `<div class="uv-card">
         <div class="uv-card-title">Outros equipamentos <small>todos os guichês somados</small></div>
-        <div class="uv-dc-grid uv-dc-grid-2">${cards}</div>
+        <div class="uv-dc-grid uv-dc-grid-2">${escHTML(cards)}</div>
     </div>`;
 }
 
@@ -11000,7 +11000,7 @@ function _uvCardConvenios(t) {
     })).join('');
     return `<div class="uv-card uv-dash-conv${tiles ? '' : ' uv-dash-conv-vazio'}">
         <div class="uv-card-title">Convênios atendidos
-            ${tiles ? `<small>${t.convAtendidos} de ${t.convCadastrados}</small>` : ''}
+            ${tiles ? `<small>${escHTML(t.convAtendidos)} de ${escHTML(t.convCadastrados)}</small>` : ''}
             <button class="uv-btn uv-btn-sm uv-conv-add" onclick="_uvAbrirConvenio()" title="Cadastrar um convênio novo"><i class="ph ph-plus"></i> Adicionar</button>
         </div>
         ${tiles ? `<div class="uv-cvt-grid">${tiles}</div>` : ''}
@@ -11051,7 +11051,7 @@ function _uvHtmlDashboard(u) {
 
 /* ── Card grande com abas ─────────────────────────────────────── */
 function _uvHtmlAbas(u, comp) {
-    const abas = UV_ABAS.map(a => `<button class="uv-tab ${a.id === _uvAba ? 'active' : ''}" onclick="_uvSelecionarAba('${a.id}')">${a.rotulo}</button>`).join('');
+    const abas = UV_ABAS.map(a => `<button class="uv-tab ${a.id === _uvAba ? 'active' : ''}" onclick="_uvSelecionarAba('${escJSAttr(a.id)}')">${escHTML(a.rotulo)}</button>`).join('');
     let corpo;
     // Celulares é da unidade; as demais abas, do guichê. Wi-Fi saiu daqui
     // pro pop-up do Dashboard (é da unidade, não do guichê).
@@ -11119,7 +11119,7 @@ function _uvAbaGeral(u, comp) {
         _uvLinha('Unidade', `<button class="uv-a" onclick="editUnit('${_uvJs(u.id)}')" title="Editar unidade">${_uvEsc(u.name)}</button>`, true) +
         _uvLinha('Guichê', comp.name) +
         _uvLinha('Template', idxTpl > -1
-            ? `<button class="uv-a" onclick="openInlineForm('compPreset', ${idxTpl})" title="Editar / atualizar o Template">${_uvEsc(tpl.serial || tpl.name)}<i class="ph ph-pencil-simple"></i></button>`
+            ? `<button class="uv-a" onclick="openInlineForm('compPreset', ${escHTML(idxTpl)})" title="Editar / atualizar o Template">${_uvEsc(tpl.serial || tpl.name)}<i class="ph ph-pencil-simple"></i></button>`
             : '', true) +
         _uvLinha('Entrada no estoque', tpl && tpl.dataEntrada ? _uvData(tpl.dataEntrada) : '');
 
@@ -11157,11 +11157,11 @@ function _uvPainelDiagnostico(comp) {
 
     const corpo = `
         <div class="uv-diag-head">
-            <span class="uv-desemp-tag uv-dt-${diag.cls}">${diag.rotulo}</span>
+            <span class="uv-desemp-tag uv-dt-${escHTML(diag.cls)}">${escHTML(diag.rotulo)}</span>
             ${resumo ? `<small>${_uvEsc(resumo)}</small>` : ''}
         </div>
         ${diag.motivos.length
-            ? diag.motivos.map(mo => `<div class="uv-diag-motivo"><i class="ph ${mo.ico}"></i><span>${_uvEsc(mo.txt)}</span></div>`).join('')
+            ? diag.motivos.map(mo => `<div class="uv-diag-motivo"><i class="ph ${escHTML(mo.ico)}"></i><span>${_uvEsc(mo.txt)}</span></div>`).join('')
             : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Este PC dá conta da rotina — nada a trocar ou ampliar.</div>`}
         ${r.janela ? '' : '<p class="uv-nota">Baseado na leitura atual: a média de 24h ainda está sendo juntada.</p>'}`;
     return _uvPainel('Diagnóstico de upgrade', corpo);
@@ -11189,7 +11189,7 @@ function _uvAbaStatus(u, comp) {
         comp.per_tv ? '<span class="uv-tag uv-tag-purple">Painel de senhas</span>' : ''
     ].join('');
     const status =
-        _uvLinha('Status do guichê', `<span class="status-badge status-${st}">${_uvEsc(getStatusLabel(st))}</span>`, true) +
+        _uvLinha('Status do guichê', `<span class="status-badge status-${escHTML(st)}">${_uvEsc(getStatusLabel(st))}</span>`, true) +
         _uvLinha('Equipamento', _uvTemHw(comp) ? 'Montado' : 'Guichê vazio') +
         _uvLinha('Template', tpl ? (tpl.serial || tpl.name) : '') +
         _uvLinha('Pendências do Template', Array.isArray(faltas) && faltas.length ? faltas.map(_uvEsc).join('<br>') : (tpl ? 'Nenhuma' : ''), true) +
@@ -11206,7 +11206,7 @@ function _uvAbaHardware(u, comp) {
     const partes = s => String(s || '').split(' + ').map(x => x.trim()).filter(Boolean);
     const bloco = (ico, rot, val) => `
         <div class="uv-spec ${val ? '' : 'uv-spec-vazio'}">
-            <span class="uv-spec-ico"><i class="ph ${ico}"></i></span>
+            <span class="uv-spec-ico"><i class="ph ${escHTML(ico)}"></i></span>
             <span class="uv-spec-txt"><small>${_uvEsc(rot)}</small><strong>${val ? _uvEsc(val) : 'Não informado'}</strong></span>
         </div>`;
     // Blocos numerados: mínimo `min`, ou quantos houver
@@ -11247,9 +11247,9 @@ function _uvCardPerif(comp, type, sempre) {
     const extra = !modelo ? '' : ((t === 'network' || t === 'chromecast') && comp['ip_' + type] ? `<span class="ip-display">${_uvEsc(comp['ip_' + type])}</span>`
         : (t === 'shared' && comp['host_' + type] ? `<span class="host-display">De: ${_uvEsc(comp['host_' + type])}</span>` : ''));
     return `<div class="uv-perif ${modelo ? '' : 'uv-perif-vazio'}">
-        <i class="ph ${TIPO_ICON[type] || 'ph-plug'} uv-perif-ico"></i>
+        <i class="ph ${escHTML(TIPO_ICON[type] || 'ph-plug')} uv-perif-ico"></i>
         <div class="uv-perif-info"><small>${_uvEsc(TIPO_LABEL[type] || type)}</small><strong>${modelo ? _uvEsc(modelo) : 'Não possui'}</strong></div>
-        <div class="uv-perif-cx">${cx ? `<span class="conn-badge ${cx[1]}">${cx[0]}</span>` : ''}${extra}</div>
+        <div class="uv-perif-cx">${cx ? `<span class="conn-badge ${escHTML(cx[1])}">${escHTML(cx[0])}</span>` : ''}${extra}</div>
     </div>`;
 }
 
@@ -11295,8 +11295,8 @@ function _uvCampoAcesso(rotulo, valor, secreto) {
 }
 function _uvAbaAcessos(u, comp) {
     const card = (cls, ico, titulo, campos) => `
-        <div class="uv-acc ${cls}">
-            <div class="uv-acc-head"><span class="uv-acc-ico"><i class="ph ${ico}"></i></span><h4>${titulo}</h4></div>
+        <div class="uv-acc ${escHTML(cls)}">
+            <div class="uv-acc-head"><span class="uv-acc-ico"><i class="ph ${escHTML(ico)}"></i></span><h4>${escHTML(titulo)}</h4></div>
             ${campos}
         </div>`;
     return `<div class="uv-acc-grid">
@@ -11331,7 +11331,7 @@ function _uvAbaCelulares(u) {
             <div class="uv-item-info">
                 <strong>${_uvEsc(m.model || '—')}</strong>
                 <small>${_uvEsc(m.user || 'sem usuário')} · ${_uvEsc(m.number || 'sem número')}</small>
-                <small class="uv-item-sub">${[m.cpu && 'CPU ' + m.cpu, m.ram && 'RAM ' + m.ram, m.rom && 'ROM ' + m.rom].filter(Boolean).map(_uvEsc).join(' · ')}</small>
+                <small class="uv-item-sub">${escHTML([m.cpu && 'CPU ' + m.cpu, m.ram && 'RAM ' + m.ram, m.rom && 'ROM ' + m.rom].filter(Boolean).map(_uvEsc).join(' · '))}</small>
             </div>
             ${m.wa_temp ? '<span class="wa-badge">WhatsApp 90 Dias</span>' : ''}
             <div class="uv-item-acoes">
@@ -11405,7 +11405,7 @@ function _uvQrWifi(w, i) {
    pop-up de sempre (openWifiModal). */
 function _uvHtmlWifiTela(u) {
     const redes = (u.wifis || []).filter(Boolean);
-    const cab = `<div class="uv-card-title">Redes Wi-Fi <small>${redes.length} ${redes.length === 1 ? 'rede' : 'redes'}</small>
+    const cab = `<div class="uv-card-title">Redes Wi-Fi <small>${escHTML(redes.length)} ${redes.length === 1 ? 'rede' : 'redes'}</small>
             <button class="uv-btn uv-btn-sm uv-wifi-config" onclick="openWifiModal()"><i class="ph ph-gear"></i> Configurar redes</button>
         </div>`;
     if (!redes.length) {
@@ -11475,9 +11475,9 @@ function _uvAbrirInstalador() {
        editar agente/lamic-agente.ps1 já faz este botão servir a versão
        nova, sem passar por aqui. */
     const arquivos = AGENTE_ARQUIVOS.map(a => `
-        <a class="uv-ag-arq" href="agente/${a.arq}" download>
-            <i class="ph ${a.ico} uv-ag-ico"></i>
-            <span class="uv-ag-txt"><strong>${a.arq}</strong><small>${_uvEsc(a.txt)}</small></span>
+        <a class="uv-ag-arq" href="agente/${escHTML(a.arq)}" download>
+            <i class="ph ${escHTML(a.ico)} uv-ag-ico"></i>
+            <span class="uv-ag-txt"><strong>${escHTML(a.arq)}</strong><small>${_uvEsc(a.txt)}</small></span>
             <i class="ph ph-download-simple uv-ag-dl"></i>
         </a>`).join('');
     const chave = acoesChaves[u.id]
@@ -11494,7 +11494,7 @@ function _uvAbrirInstalador() {
         conteudo: `
         <div class="modal-body">
             <p class="uv-nota uv-nota-topo">Os arquivos abaixo são sempre a <b>versão mais recente (v${AGENTE_VERSAO})</b>.
-                Baixe os ${AGENTE_ARQUIVOS.length} para uma pasta só, junte o <b>conta-agente.txt</b> e o
+                Baixe os ${escHTML(AGENTE_ARQUIVOS.length)} para uma pasta só, junte o <b>conta-agente.txt</b> e o
                 <b>chave-publica.txt</b> desta unidade e leve a pasta pro PC.</p>
             <div class="uv-ag-lista">${arquivos}</div>
             <div class="uv-ag-chave">${conta} ${chave}</div>
@@ -11583,7 +11583,7 @@ function _uvGrafico(pontos) {
     const y = v => (H - (lim(v) / 100) * H).toFixed(1);
     const linha = k => pontos.map((p, i) => `${i ? 'L' : 'M'}${x(p.t)},${y(p[k])}`).join(' ');
     const grade = [0, 25, 50, 75, 100].map(v =>
-        `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="uv-graf-grade${v === 0 ? ' uv-graf-base' : ''}"/>`).join('');
+        `<line x1="0" x2="${W}" y1="${escHTML(y(v))}" y2="${escHTML(y(v))}" class="uv-graf-grade${v === 0 ? ' uv-graf-base' : ''}"/>`).join('');
     // Valor de agora no fim de cada linha; se os dois ficarem colados, abre espaço
     const ult = pontos[pontos.length - 1];
     const cpu = Math.round(lim(ult.c)), mem = Math.round(lim(ult.m));
@@ -11599,21 +11599,21 @@ function _uvGrafico(pontos) {
     const dados = pontos.map(p => [p.t, Math.round(lim(p.c)), Math.round(lim(p.m))]);
     return `<div class="uv-graf-wrap">
         <div class="uv-graf-y" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
-        <div class="uv-graf-plot" data-pontos='${JSON.stringify(dados)}' data-ini="${ini}" data-fim="${fim}"
+        <div class="uv-graf-plot" data-pontos='${escHTML(JSON.stringify(dados))}' data-ini="${ini}" data-fim="${escHTML(fim)}"
              onmousemove="_uvGrafHover(event, this)" onmouseleave="_uvGrafSair(this)">
             <svg class="uv-graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-                 aria-label="CPU e memória nas últimas 24 horas. Agora: CPU ${cpu}%, memória ${mem}%.">
+                 aria-label="CPU e memória nas últimas 24 horas. Agora: CPU ${escHTML(cpu)}%, memória ${escHTML(mem)}%.">
                 ${grade}
-                <path d="${linha('m')}" class="uv-graf-mem"/>
-                <path d="${linha('c')}" class="uv-graf-cpu"/>
+                <path d="${escHTML(linha('m'))}" class="uv-graf-mem"/>
+                <path d="${escHTML(linha('c'))}" class="uv-graf-cpu"/>
             </svg>
             <span class="uv-graf-guia"></span>
             <span class="uv-graf-pt cpu"></span><span class="uv-graf-pt mem"></span>
             <div class="uv-graf-dica"></div>
         </div>
         <div class="uv-graf-fim" aria-hidden="true">
-            <span class="cpu" style="top:${topoCpu.toFixed(1)}%">CPU <b>${cpu}%</b></span>
-            <span class="mem" style="top:${topoMem.toFixed(1)}%">Memória <b>${mem}%</b></span>
+            <span class="cpu" style="top:${escHTML(topoCpu.toFixed(1))}%">CPU <b>${escHTML(cpu)}%</b></span>
+            <span class="mem" style="top:${escHTML(topoMem.toFixed(1))}%">Memória <b>${escHTML(mem)}%</b></span>
         </div>
         <div class="uv-graf-eixo"><span>24h atrás</span><span>12h</span><span>agora</span></div>
     </div>`;
@@ -11635,7 +11635,7 @@ function _uvGrafHover(ev, el) {
     pm.style.top = (100 - p[2]) + '%';
     const dica = el.querySelector('.uv-graf-dica');
     const quando = new Date(p[0]).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    dica.innerHTML = `<b>${_uvEsc(quando)}</b><span class="cpu">CPU ${p[1]}%</span><span class="mem">Memória ${p[2]}%</span>`;
+    dica.innerHTML = `<b>${_uvEsc(quando)}</b><span class="cpu">CPU ${escHTML(p[1])}%</span><span class="mem">Memória ${escHTML(p[2])}%</span>`;
     // Perto das bordas a dica não sai do gráfico
     dica.style.left = left + '%';
     dica.style.transform = `translateX(${left < 22 ? '0' : left > 78 ? '-100%' : '-50%'})`;
@@ -11665,22 +11665,22 @@ function _uvMedidor(rotulo, pct, detalhe, opts) {
         const a = (med / 100) * 2 * Math.PI - Math.PI / 2;
         const p = r => `${(44 + r * Math.cos(a)).toFixed(1)},${(44 + r * Math.sin(a)).toFixed(1)}`;
         const [x1, y1] = p(R - 5).split(','), [x2, y2] = p(R + 5).split(',');   // curto: não encosta no número do meio
-        marca = `<line class="uv-med-marca" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>Média das últimas 24h: ${med}%</title></line>`;
+        marca = `<line class="uv-med-marca" x1="${escHTML(x1)}" y1="${escHTML(y1)}" x2="${escHTML(x2)}" y2="${escHTML(y2)}"><title>Média das últimas 24h: ${escHTML(med)}%</title></line>`;
     }
     const aria = `${rotulo}: ${tem ? v + '%' : 'sem dado'}${est ? ', ' + est.rotulo : ''}${med != null ? `, média de 24 horas ${med}%` : ''}`;
-    return `<div class="uv-medidor ${est ? 'uv-med-' + est.cls : 'uv-med-vazio'}${o.inativa ? ' uv-med-off' : ''}">
+    return `<div class="uv-medidor ${escHTML(est ? 'uv-med-' + est.cls : 'uv-med-vazio')}${o.inativa ? ' uv-med-off' : ''}">
         <div class="uv-med-anel">
             <svg viewBox="0 0 88 88" role="img" aria-label="${_uvEsc(aria)}">
                 <circle class="uv-med-trilho" cx="44" cy="44" r="${R}"/>
-                ${tem && v > 0 ? `<circle class="uv-med-arco" cx="44" cy="44" r="${R}" stroke-dasharray="${(v / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 44 44)"/>` : ''}
+                ${tem && v > 0 ? `<circle class="uv-med-arco" cx="44" cy="44" r="${R}" stroke-dasharray="${escHTML((v / 100 * C).toFixed(1))} ${escHTML(C.toFixed(1))}" transform="rotate(-90 44 44)"/>` : ''}
                 ${marca}
             </svg>
-            <span class="uv-med-valor">${tem ? `${v}<small>%</small>` : '—'}</span>
+            <span class="uv-med-valor">${tem ? `${escHTML(v)}<small>%</small>` : '—'}</span>
         </div>
         <span class="uv-med-nome">${_uvEsc(rotulo)}</span>
-        <span class="uv-med-estado">${est ? `<i class="ph ${est.ico}"></i>${est.rotulo}` : 'Sem dado'}</span>
+        <span class="uv-med-estado">${est ? `<i class="ph ${escHTML(est.ico)}"></i>${escHTML(est.rotulo)}` : 'Sem dado'}</span>
         ${detalhe ? `<small class="uv-med-det">${_uvEsc(detalhe)}</small>` : ''}
-        ${med != null ? `<small class="uv-med-det">média 24h: ${med}%</small>` : ''}
+        ${med != null ? `<small class="uv-med-det">média 24h: ${escHTML(med)}%</small>` : ''}
     </div>`;
 }
 
@@ -11698,14 +11698,14 @@ function _uvBarra(rotulo, pct, detalhe, opts) {
     const med = (o.media == null || pct == null) ? null : Math.max(0, Math.min(100, Math.round(o.media)));
     return `<div class="uv-met">
         <div class="uv-met-top">
-            <span>${rotulo}</span>
-            <b>${pct == null ? '—' : v + '%'}${med != null ? `<i class="uv-met-med">· 24h ${med}%</i>` : ''}</b>
+            <span>${escHTML(rotulo)}</span>
+            <b>${escHTML(pct == null ? '—' : v + '%')}${med != null ? `<i class="uv-met-med">· 24h ${escHTML(med)}%</i>` : ''}</b>
         </div>
         <div class="uv-barra ${cls}">
-            <span style="width:${v}%"></span>
-            ${med != null ? `<em class="uv-barra-marca" style="left:${med}%" title="Média das últimas 24h: ${med}%"></em>` : ''}
+            <span style="width:${escHTML(v)}%"></span>
+            ${med != null ? `<em class="uv-barra-marca" style="left:${escHTML(med)}%" title="Média das últimas 24h: ${escHTML(med)}%"></em>` : ''}
         </div>
-        ${detalhe ? `<small>${detalhe}</small>` : ''}
+        ${detalhe ? `<small>${escHTML(detalhe)}</small>` : ''}
     </div>`;
 }
 
@@ -12079,9 +12079,9 @@ function _uvHtmlAlertas(u, comp) {
             corpo = hist.length ? `<div class="uv-acoes-hist">${hist.map(h => {
                 const d = new Date(h.ts);
                 return `<div class="uv-log uv-log-acao${h.falha ? ' uv-log-falha' : ''}">
-                    <i class="ph ${h.ico}"></i>
+                    <i class="ph ${escHTML(h.ico)}"></i>
                     <div class="uv-ah-corpo">
-                        <strong>${_uvEsc(h.titulo)}${h.badge ? ` <span class="uv-ah-st uv-ah-${h.badge.cls}"><i class="ph ${h.badge.ico}"></i>${h.badge.rotulo}</span>` : ''}</strong>
+                        <strong>${_uvEsc(h.titulo)}${h.badge ? ` <span class="uv-ah-st uv-ah-${escHTML(h.badge.cls)}"><i class="ph ${escHTML(h.badge.ico)}"></i>${escHTML(h.badge.rotulo)}</span>` : ''}</strong>
                         <small class="uv-log-det">${_uvEsc(h.contexto)}</small>
                         ${h.extras.map(e => `<div class="uv-ah-linha">${_uvEsc(e.rot)}: ${e.azul ? `<span class="uv-ah-azul">${_uvEsc(e.val)}</span>` : _uvEsc(e.val)}</div>`).join('')}
                         <small>${isNaN(d) ? '' : _uvEsc(d.toLocaleString('pt-BR'))}${h.quem ? ' · por ' + _uvEsc(h.quem) : ''}</small>
@@ -12093,11 +12093,11 @@ function _uvHtmlAlertas(u, comp) {
                sai depois de 24h. O que foi resolvido não fica aqui — fica
                no log, como "Problema resolvido: ...". */
             corpo = al.length
-                ? `<div class="uv-alertas">${al.map(a => `<div class="uv-alerta uv-al-${a.nivel}"><i class="ph ${a.ico}"></i><span>${_uvEsc(a.txt)}</span></div>`).join('')}</div>`
+                ? `<div class="uv-alertas">${al.map(a => `<div class="uv-alerta uv-al-${escHTML(a.nivel)}"><i class="ph ${escHTML(a.ico)}"></i><span>${_uvEsc(a.txt)}</span></div>`).join('')}</div>`
                 : `<div class="uv-alerta-ok"><i class="ph ph-check-circle"></i> Nenhum problema — tudo certo com este PC.</div>`;
         }
     }
-    const aba = (id, rot, n) => `<button class="uv-al-tab ${_uvAlertaAba === id ? 'active' : ''}" onclick="_uvAbaAlerta('${id}')">${rot}${ag ? ` <span>${n}</span>` : ''}</button>`;
+    const aba = (id, rot, n) => `<button class="uv-al-tab ${_uvAlertaAba === id ? 'active' : ''}" onclick="_uvAbaAlerta('${escJSAttr(id)}')">${escHTML(rot)}${ag ? ` <span>${escHTML(n)}</span>` : ''}</button>`;
     /* "ver todos" segue a aba selecionada: em Problemas abre o histórico de
        problemas deste PC, em Ações abre o de ações. Um botão, dois destinos
        — é a mesma pergunta ("e o que veio antes?") feita sobre a lista que
@@ -12172,8 +12172,8 @@ function _uvRenderHistAlertas(abrir) {
 
     const itens = filtradas.length ? filtradas.map(x => {
         const d = new Date(x.quando);
-        return `<div class="uv-log ${x.cls}">
-            <i class="ph ${x.ico}"></i>
+        return `<div class="uv-log ${escHTML(x.cls)}">
+            <i class="ph ${escHTML(x.ico)}"></i>
             <div>
                 <strong>${_uvEsc(x.titulo)}</strong>
                 <small class="uv-log-det">${_uvEsc(x.contexto)}</small>
@@ -12294,7 +12294,7 @@ function _uvHtmlLogs(u) {
             <small class="uv-log-quando">${_uvEsc(x.quando)}${x.quem ? `<span>por ${_uvEsc(x.quem)}</span>` : ''}</small>
         </div>`).join('') : _uvVazio('ph-list-dashes', q ? 'Nenhum log encontrado.' : 'Nenhuma atividade registrada nesta unidade.');
     return `<div class="uv-card uv-card-logs uv-logs-tela">
-        <div class="uv-card-title">Logs de atividade <small>${todos.length} ${todos.length === 1 ? 'registro' : 'registros'}</small>
+        <div class="uv-card-title">Logs de atividade <small>${escHTML(todos.length)} ${todos.length === 1 ? 'registro' : 'registros'}</small>
             <button class="uv-btn uv-btn-sm uv-logs-pdf" onclick="_uvBaixarRelatorioLogs()" title="Baixa um relatório em PDF com os logs desta unidade (se houver busca, só os encontrados)"><i class="ph ph-file-pdf"></i> Baixar relatório</button>
         </div>
         <div class="uv-log-busca"><i class="ph ph-magnifying-glass"></i>
@@ -12824,14 +12824,14 @@ function _uvAbrirAcoes(compId) {
         <div class="uv-term-corpo">
             <div class="tl tl-mudo">LAMIC Ações Remotas · ${_uvEsc(u.name)} · ${ag ? (online ? '<span class="tl-ok">● online</span>' : '<span class="tl-erro">● offline</span>') : '<span class="tl-erro">● sem agente</span>'}</div>
             ${aviso ? `<div class="tl ${pode ? 'tl-aviso' : 'tl-erro'}">! ${_uvEsc(aviso)}</div>` : ''}
-            <div class="tl tl-mudo">Escolha o comando (clique ou tecla 1–${UV_ACOES.length}):</div>
+            <div class="tl tl-mudo">Escolha o comando (clique ou tecla 1–${escHTML(UV_ACOES.length)}):</div>
             <div class="uv-term-lista">
                 ${UV_ACOES.map((a, i) => `
                 <label class="uv-term-op">
-                    <input type="radio" name="uv-acao" value="${a.id}" ${i === 0 ? 'checked' : ''} onchange="_uvAcaoMudou()">
-                    <span class="uv-term-num">[${i + 1}]</span>
-                    <span class="uv-term-cmd">${a.id}</span>
-                    <span class="uv-term-desc">${a.rotulo} — ${a.desc}</span>
+                    <input type="radio" name="uv-acao" value="${escHTML(a.id)}" ${i === 0 ? 'checked' : ''} onchange="_uvAcaoMudou()">
+                    <span class="uv-term-num">[${escHTML(i + 1)}]</span>
+                    <span class="uv-term-cmd">${escHTML(a.id)}</span>
+                    <span class="uv-term-desc">${escHTML(a.rotulo)} — ${escHTML(a.desc)}</span>
                 </label>`).join('')}
             </div>
             <div class="uv-term-linha hidden" id="uv-acao-msg-wrap">
@@ -12880,7 +12880,7 @@ function _uvStatusAcao(html, cls) {
     const hora = new Date().toLocaleTimeString('pt-BR');
     const linha = document.createElement('div');
     linha.className = 'tl ' + ({ ok: 'tl-ok', erro: 'tl-erro', andamento: 'tl-info' }[cls] || '');
-    linha.innerHTML = `<span class="tl-hora">${hora}</span> ${html}`;
+    linha.innerHTML = `<span class="tl-hora">${escHTML(hora)}</span> ${html}`;
     el.appendChild(linha);
     el.scrollTop = el.scrollHeight;
 }

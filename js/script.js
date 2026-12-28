@@ -524,13 +524,13 @@ const App = {
     if (boxU) {
       boxU.innerHTML = unidades.length ? unidades.map(u => `
         <div class="settings-list-item ${u.id === App._hcUnidadeSel ? 'hc-sel' : ''}" style="cursor:pointer"
-             onclick="App.hcAbrirUnidade('${u.id}')">
-          <span><strong>${u.nome}</strong>
-            <span style="color:var(--ink-400);font-size:.76rem">${App._hcSetores(u.id).length} setor(es)</span>
+             onclick="App.hcAbrirUnidade('${escJSAttr(u.id)}')">
+          <span><strong>${escHTML(u.nome)}</strong>
+            <span style="color:var(--ink-400);font-size:.76rem">${escHTML(App._hcSetores(u.id).length)} setor(es)</span>
           </span>
           <span style="display:flex;gap:4px">
-            <button class="btn-ico" title="Renomear" onclick="event.stopPropagation();App.hcRenUnidade('${u.id}')">${App._svg('pencil')}</button>
-            <button class="btn-ico btn-ico-del" title="Apagar" onclick="event.stopPropagation();App.hcDelUnidade('${u.id}')">${App._svg('trash')}</button>
+            <button class="btn-ico" title="Renomear" onclick="event.stopPropagation();App.hcRenUnidade('${escJSAttr(u.id)}')">${App._svg('pencil')}</button>
+            <button class="btn-ico btn-ico-del" title="Apagar" onclick="event.stopPropagation();App.hcDelUnidade('${escJSAttr(u.id)}')">${App._svg('trash')}</button>
           </span>
         </div>`).join('')
         : '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Nenhuma unidade cadastrada. Adicione abaixo.</div>';
@@ -546,16 +546,16 @@ const App = {
       if (descSet) descSet.textContent = 'Selecione uma unidade ao lado para gerenciar os setores dela.';
       if (addRowSet) addRowSet.style.display = 'none';
     } else {
-      if (descSet) descSet.innerHTML = `Setores de <strong>${uSel.nome}</strong>`;
+      if (descSet) descSet.innerHTML = `Setores de <strong>${escHTML(uSel.nome)}</strong>`;
       if (addRowSet) addRowSet.style.display = 'flex';
       const setores = App._hcSetores(uSel.id);
       if (boxSet) {
         boxSet.innerHTML = setores.length ? setores.map(s => `
           <div class="settings-list-item">
-            <span><strong>${s.nome}</strong></span>
+            <span><strong>${escHTML(s.nome)}</strong></span>
             <span style="display:flex;gap:4px">
-              <button class="btn-ico" title="Renomear" onclick="App.hcRenSetor('${uSel.id}','${s.id}')">${App._svg('pencil')}</button>
-              <button class="btn-ico btn-ico-del" title="Apagar" onclick="App.hcDelSetor('${uSel.id}','${s.id}')">${App._svg('trash')}</button>
+              <button class="btn-ico" title="Renomear" onclick="App.hcRenSetor('${escJSAttr(uSel.id)}','${escJSAttr(s.id)}')">${App._svg('pencil')}</button>
+              <button class="btn-ico btn-ico-del" title="Apagar" onclick="App.hcDelSetor('${escJSAttr(uSel.id)}','${escJSAttr(s.id)}')">${App._svg('trash')}</button>
             </span>
           </div>`).join('')
           : '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Nenhum setor nesta unidade.</div>';
@@ -803,7 +803,7 @@ const App = {
     document.getElementById('perfil-nome').textContent = nome;
     document.getElementById('perfil-user').textContent = dados.email || '';
     document.getElementById('perfil-stats').innerHTML =
-      '<div><span>Membro desde:</span> <b>' + fmtD(dados.criado_em) + '</b></div>' +
+      '<div><span>Membro desde:</span> <b>' + escHTML(fmtD(dados.criado_em)) + '</b></div>' +
       '<div><span>Unidade:</span> <b>' + e((dados.unidade && (State.units || {})[dados.unidade]) || '—') + '</b></div>' +
       '<div><span>Nível:</span> <b>' + e(App._perfilRotulo(dados)) + '</b></div>';
 
@@ -818,7 +818,7 @@ const App = {
   _perfilHtmlSobre(dados) {
     const e = GT.esc;
     const linha = (rot, val) => val
-      ? '<div class="perfil-linha"><span>' + rot + '</span><b>' + e(val) + '</b></div>' : '';
+      ? '<div class="perfil-linha"><span>' + escHTML(rot) + '</span><b>' + e(val) + '</b></div>' : '';
     return '<h2 class="perfil-h2">Sobre</h2>' +
       (dados.sobre
         ? '<p class="perfil-txt">' + e(dados.sobre) + '</p>'
@@ -845,7 +845,7 @@ const App = {
           '<span class="perfil-ativ-txt">' +
             '<strong>' + e(l.acao || '—') + '</strong>' +
             '<small>' + e(l.modulo || '') + (l.detalhe ? ' · ' + e(l.detalhe) : '') + '</small>' +
-            '<small class="perfil-ativ-data">' + (l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '') + '</small>' +
+            '<small class="perfil-ativ-data">' + (escHTML(l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '')) + '</small>' +
           '</span>' +
         '</div>').join('');
 

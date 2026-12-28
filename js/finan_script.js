@@ -154,9 +154,9 @@ const App = {
   _popularSelectSetor(selId, unitId, valorAtual) {
     const sel = document.getElementById(selId); if (!sel) return;
     const setores = unitId ? App._setoresDaUnidade(unitId) : [];
-    let html = '<option value="">— Selecione —</option>' + setores.map(s => `<option value="${s.nome}">${s.nome}</option>`).join('');
+    let html = '<option value="">— Selecione —</option>' + setores.map(s => `<option value="${escHTML(s.nome)}">${escHTML(s.nome)}</option>`).join('');
     if (valorAtual && !setores.some(s => s.nome === valorAtual)) {
-      html += `<option value="${valorAtual}">${valorAtual}</option>`;
+      html += `<option value="${escHTML(valorAtual)}">${escHTML(valorAtual)}</option>`;
     }
     sel.innerHTML = html;
     // Sem valor salvo ainda (solicitação nova) → cai no padrão "Própria Unidade" (ou o
@@ -325,7 +325,7 @@ const App = {
     const numWrap = document.getElementById('ink-numbers'); numWrap.innerHTML = '';
     nums.forEach(n => {
       const l=document.createElement('label'); l.className='check-item';
-      l.innerHTML=`<input type="radio" name="num" value="${n}"/> ${n}`;
+      l.innerHTML=`<input type="radio" name="num" value="${escHTML(n)}"/> ${escHTML(n)}`;
       l.querySelector('input').onchange=()=>App.saveRequestForm();
       numWrap.appendChild(l);
     });
@@ -337,11 +337,11 @@ const App = {
       div.className = 'cor-item-wrap';
       div.innerHTML = `
         <label class="check-item">
-          <input type="checkbox" name="cor" value="${c}" id="${safeId}" onchange="App.toggleBatQty('${safeId}',this.checked);App.saveRequestForm()"/>
-          ${c}
+          <input type="checkbox" name="cor" value="${escHTML(c)}" id="${escHTML(safeId)}" onchange="App.toggleBatQty('${escJSAttr(safeId)}',this.checked);App.saveRequestForm()"/>
+          ${escHTML(c)}
         </label>
-        <div class="cor-qty-wrap" id="qty_${safeId}" style="display:none">
-          <input type="number" class="input-field cor-qty-input" data-cor="${c}" min="1" value="1" title="Quantidade" onchange="App.saveRequestForm()" />
+        <div class="cor-qty-wrap" id="qty_${escHTML(safeId)}" style="display:none">
+          <input type="number" class="input-field cor-qty-input" data-cor="${escHTML(c)}" min="1" value="1" title="Quantidade" onchange="App.saveRequestForm()" />
         </div>`;
       colWrap.appendChild(div);
     });
@@ -377,7 +377,7 @@ const App = {
     if (isConserto) {
       modelos.forEach(m => {
         const l = document.createElement('label'); l.className = 'check-item';
-        l.innerHTML = `<input type="checkbox" name="bat" value="${m}"/> ${m}`;
+        l.innerHTML = `<input type="checkbox" name="bat" value="${escHTML(m)}"/> ${escHTML(m)}`;
         l.querySelector('input').onchange = () => App.saveRequestForm();
         wrap.appendChild(l);
       });
@@ -390,11 +390,11 @@ const App = {
       div.className = 'bat-model-row';
       div.innerHTML = `
         <label class="check-item bat-check">
-          <input type="checkbox" name="bat" value="${m}" id="${safeId}" onchange="App.toggleBatQty('${safeId}',this.checked);App.saveRequestForm()"/>
-          ${m}
+          <input type="checkbox" name="bat" value="${escHTML(m)}" id="${escHTML(safeId)}" onchange="App.toggleBatQty('${escJSAttr(safeId)}',this.checked);App.saveRequestForm()"/>
+          ${escHTML(m)}
         </label>
-        <div class="bat-qty-wrap" id="qty_${safeId}" style="display:none">
-          <input type="number" class="input-field bat-qty-input" data-model="${m}" min="1" value="1" placeholder="Qtd" onchange="App.saveRequestForm()" />
+        <div class="bat-qty-wrap" id="qty_${escHTML(safeId)}" style="display:none">
+          <input type="number" class="input-field bat-qty-input" data-model="${escHTML(m)}" min="1" value="1" placeholder="Qtd" onchange="App.saveRequestForm()" />
         </div>`;
       wrap.appendChild(div);
     });
@@ -630,7 +630,7 @@ const App = {
     const nums = opts.numeracoes || ["664", "673", "680XL", "711", "950XL", "951XL"];
     const cores = opts.cores || ["Preta", "Vermelha", "Azul", "Amarela", "Kit 4 cores"];
     const nw = document.getElementById('nsol-ink-numbers'); nw.innerHTML = '';
-    nums.forEach(n => { const l = document.createElement('label'); l.className = 'check-item'; l.innerHTML = `<input type="radio" name="nsol-num" value="${n}"/> ${n}`; nw.appendChild(l); });
+    nums.forEach(n => { const l = document.createElement('label'); l.className = 'check-item'; l.innerHTML = `<input type="radio" name="nsol-num" value="${escHTML(n)}"/> ${escHTML(n)}`; nw.appendChild(l); });
     const cw = document.getElementById('nsol-ink-colors'); cw.innerHTML = '';
     cores.forEach((c,i) => {
       const safeId = 'nsolcor_'+i;
@@ -638,11 +638,11 @@ const App = {
       div.className = 'cor-item-wrap';
       div.innerHTML = `
         <label class="check-item">
-          <input type="checkbox" name="nsol-cor" value="${c}" id="${safeId}" onchange="App.toggleBatQty('${safeId}',this.checked)"/>
-          ${c}
+          <input type="checkbox" name="nsol-cor" value="${escHTML(c)}" id="${escHTML(safeId)}" onchange="App.toggleBatQty('${escJSAttr(safeId)}',this.checked)"/>
+          ${escHTML(c)}
         </label>
-        <div class="cor-qty-wrap" id="qty_${safeId}" style="display:none">
-          <input type="number" class="input-field nsol-cor-qty-input" data-cor="${c}" min="1" value="1" title="Quantidade" />
+        <div class="cor-qty-wrap" id="qty_${escHTML(safeId)}" style="display:none">
+          <input type="number" class="input-field nsol-cor-qty-input" data-cor="${escHTML(c)}" min="1" value="1" title="Quantidade" />
         </div>`;
       cw.appendChild(div);
     });
@@ -662,7 +662,7 @@ const App = {
     if (isConserto) {
       modelos.forEach(m => {
         const l = document.createElement('label'); l.className = 'check-item';
-        l.innerHTML = `<input type="checkbox" name="nsol-bat" value="${m}"/> ${m}`;
+        l.innerHTML = `<input type="checkbox" name="nsol-bat" value="${escHTML(m)}"/> ${escHTML(m)}`;
         wrap.appendChild(l);
       });
       return;
@@ -671,8 +671,8 @@ const App = {
       const sid = 'nsolbat_' + i;
       const div = document.createElement('div'); div.className = 'bat-model-row';
       div.innerHTML = `
-        <label class="check-item bat-check"><input type="checkbox" name="nsol-bat" value="${m}" id="${sid}" onchange="document.getElementById('qty_${sid}').style.display=this.checked?'flex':'none'"/> ${m}</label>
-        <div class="bat-qty-wrap" id="qty_${sid}" style="display:none"><input type="number" class="input-field nsol-bat-qty" data-model="${m}" min="1" value="1" placeholder="Qtd"/></div>`;
+        <label class="check-item bat-check"><input type="checkbox" name="nsol-bat" value="${escHTML(m)}" id="${escHTML(sid)}" onchange="document.getElementById('qty_${escJSAttr(sid)}').style.display=this.checked?'flex':'none'"/> ${escHTML(m)}</label>
+        <div class="bat-qty-wrap" id="qty_${escHTML(sid)}" style="display:none"><input type="number" class="input-field nsol-bat-qty" data-model="${escHTML(m)}" min="1" value="1" placeholder="Qtd"/></div>`;
       wrap.appendChild(div);
     });
   },
@@ -941,11 +941,11 @@ const App = {
       const checked = App._compraSelectedIds.has(id);
       return `
         <div class="compra-req-item ${checked ? 'sel' : ''} comprada">
-          <input type="checkbox" data-id="${id}" ${checked ? 'checked' : ''} onchange="App.onCompraReqToggle('${id}', this.checked)">
-          <span class="req-seq-badge">SL-${r.seq != null ? r.seq : '—'}</span>
+          <input type="checkbox" data-id="${escHTML(id)}" ${checked ? 'checked' : ''} onchange="App.onCompraReqToggle('${escJSAttr(id)}', this.checked)">
+          <span class="req-seq-badge">SL-${escHTML(r.seq != null ? r.seq : '—')}</span>
           <div class="compra-req-info">
-            <span class="compra-req-unit">${r.unitName || '—'}</span>
-            <span class="compra-req-sum">${r.groupName || ''} · ${App.reqSummary(r)}</span>
+            <span class="compra-req-unit">${escHTML(r.unitName || '—')}</span>
+            <span class="compra-req-sum">${escHTML(r.groupName || '')} · ${escHTML(App.reqSummary(r))}</span>
           </div>
         </div>`;
     }).join('');
@@ -982,7 +982,7 @@ const App = {
     if (salvarBtn) salvarBtn.textContent = 'Registrar Compra';
     const sup = document.getElementById('compra-fornecedor');
     if (sup) sup.innerHTML = '<option value="">— Selecione —</option>' +
-      Object.values(State.suppliers || {}).map(s => `<option value="${s}">${s}</option>`).join('');
+      Object.values(State.suppliers || {}).map(s => `<option value="${escHTML(s)}">${escHTML(s)}</option>`).join('');
     const firstReq = (State.requests || {})[ids[0]];
     const defaultDate = firstReq?.createdAt ? firstReq.createdAt.substring(0, 10) : new Date().toISOString().substring(0, 10);
     const dataEl = document.getElementById('compra-data');
@@ -1042,7 +1042,7 @@ const App = {
       const gname = State.groups?.[gid] || '';
       const match = (r.groupId && gid === r.groupId) || (r.groupName && gname.toLowerCase() === r.groupName.toLowerCase());
       if (!match) return;
-      list.forEach(sg => opts.push(`<option value="${sg}">${sg}</option>`));
+      list.forEach(sg => opts.push(`<option value="${escHTML(sg)}">${escHTML(sg)}</option>`));
     });
     return opts.join('');
   },
@@ -1052,61 +1052,61 @@ const App = {
     wrap.innerHTML = ids.map((id, idx) => {
       const r = (State.requests || {})[id] || {};
       return `
-        <div class="compra-item-card" data-id="${id}">
+        <div class="compra-item-card" data-id="${escHTML(id)}">
           <div class="compra-item-card-header">
-            <span class="req-seq-badge" style="font-size:.72rem">SL-${r.seq != null ? r.seq : '—'}</span>
-            <strong style="font-size:.84rem;color:#1a3a6b">${r.unitName || '—'}</strong>
-            <span style="font-size:.78rem;color:#6680a0">${r.groupName || ''} · ${App.reqSummary(r)}</span>
+            <span class="req-seq-badge" style="font-size:.72rem">SL-${escHTML(r.seq != null ? r.seq : '—')}</span>
+            <strong style="font-size:.84rem;color:#1a3a6b">${escHTML(r.unitName || '—')}</strong>
+            <span style="font-size:.78rem;color:#6680a0">${escHTML(r.groupName || '')} · ${escHTML(App.reqSummary(r))}</span>
           </div>
           <div class="form-row-3" style="margin-top:8px">
             <div class="form-group">
               <label class="form-label">Grupo</label>
-              <input type="text" class="input-field" value="${r.groupName || '—'}" readonly style="background:#f8fafc">
+              <input type="text" class="input-field" value="${escHTML(r.groupName || '—')}" readonly style="background:#f8fafc">
             </div>
             <div class="form-group">
               <label class="form-label">Subgrupo</label>
-              <select class="input-field select-styled compra-item-subgrupo" data-id="${id}">${App._compraSubgroupOpts(r)}</select>
+              <select class="input-field select-styled compra-item-subgrupo" data-id="${escHTML(id)}">${App._compraSubgroupOpts(r)}</select>
             </div>
             <div class="form-group">
               <label class="form-label">Solicitante</label>
-              <input type="text" class="input-field compra-item-solicitante" data-id="${id}" value="${r.solicitante || ''}" placeholder="Nome do solicitante">
+              <input type="text" class="input-field compra-item-solicitante" data-id="${escHTML(id)}" value="${escHTML(r.solicitante || '')}" placeholder="Nome do solicitante">
             </div>
           </div>
           <div class="form-row-2" style="margin-top:8px">
             <div class="form-group">
               <label class="form-label">Quantidade</label>
-              <input type="number" class="input-field compra-item-qty" data-id="${id}" value="${r.quantidade || ''}" min="0" step="1" oninput="App.calcCompraStep2Total()">
+              <input type="number" class="input-field compra-item-qty" data-id="${escHTML(id)}" value="${escHTML(r.quantidade || '')}" min="0" step="1" oninput="App.calcCompraStep2Total()">
             </div>
             <div class="form-group">
               <label class="form-label">Valor Unitário (R$)</label>
-              <input type="number" class="input-field compra-item-val" data-id="${id}" value="${r.valor || ''}" min="0" step="0.01" placeholder="0,00" oninput="App.calcCompraStep2Total()">
+              <input type="number" class="input-field compra-item-val" data-id="${escHTML(id)}" value="${escHTML(r.valor || '')}" min="0" step="0.01" placeholder="0,00" oninput="App.calcCompraStep2Total()">
             </div>
           </div>
           <div class="form-row-2" style="margin-top:8px">
             <div class="form-group">
               <label class="form-label">Valor Total</label>
-              <input type="text" class="input-field compra-item-total" data-id="${id}" readonly style="background:#f8fafc;font-weight:600;color:#1a7a4a">
+              <input type="text" class="input-field compra-item-total" data-id="${escHTML(id)}" readonly style="background:#f8fafc;font-weight:600;color:#1a7a4a">
             </div>
-            <div class="form-group compra-item-parcela-line" data-id="${id}" style="display:none">
+            <div class="form-group compra-item-parcela-line" data-id="${escHTML(id)}" style="display:none">
               <label class="form-label">Parcelas</label>
-              <input type="text" class="input-field compra-item-parcela-val" data-id="${id}" readonly style="background:#f8fafc;font-weight:600;color:#7c52d4">
+              <input type="text" class="input-field compra-item-parcela-val" data-id="${escHTML(id)}" readonly style="background:#f8fafc;font-weight:600;color:#7c52d4">
             </div>
           </div>
           <div class="form-group" style="margin-top:8px">
             <label class="form-label">Descrição</label>
-            <input type="text" class="input-field compra-item-desc" data-id="${id}" value="${r.descricao || ''}" placeholder="Descrição">
+            <input type="text" class="input-field compra-item-desc" data-id="${escHTML(id)}" value="${escHTML(r.descricao || '')}" placeholder="Descrição">
           </div>
           <div class="form-group" style="margin-top:8px">
             <label class="form-label">Descrição Técnica</label>
-            <input type="text" class="input-field compra-item-desctec" data-id="${id}" value="${r.descTecnica || ''}" placeholder="Descrição técnica">
+            <input type="text" class="input-field compra-item-desctec" data-id="${escHTML(id)}" value="${escHTML(r.descTecnica || '')}" placeholder="Descrição técnica">
           </div>
           <div class="form-group" style="margin-top:8px">
             <label class="form-label">Data de envio</label>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span class="compra-item-envio-disp" data-id="${id}" style="font-size:.8rem;font-weight:600;color:#1a3a6b">Segue a data de envio geral</span>
-              <button type="button" class="btn-ghost" onclick="App.toggleItemEnvio('${id}')" style="font-size:.72rem;padding:2px 8px">Alterar</button>
+              <span class="compra-item-envio-disp" data-id="${escHTML(id)}" style="font-size:.8rem;font-weight:600;color:#1a3a6b">Segue a data de envio geral</span>
+              <button type="button" class="btn-ghost" onclick="App.toggleItemEnvio('${escJSAttr(id)}')" style="font-size:.72rem;padding:2px 8px">Alterar</button>
             </div>
-            <input type="date" class="input-field compra-item-envio" data-id="${id}" data-override="0" style="display:none;margin-top:6px;max-width:180px">
+            <input type="date" class="input-field compra-item-envio" data-id="${escHTML(id)}" data-override="0" style="display:none;margin-top:6px;max-width:180px">
           </div>
         </div>
         ${idx < ids.length - 1 ? '<hr style="margin:14px 0;border:none;border-top:1px dashed #d4dff0">' : ''}`;
@@ -1183,10 +1183,10 @@ const App = {
       if (grandTotal > 0) {
         resumo.style.display = '';
         let parceLine = '';
-        if (parcelar && n >= 2) parceLine = `<div class="compra-resumo-line">${n}× de ${fmt(grandTotal / n)} (total geral)</div>`;
+        if (parcelar && n >= 2) parceLine = `<div class="compra-resumo-line">${escHTML(n)}× de ${escHTML(fmt(grandTotal / n))} (total geral)</div>`;
         resumo.innerHTML = `
-          <div class="compra-resumo-line">Itens selecionados: <strong>${ids.length}</strong></div>
-          <div class="compra-resumo-line">Total Geral: <strong style="color:#1a7a4a">${fmt(grandTotal)}</strong></div>
+          <div class="compra-resumo-line">Itens selecionados: <strong>${escHTML(ids.length)}</strong></div>
+          <div class="compra-resumo-line">Total Geral: <strong style="color:#1a7a4a">${escHTML(fmt(grandTotal))}</strong></div>
           ${parceLine}`;
       } else {
         resumo.style.display = 'none';
@@ -1244,8 +1244,8 @@ const App = {
     const fmtR = v => 'R$ ' + (parseFloat(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
     const paga = App._parcelaPaga([p]);
     return `<div class="compra-detalhe-item" style="display:flex;justify-content:space-between;align-items:center">
-      <span style="font-size:.78rem">Parcela ${p.num}/${p.total} · vence ${fmtD(p.date)}${paga ? ' <span class="mov-tag-pago" title="Parcela já vencida">✓ paga</span>' : ''}</span>
-      <strong style="color:${paga ? '#059669' : '#7c52d4'}">${fmtR(p.valor)}</strong>
+      <span style="font-size:.78rem">Parcela ${escHTML(p.num)}/${escHTML(p.total)} · vence ${escHTML(fmtD(p.date))}${paga ? ' <span class="mov-tag-pago" title="Parcela já vencida">✓ paga</span>' : ''}</span>
+      <strong style="color:${paga ? '#059669' : '#7c52d4'}">${escHTML(fmtR(p.valor))}</strong>
     </div>`;
   },
 
@@ -1266,7 +1266,7 @@ const App = {
     const sup = document.getElementById('compra-fornecedor');
     if (sup) {
       sup.innerHTML = '<option value="">— Selecione —</option>' +
-        Object.values(State.suppliers || {}).map(s => `<option value="${s}">${s}</option>`).join('');
+        Object.values(State.suppliers || {}).map(s => `<option value="${escHTML(s)}">${escHTML(s)}</option>`).join('');
       sup.value = first.fornecedor || '';
     }
     // Data da compra
@@ -1926,16 +1926,16 @@ const App = {
 
     statsBar.style.display = 'flex';
     statsBar.innerHTML = `
-      <span class="rqs-label">De <strong>${total}</strong> pedidos:</span>
-      <span class="rqs-item rqs-sol"><span class="rqs-dot"></span>${counts.Solicitado} solicitado${counts.Solicitado!==1?'s':''}</span>
+      <span class="rqs-label">De <strong>${escHTML(total)}</strong> pedidos:</span>
+      <span class="rqs-item rqs-sol"><span class="rqs-dot"></span>${escHTML(counts.Solicitado)} solicitado${counts.Solicitado!==1?'s':''}</span>
       <span class="rqs-sep">·</span>
-      <span class="rqs-item rqs-agu"><span class="rqs-dot"></span>${counts.Aguardando} em aguardo</span>
+      <span class="rqs-item rqs-agu"><span class="rqs-dot"></span>${escHTML(counts.Aguardando)} em aguardo</span>
       <span class="rqs-sep">·</span>
-      <span class="rqs-item rqs-com"><span class="rqs-dot"></span>${counts.Comprado} comprado${counts.Comprado!==1?'s':''}</span>
+      <span class="rqs-item rqs-com"><span class="rqs-dot"></span>${escHTML(counts.Comprado)} comprado${counts.Comprado!==1?'s':''}</span>
       <span class="rqs-sep">·</span>
-      <span class="rqs-item rqs-est"><span class="rqs-dot"></span>${counts.Estoque} do estoque</span>
+      <span class="rqs-item rqs-est"><span class="rqs-dot"></span>${escHTML(counts.Estoque)} do estoque</span>
       <span class="rqs-sep">·</span>
-      <span class="rqs-item rqs-neg"><span class="rqs-dot"></span>${counts.Negado} negado${counts.Negado!==1?'s':''}</span>`;
+      <span class="rqs-item rqs-neg"><span class="rqs-dot"></span>${escHTML(counts.Negado)} negado${counts.Negado!==1?'s':''}</span>`;
 
     // Faixa extra (se a tela tiver): destaque do % negado, sem emoji — SVG do sistema
     if (!negBar) return;
@@ -1944,7 +1944,7 @@ const App = {
       negBar.style.display = 'flex';
       negBar.innerHTML = `
         <span class="rqn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></span>
-        <span><strong>${negados}</strong> pedido${negados!==1?'s':''} negado${negados!==1?'s':''} — <strong>${pct}%</strong> do total de ${total}</span>`;
+        <span><strong>${escHTML(negados)}</strong> pedido${negados!==1?'s':''} negado${negados!==1?'s':''} — <strong>${escHTML(pct)}%</strong> do total de ${escHTML(total)}</span>`;
     } else {
       negBar.style.display = 'none';
     }
@@ -2323,9 +2323,9 @@ const App = {
     document.querySelectorAll('#relatorio-solicitacoes-modal .req-status-chip').forEach(b => b.classList.add('active'));
     App._rptSolSyncAllLabel();
     const uSel = document.getElementById('rpt-sol-unidade');
-    if (uSel) uSel.innerHTML = '<option value="">Todas</option>' + Object.values(State.units || {}).map(n => `<option value="${n}">${n}</option>`).join('');
+    if (uSel) uSel.innerHTML = '<option value="">Todas</option>' + Object.values(State.units || {}).map(n => `<option value="${escHTML(n)}">${escHTML(n)}</option>`).join('');
     const gSel = document.getElementById('rpt-sol-grupo');
-    if (gSel) gSel.innerHTML = '<option value="">Todos</option>' + Object.values(State.groups || {}).map(n => `<option value="${n}">${n}</option>`).join('');
+    if (gSel) gSel.innerHTML = '<option value="">Todos</option>' + Object.values(State.groups || {}).map(n => `<option value="${escHTML(n)}">${escHTML(n)}</option>`).join('');
     App._rptSolPopulateSubgrupos('');
     const pSel = document.getElementById('rpt-sol-pagamento');
     if (pSel) pSel.value = '';
@@ -2698,7 +2698,7 @@ const App = {
       // ── Ano ──
       if (yearSel) {
         const cur = App.consYear[kind] || new Date().getFullYear().toString();
-        yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+        yearSel.innerHTML = sortedYears.map(y => `<option value="${escHTML(y)}">${escHTML(y)}</option>`).join('');
         yearSel.value = cur;
         if (!yearSel.value && sortedYears.length) { yearSel.value = sortedYears[0]; App.consYear[kind] = sortedYears[0]; }
         yearSel.classList.toggle('hidden', period !== 'year');
@@ -3120,15 +3120,15 @@ const App = {
     }
     const TOP = 8;
     el.innerHTML = pend.slice(0, TOP).map(([id, r]) => `
-      <div class="mgmt-item" onclick="App.openModal('${id}')" title="Abrir e tratar esta solicitação">
-        <span class="mgmt-item-badge">${r.seq != null ? 'SL-' + r.seq : '—'}</span>
+      <div class="mgmt-item" onclick="App.openModal('${escJSAttr(id)}')" title="Abrir e tratar esta solicitação">
+        <span class="mgmt-item-badge">${escHTML(r.seq != null ? 'SL-' + r.seq : '—')}</span>
         <div class="mgmt-item-body">
-          <div class="mgmt-item-title">${r.unitName || '—'} · ${r.groupName || '—'}${r.urgent ? ' <span class="badge-urgent" style="margin-left:4px">🚨</span>' : ''}</div>
-          <div class="mgmt-item-sub">${App.reqSummary(r)}</div>
+          <div class="mgmt-item-title">${escHTML(r.unitName || '—')} · ${escHTML(r.groupName || '—')}${r.urgent ? ' <span class="badge-urgent" style="margin-left:4px">🚨</span>' : ''}</div>
+          <div class="mgmt-item-sub">${escHTML(App.reqSummary(r))}</div>
         </div>
-        <span class="mgmt-item-date">${App._fmtDataHora(r.createdAt)}</span>
+        <span class="mgmt-item-date">${escHTML(App._fmtDataHora(r.createdAt))}</span>
       </div>`).join('') +
-      (pend.length > TOP ? `<div class="mgmt-more" onclick="App.adminTab(document.querySelector('.nav-item[data-tab=tab-requests]'))">Ver todas (${pend.length}) →</div>` : '');
+      (pend.length > TOP ? `<div class="mgmt-more" onclick="App.adminTab(document.querySelector('.nav-item[data-tab=tab-requests]'))">Ver todas (${escHTML(pend.length)}) →</div>` : '');
   },
 
   // Card "Log de Atividades" — timeline de auditoria multiusuário (Estoque/Configurações/
@@ -3139,7 +3139,7 @@ const App = {
     const years = new Set();
     Object.values(State.activityLog || {}).forEach(l => { if (l.ts) years.add(l.ts.substring(0, 4)); });
     sel.innerHTML = '<option value="">Todos</option>' +
-      [...years].sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+      [...years].sort().reverse().map(y => `<option value="${escHTML(y)}">${escHTML(y)}</option>`).join('');
     if (cur) sel.value = cur;
   },
 
@@ -3189,18 +3189,18 @@ const App = {
       if (dia !== ultimoDia) {
         ultimoDia = dia;
         const nDia = logs.filter(x => (x.ts || '').substring(0, 10) === dia).length;
-        html += `<div class="log-dia-header"><span>${App._labelDia(dia)}</span><span class="log-dia-count">${nDia}</span></div>`;
+        html += `<div class="log-dia-header"><span>${escHTML(App._labelDia(dia))}</span><span class="log-dia-count">${escHTML(nDia)}</span></div>`;
       }
       const quem = l.ator + (l.unitName ? ` (${l.unitName})` : (l.atorTipo === 'admin' ? ' (Admin)' : ''));
       const hora = l.ts && l.ts.length > 10 ? l.ts.substring(11, 16) : '';
       html += `
-      <div class="mgmt-item" onclick="App.showActivityDetail('${l.id}')" title="Clique para ver o que foi feito/modificado">
-        <span class="mgmt-item-badge mgmt-log-ico" title="${l.modulo || '—'}">${icones[l.modulo] || icoDefault}</span>
+      <div class="mgmt-item" onclick="App.showActivityDetail('${escJSAttr(l.id)}')" title="Clique para ver o que foi feito/modificado">
+        <span class="mgmt-item-badge mgmt-log-ico" title="${escHTML(l.modulo || '—')}">${icones[l.modulo] || icoDefault}</span>
         <div class="mgmt-item-body">
-          <div class="mgmt-item-title"><strong>${quem}</strong> — ${l.acao || '—'}</div>
-          ${l.detalhe ? `<div class="mgmt-item-sub">${l.detalhe}</div>` : ''}
+          <div class="mgmt-item-title"><strong>${escHTML(quem)}</strong> — ${escHTML(l.acao || '—')}</div>
+          ${l.detalhe ? `<div class="mgmt-item-sub">${escHTML(l.detalhe)}</div>` : ''}
         </div>
-        <span class="mgmt-item-date">${hora}</span>
+        <span class="mgmt-item-date">${escHTML(hora)}</span>
       </div>`;
     });
     el.innerHTML = html;
@@ -3226,22 +3226,22 @@ const App = {
     if (!modal || !body) return;
     const quem = l.ator + (l.unitName ? ` (${l.unitName})` : (l.atorTipo === 'admin' ? ' (Admin)' : ''));
     const dataCompleta = l.ts ? new Date(l.ts).toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'short' }) : '—';
-    const linha = (lbl, val) => `<div class="parc-modal-parcela"><span>${lbl}</span><span style="font-weight:700;color:#1a3050">${val}</span></div>`;
+    const linha = (lbl, val) => `<div class="parc-modal-parcela"><span>${escHTML(lbl)}</span><span style="font-weight:700;color:#1a3050">${val}</span></div>`;
     // Lista de mudanças de → para (quando o log tiver)
     let mudHtml = '';
     if (Array.isArray(l.mudancas) && l.mudancas.length) {
       mudHtml = `<div style="margin-top:10px;padding:10px 12px;background:var(--surf-1);border-radius:var(--r-sm)">
-        <div style="font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#8898b8;margin-bottom:6px">O que foi modificado${l.alvo ? ` — ${l.alvo}` : ''}</div>
+        <div style="font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#8898b8;margin-bottom:6px">O que foi modificado${escHTML(l.alvo ? ` — ${l.alvo}` : '')}</div>
         ${l.mudancas.map(m => `
           <div class="activity-mud-row">
-            <span class="activity-mud-campo">${m.campo}</span>
-            <span class="activity-mud-vals"><span class="activity-mud-de">${m.de}</span><span class="activity-mud-seta">→</span><span class="activity-mud-para">${m.para}</span></span>
+            <span class="activity-mud-campo">${escHTML(m.campo)}</span>
+            <span class="activity-mud-vals"><span class="activity-mud-de">${escHTML(m.de)}</span><span class="activity-mud-seta">→</span><span class="activity-mud-para">${escHTML(m.para)}</span></span>
           </div>`).join('')}
       </div>`;
     } else if (l.detalhe) {
       mudHtml = `<div style="margin-top:10px;padding:10px 12px;background:var(--surf-1);border-radius:var(--r-sm);font-size:.84rem;color:#4a6080">
         <div style="font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#8898b8;margin-bottom:4px">O que foi modificado</div>
-        ${l.detalhe}
+        ${escHTML(l.detalhe)}
       </div>`;
     }
     body.innerHTML = `
@@ -3265,18 +3265,18 @@ const App = {
       if (r.compraCodigo) {
         (cmpMap[r.compraCodigo] = cmpMap[r.compraCodigo] || []).push([id, r]);
       } else if (r.parcelas && r.parcelas.length) {
-        list.push({ key: id, titulo: `SL-${r.seq} · ${r.unitName || '—'}`, sub: App.reqSummary(r), parcelas: r.parcelas, onclick: `App.showParceladaInfo('${id}')` });
+        list.push({ key: id, titulo: `SL-${r.seq} · ${r.unitName || '—'}`, sub: App.reqSummary(r), parcelas: r.parcelas, onclick: `App.showParceladaInfo('${escJS(id)}')` });
       }
     });
     Object.keys(cmpMap).forEach(codigo => {
       const items = cmpMap[codigo];
       const comParc = items.find(([, r]) => r.parcelas && r.parcelas.length);
       if (!comParc) return; // combinada à vista não conta como parcelada
-      list.push({ key: codigo, titulo: `${codigo} · ${items.length} pedido(s)`, sub: items.map(([, r]) => r.unitName).filter(Boolean).join(', '), parcelas: comParc[1].parcelas, onclick: `App.showCompraDetalhe('${codigo}')` });
+      list.push({ key: codigo, titulo: `${codigo} · ${items.length} pedido(s)`, sub: items.map(([, r]) => r.unitName).filter(Boolean).join(', '), parcelas: comParc[1].parcelas, onclick: `App.showCompraDetalhe('${escJS(codigo)}')` });
     });
     Object.entries(State.estoque || {}).forEach(([eid, it]) => {
       if (it.parcelas && it.parcelas.length) {
-        list.push({ key: eid, titulo: `${App._loteDisplay(it)} · ${it.produto || '—'}`, sub: it.grupo || '', parcelas: it.parcelas, onclick: `App.showLoteInfo('${eid}')` });
+        list.push({ key: eid, titulo: `${App._loteDisplay(it)} · ${it.produto || '—'}`, sub: it.grupo || '', parcelas: it.parcelas, onclick: `App.showLoteInfo('${escJS(eid)}')` });
       }
     });
     return list;
@@ -3309,7 +3309,7 @@ const App = {
     if (leg) leg.innerHTML = `
       <div class="parc-leg-item"><span class="parc-leg-dot" style="background:#1db87a"></span>Quitadas <strong>${pagas}</strong></div>
       <div class="parc-leg-item"><span class="parc-leg-dot" style="background:#e8830a"></span>Em aberto <strong>${pendentes}</strong></div>
-      <div class="parc-leg-item"><span class="parc-leg-dot" style="background:#c8d4e8"></span>Total <strong>${total}</strong></div>`;
+      <div class="parc-leg-item"><span class="parc-leg-dot" style="background:#c8d4e8"></span>Total <strong>${escHTML(total)}</strong></div>`;
   },
 
   openParcelasModal() {
@@ -3335,11 +3335,11 @@ const App = {
       <div class="parc-metrics">
         <div class="parc-metric">
           <div class="parc-metric-ico"><svg viewBox="0 0 24 24" fill="none" width="17" height="17"><rect x="1" y="4" width="22" height="16" rx="2" stroke="currentColor" stroke-width="2"/><line x1="1" y1="10" x2="23" y2="10" stroke="currentColor" stroke-width="2"/></svg></div>
-          <div><div class="parc-metric-val">${list.length}</div><div class="parc-metric-lbl">Compras parceladas</div></div>
+          <div><div class="parc-metric-val">${escHTML(list.length)}</div><div class="parc-metric-lbl">Compras parceladas</div></div>
         </div>
         <div class="parc-metric parc-metric-green">
           <div class="parc-metric-ico"><svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <div><div class="parc-metric-val">${quitadas}</div><div class="parc-metric-lbl">Quitadas</div></div>
+          <div><div class="parc-metric-val">${escHTML(quitadas)}</div><div class="parc-metric-lbl">Quitadas</div></div>
         </div>
         <div class="parc-metric parc-metric-orange">
           <div class="parc-metric-ico"><svg viewBox="0 0 24 24" fill="none" width="17" height="17"><circle cx="12" cy="13" r="8" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
@@ -3347,7 +3347,7 @@ const App = {
         </div>
         <div class="parc-metric parc-metric-blue">
           <div class="parc-metric-ico"><svg viewBox="0 0 24 24" fill="none" width="17" height="17"><line x1="12" y1="1" x2="12" y2="23" stroke="currentColor" stroke-width="2"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2"/></svg></div>
-          <div><div class="parc-metric-val">${fmtR(valorAberto)}</div><div class="parc-metric-lbl">Valor pendente</div></div>
+          <div><div class="parc-metric-val">${escHTML(fmtR(valorAberto))}</div><div class="parc-metric-lbl">Valor pendente</div></div>
         </div>
       </div>`;
 
@@ -3362,21 +3362,21 @@ const App = {
       const rows = parc.map(p => {
         const pg = App._parcelaPaga([p]);
         return `<div class="parc-modal-parcela">
-          <span>Parcela ${p.num}/${p.total} · vence ${fmtD(p.date || (p.month ? p.month + '-01' : ''))}</span>
-          <span class="${pg ? 'parc-pg' : 'parc-pd'}">${pg ? 'paga' : 'pendente'} · ${fmtR(p.valor)}</span>
+          <span>Parcela ${escHTML(p.num)}/${escHTML(p.total)} · vence ${escHTML(fmtD(p.date || (p.month ? p.month + '-01' : '')))}</span>
+          <span class="${pg ? 'parc-pg' : 'parc-pd'}">${pg ? 'paga' : 'pendente'} · ${escHTML(fmtR(p.valor))}</span>
         </div>`;
       }).join('');
       return `<div class="parc-modal-card ${paga ? 'is-paga' : 'is-aberto'}">
-        <div class="parc-modal-head" onclick="${x.onclick}" title="Abrir detalhe completo">
+        <div class="parc-modal-head" onclick="${escHTML(x.onclick)}" title="Abrir detalhe completo">
           <div style="min-width:0">
-            <div class="parc-modal-title">${x.titulo}</div>
-            <div class="parc-modal-sub">${x.sub || ''}</div>
+            <div class="parc-modal-title">${escHTML(x.titulo)}</div>
+            <div class="parc-modal-sub">${escHTML(x.sub || '')}</div>
           </div>
-          <span class="parc-modal-tag ${paga ? 'tag-pg' : 'tag-pd'}">${paga ? 'Quitada' : `${pagasN}/${parc.length} pagas`}</span>
+          <span class="parc-modal-tag ${paga ? 'tag-pg' : 'tag-pd'}">${escHTML(paga ? 'Quitada' : `${pagasN}/${parc.length} pagas`)}</span>
         </div>
-        <div class="parc-modal-progress"><div class="parc-modal-progress-bar" style="width:${pct}%"></div></div>
+        <div class="parc-modal-progress"><div class="parc-modal-progress-bar" style="width:${escHTML(pct)}%"></div></div>
         <div class="parc-modal-parcelas">${rows}</div>
-        <div class="parc-modal-foot">${paga ? 'Quitada em ' + fmtD(quitaData) : 'Termina de pagar em ' + fmtD(quitaData)}</div>
+        <div class="parc-modal-foot">${escHTML(paga ? 'Quitada em ' + fmtD(quitaData) : 'Termina de pagar em ' + fmtD(quitaData))}</div>
       </div>`;
     }).join('');
 
@@ -3444,7 +3444,7 @@ const App = {
     if (sel) {
       const anos = [];
       for (let y = curYear + 1; y >= curYear - 4; y--) anos.push(y);
-      sel.innerHTML = anos.map(y => `<option value="${y}"${y === curYear ? ' selected' : ''}>${y}</option>`).join('');
+      sel.innerHTML = anos.map(y => `<option value="${escHTML(y)}"${y === curYear ? ' selected' : ''}>${escHTML(y)}</option>`).join('');
     }
     App.onMetaYearChange();
     App.renderMetaHistorico();
@@ -3474,7 +3474,7 @@ const App = {
 
       if (target <= 0) {
         return `<div class="meta-hist-row">
-          <div class="meta-hist-year">${year}${isCur ? ' <span class="meta-hist-cur-tag">atual</span>' : ''}</div>
+          <div class="meta-hist-year">${escHTML(year)}${isCur ? ' <span class="meta-hist-cur-tag">atual</span>' : ''}</div>
           <div class="meta-hist-mid"><div class="meta-hist-vals">Sem meta válida configurada</div></div>
         </div>`;
       }
@@ -3484,12 +3484,12 @@ const App = {
         : (st.key === 'ok' ? 'Bateu a meta' : 'Não bateu a meta');
       const variacao = (real - target) / target * 100;
       return `<div class="meta-hist-row">
-        <div class="meta-hist-year">${year}${isCur ? ' <span class="meta-hist-cur-tag">atual</span>' : ''}</div>
+        <div class="meta-hist-year">${escHTML(year)}${isCur ? ' <span class="meta-hist-cur-tag">atual</span>' : ''}</div>
         <div class="meta-hist-mid">
-          <div class="meta-hist-vals">Meta ${fmtR(target)} · Gasto ${fmtR(real)}</div>
-          <div class="meta-hist-var" style="color:${variacao > 0 ? '#c23a3a' : '#159666'}">${variacao > 0 ? '+' : ''}${variacao.toFixed(1)}% vs meta</div>
+          <div class="meta-hist-vals">Meta ${escHTML(fmtR(target))} · Gasto ${escHTML(fmtR(real))}</div>
+          <div class="meta-hist-var" style="color:${variacao > 0 ? '#c23a3a' : '#159666'}">${variacao > 0 ? '+' : ''}${escHTML(variacao.toFixed(1))}% vs meta</div>
         </div>
-        <span class="meta-hist-badge meta-st-${st.key}">${st.icon} ${label}</span>
+        <span class="meta-hist-badge meta-st-${escHTML(st.key)}">${escHTML(st.icon)} ${label}</span>
       </div>`;
     }).join('');
   },
@@ -3555,7 +3555,7 @@ const App = {
       } else {
         const st = App._metaStatus(projection, target);
         box.className = 'meta-status-box meta-st-' + st.key;
-        box.innerHTML = `<span>${st.icon}</span> <span>${st.txt} Projeção anual ${fmtR(projection)}.</span>`;
+        box.innerHTML = `<span>${escHTML(st.icon)}</span> <span>${escHTML(st.txt)} Projeção anual ${escHTML(fmtR(projection))}.</span>`;
       }
     }
   },
@@ -3841,7 +3841,7 @@ const App = {
           <button class="cons-per-btn consumo-bd-mode-btn${App.consBdMode.bat === 'sol' ? ' active' : ''}" data-kind="bat" data-mode="sol" onclick="App.setConsumoBdMode('bat','sol',this)">Solicitações</button>
         </div>` : '';
       const bdTitulo = `<div class="consumo-bd-head">
-          <div class="consumo-bd-title" style="margin-bottom:0;">${cfg.breakdownTitle}${kind === 'bat' ? (App.consBdMode.bat === 'sol' ? ' (solicitações)' : ' (quantidade)') : ''}</div>
+          <div class="consumo-bd-title" style="margin-bottom:0;">${escHTML(cfg.breakdownTitle)}${kind === 'bat' ? (App.consBdMode.bat === 'sol' ? ' (solicitações)' : ' (quantidade)') : ''}</div>
           ${modeToggle}
         </div>`;
       if (!s.topSorted.length) {
@@ -3859,10 +3859,10 @@ const App = {
             const color = kind === 'ink' ? App._inkColor(name, i) : palette[i % palette.length];
             return `
             <div class="consumo-bd2-row">
-              <div class="consumo-bd2-label" title="${name}">${name}</div>
+              <div class="consumo-bd2-label" title="${escHTML(name)}">${escHTML(name)}</div>
               <div class="consumo-bd2-bar">
-                <div class="consumo-bd2-fill" style="width:${w}%;background:${color}">
-                  <span>${n} · ${pct}%</span>
+                <div class="consumo-bd2-fill" style="width:${escHTML(w)}%;background:${escHTML(color)}">
+                  <span>${escHTML(n)} · ${escHTML(pct)}%</span>
                 </div>
               </div>
             </div>`;
@@ -3996,7 +3996,7 @@ const App = {
       : st.key === 'warn' ? 'Quase estourando'
       :                      (hasMeta ? 'Meta estourada' : 'Acima do ano anterior');
 
-    const metric = (lbl, val, cls) => `<div class="cmp-status-metric"><span class="cmp-status-metric-lbl">${lbl}</span><strong class="${cls||''}">${val}</strong></div>`;
+    const metric = (lbl, val, cls) => `<div class="cmp-status-metric"><span class="cmp-status-metric-lbl">${escHTML(lbl)}</span><strong class="${escHTML(cls||'')}">${escHTML(val)}</strong></div>`;
     if (metricsEl) {
       if (!hasRef) {
         metricsEl.innerHTML = `<div class="cmp-status-metric-full">Sem histórico de ${prevYear} para comparar. Defina uma meta.</div>`;
@@ -4094,20 +4094,20 @@ const App = {
         const pct = Math.round(count/grandTotal*100);
         const bar = `<div style="display:flex;align-items:center;gap:8px">
           <div style="flex:1;height:8px;background:#e8eef8;border-radius:4px;overflow:hidden">
-            <div style="width:${pct}%;height:100%;background:#1a5bbf;border-radius:4px"></div>
+            <div style="width:${escHTML(pct)}%;height:100%;background:#1a5bbf;border-radius:4px"></div>
           </div>
-          <span style="font-size:.75rem;color:#6680a0;min-width:32px">${pct}%</span>
+          <span style="font-size:.75rem;color:#6680a0;min-width:32px">${escHTML(pct)}%</span>
         </div>`;
         tbody.innerHTML += `<tr>
-          <td style="font-weight:600">${i===0?'🏆 ':''}${unit}</td>
-          <td style="font-size:1.1rem;font-weight:700;color:#1a3a6b">${count}</td>
+          <td style="font-weight:600">${i===0?'🏆 ':''}${escHTML(unit)}</td>
+          <td style="font-size:1.1rem;font-weight:700;color:#1a3a6b">${escHTML(count)}</td>
           <td style="min-width:140px">${bar}</td>
         </tr>`;
       });
       // Total row
       tbody.innerHTML += `<tr style="border-top:2px solid #d4dff0">
         <td style="font-weight:700">Total Geral</td>
-        <td style="font-size:1.1rem;font-weight:700;color:#1a3a6b">${grandTotal}</td>
+        <td style="font-size:1.1rem;font-weight:700;color:#1a3a6b">${escHTML(grandTotal)}</td>
         <td>100%</td>
       </tr>`;
     }
@@ -4295,7 +4295,7 @@ const App = {
 
     const resumo = document.getElementById('extrato-resumo');
     const gastoPeriodo = evs.reduce((s, e) => s + e.valor, 0);
-    if (resumo) resumo.innerHTML = `<span>${evs.length} lançamento${evs.length!==1?'s':''} no período</span><span>Total gasto: <strong>${fmt(gastoPeriodo)}</strong></span>`;
+    if (resumo) resumo.innerHTML = `<span>${escHTML(evs.length)} lançamento${evs.length!==1?'s':''} no período</span><span>Total gasto: <strong>${escHTML(fmt(gastoPeriodo))}</strong></span>`;
 
     if (!evs.length) {
       tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8898b8;padding:24px">Nenhuma compra no período.</td></tr>';
@@ -4304,11 +4304,11 @@ const App = {
     tbody.innerHTML = evs.map(e => {
       const isCmp = e.codigo.startsWith('CMP');
       return `<tr>
-        <td>${fmtD(e.data)}</td>
-        <td><span class="extrato-cod ${isCmp ? 'cod-cmp' : 'cod-sl'}">${e.codigo}</span>${e.itens > 1 ? ` <span class="extrato-itens">${e.itens} itens</span>` : ''}</td>
-        <td style="font-weight:700;color:#d94040">− ${fmt(e.valor)}</td>
-        <td style="color:#8898b8">${fmt(e.antes)}</td>
-        <td style="font-weight:700;color:#1a3a6b">${fmt(e.depois)}</td>
+        <td>${escHTML(fmtD(e.data))}</td>
+        <td><span class="extrato-cod ${isCmp ? 'cod-cmp' : 'cod-sl'}">${escHTML(e.codigo)}</span>${e.itens > 1 ? ` <span class="extrato-itens">${escHTML(e.itens)} itens</span>` : ''}</td>
+        <td style="font-weight:700;color:#d94040">− ${escHTML(fmt(e.valor))}</td>
+        <td style="color:#8898b8">${escHTML(fmt(e.antes))}</td>
+        <td style="font-weight:700;color:#1a3a6b">${escHTML(fmt(e.depois))}</td>
       </tr>`;
     }).join('');
   },
@@ -4516,15 +4516,15 @@ const App = {
         reqs.forEach(r=>{
           const d   = App._fmtDate(r.createdAt);
           const val = r.parcelas?.length
-            ? `${fmt(r.valorTotal)} <span style="font-size:.72rem;color:#7c52d4">(${r.parcelas.length}×${fmt(r.parcelas[0]?.valor)})</span>`
+            ? `${escHTML(fmt(r.valorTotal))} <span style="font-size:.72rem;color:#7c52d4">(${escHTML(r.parcelas.length)}×${escHTML(fmt(r.parcelas[0]?.valor))})</span>`
             : fmt(r.valorTotal);
           tbody.innerHTML+=`<tr>
-            <td>${d}</td>
-            <td>${r.unitName||'—'}</td>
-            <td>${r.groupName||'—'}</td>
-            <td>${r.subgrupo||'—'}</td>
-            <td>${App.reqSummary(r)}</td>
-            <td>${r.fornecedor||'—'}</td>
+            <td>${escHTML(d)}</td>
+            <td>${escHTML(r.unitName||'—')}</td>
+            <td>${escHTML(r.groupName||'—')}</td>
+            <td>${escHTML(r.subgrupo||'—')}</td>
+            <td>${escHTML(App.reqSummary(r))}</td>
+            <td>${escHTML(r.fornecedor||'—')}</td>
             <td>${App.statusBadge(r.status)}</td>
             <td style="font-weight:600;color:#059669">${val}</td>
           </tr>`;
@@ -4541,10 +4541,10 @@ const App = {
         reqs.forEach(r=>{
           const d=App._fmtDate(r.createdAt);
           tbody.innerHTML+=`<tr>
-            <td>${d}</td>
-            <td>${r.unitName||'—'}</td>
-            <td>${r.groupName||'—'}</td>
-            <td>${r.subgrupo||'—'}</td>
+            <td>${escHTML(d)}</td>
+            <td>${escHTML(r.unitName||'—')}</td>
+            <td>${escHTML(r.groupName||'—')}</td>
+            <td>${escHTML(r.subgrupo||'—')}</td>
             <td>${App.statusBadge(r.status)}</td>
           </tr>`;
         });
@@ -4572,8 +4572,8 @@ const App = {
         }
         totalBox.style.display = '';
         totalBox.innerHTML = `
-          <div><span class="klt-label">Referente à pesquisa</span><div class="klt-qty">${qtdTxt}</div></div>
-          <div class="klt-val">${fmt(totalVal)}</div>`;
+          <div><span class="klt-label">Referente à pesquisa</span><div class="klt-qty">${escHTML(qtdTxt)}</div></div>
+          <div class="klt-val">${escHTML(fmt(totalVal))}</div>`;
       } else {
         totalBox.style.display = 'none';
       }
@@ -4822,10 +4822,10 @@ const App = {
           let parcInfoHtml = '';
           if (parcVal > 0 || dirVal > 0) {
             const parcTag = parcVal > 0
-              ? `<span style="font-size:.7rem;color:#7c52d4;background:#f0ebfc;border:1px solid #ede9fe;border-radius:4px;padding:2px 8px;font-weight:600">📦 Parcelado: ${fmt(parcVal)}</span>`
+              ? `<span style="font-size:.7rem;color:#7c52d4;background:#f0ebfc;border:1px solid #ede9fe;border-radius:4px;padding:2px 8px;font-weight:600">📦 Parcelado: ${escHTML(fmt(parcVal))}</span>`
               : '';
             const dirTag = dirVal > 0
-              ? `<span style="font-size:.7rem;color:#059669;background:#f0fdf8;border:1px solid #d1fae5;border-radius:4px;padding:2px 8px;font-weight:600">✓ Direto: ${fmt(dirVal)}</span>`
+              ? `<span style="font-size:.7rem;color:#059669;background:#f0fdf8;border:1px solid #d1fae5;border-radius:4px;padding:2px 8px;font-weight:600">✓ Direto: ${escHTML(fmt(dirVal))}</span>`
               : '';
             parcInfoHtml = `<div style="display:flex;align-items:center;gap:5px;margin-top:4px;flex-wrap:wrap">${parcTag}${dirTag}</div>`;
           }
@@ -4835,14 +4835,14 @@ const App = {
           item.style.cssText = 'flex-direction:column;align-items:stretch;gap:2px;padding:5px 10px';
           item.innerHTML = `
             <div style="display:flex;align-items:center;gap:8px">
-              <div class="unit-spend-rank ${i===0?'top':''}">${i+1}</div>
-              <div class="unit-spend-name" style="flex:1">${name}</div>
-              <div class="unit-spend-val">${fmt(val)}</div>
+              <div class="unit-spend-rank ${i===0?'top':''}">${escHTML(i+1)}</div>
+              <div class="unit-spend-name" style="flex:1">${escHTML(name)}</div>
+              <div class="unit-spend-val">${escHTML(fmt(val))}</div>
             </div>
 
             <div style="padding-left:28px">
               <div class="unit-spend-bar-wrap" style="width:100%;margin-bottom:2px">
-                <div class="unit-spend-bar" style="width:${pct}%"></div>
+                <div class="unit-spend-bar" style="width:${escHTML(pct)}%"></div>
               </div>
               ${parcInfo}
             </div>`;
@@ -5061,7 +5061,7 @@ const App = {
         ? `<button class="subopt-vermais" onclick="App.showSuboptsAll()" title="Ver todas as sub-opções">
              <svg viewBox="0 0 24 24" fill="none" width="14" height="14"><path d="M3 6h18M7 12h10M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
              Ver todas as sub-opções
-             <span class="subopt-vermais-badge">${entries.length}</span>
+             <span class="subopt-vermais-badge">${escHTML(entries.length)}</span>
            </button>`
         : '';
     }
@@ -5072,15 +5072,15 @@ const App = {
     const ratio = val / (max || 1);
     const cor = App._heatColor(ratio);
     return `
-      <div class="subopt-row" title="${name}: ${val}">
-        <span class="subopt-rank" style="background:${cor}">${i + 1}</span>
+      <div class="subopt-row" title="${escHTML(name)}: ${escHTML(val)}">
+        <span class="subopt-rank" style="background:${escHTML(cor)}">${escHTML(i + 1)}</span>
         <div class="subopt-body">
           <div class="subopt-line">
-            <span class="subopt-name">${name}</span>
-            <span class="subopt-count">${val}</span>
+            <span class="subopt-name">${escHTML(name)}</span>
+            <span class="subopt-count">${escHTML(val)}</span>
           </div>
           <div class="subopt-track">
-            <div class="subopt-fill" style="width:${Math.max(6, Math.round(ratio * 100))}%;background:linear-gradient(90deg, ${App._heatColor(ratio * 0.55)}, ${cor})"></div>
+            <div class="subopt-fill" style="width:${escHTML(Math.max(6, Math.round(ratio * 100)))}%;background:linear-gradient(90deg, ${escHTML(App._heatColor(ratio * 0.55))}, ${escHTML(cor)})"></div>
           </div>
         </div>
       </div>`;
@@ -5161,11 +5161,11 @@ const App = {
       const color = colorMap[name];
       return `
         <div class="funnel-stage">
-          <div class="funnel-bar" style="width:${barW}%;background:${color}">
-            <span class="funnel-name">${name}</span>
-            <span class="funnel-count">${count}</span>
+          <div class="funnel-bar" style="width:${escHTML(barW)}%;background:${escHTML(color)}">
+            <span class="funnel-name">${escHTML(name)}</span>
+            <span class="funnel-count">${escHTML(count)}</span>
           </div>
-          <span class="funnel-pct" style="color:${color}">${pct}%</span>
+          <span class="funnel-pct" style="color:${escHTML(color)}">${escHTML(pct)}%</span>
         </div>`;
     }).join('');
   },
@@ -5189,9 +5189,9 @@ const App = {
       item.title = 'Clique pra mostrar/esconder no gráfico';
       item.onclick = () => App.toggleStatusSlice(i, item);
       item.innerHTML = `
-        <div class="status-leg-dot" style="background:${colors[i]}"></div>
-        <span class="status-leg-name">${name}</span>
-        <span class="status-leg-count">${count}</span>`;
+        <div class="status-leg-dot" style="background:${escHTML(colors[i])}"></div>
+        <span class="status-leg-name">${escHTML(name)}</span>
+        <span class="status-leg-count">${escHTML(count)}</span>`;
       el.appendChild(item);
     });
   },
@@ -5374,7 +5374,7 @@ const App = {
   _STATUS_CLS: { 'Solicitado':'sol', 'Aguardando':'agu', 'Autorizado':'aut', 'Enviado':'env', 'Recebido':'rec', 'Negado':'neg', 'Em estoque':'est' },
   _statusPill(r) {
     const s = App._statusExib(r);
-    return `<span class="st-pill st-${App._STATUS_CLS[s] || 'sol'}" title="${App._esc(s)}">${App._esc(s)}</span>`;
+    return `<span class="st-pill st-${escHTML(App._STATUS_CLS[s] || 'sol')}" title="${App._esc(s)}">${App._esc(s)}</span>`;
   },
   // Natureza: de onde saiu o item (só existe depois de autorizado)
   _naturezaExib(r) {
@@ -5395,8 +5395,8 @@ const App = {
     if (!iso) return '';
     const dt = new Date(iso);
     if (isNaN(dt)) return App._esc(App._dataBR(iso));
-    return `<span class="pl-data">${dt.toLocaleDateString('pt-BR')}</span>` +
-           `<span class="pl-hora">${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`;
+    return `<span class="pl-data">${escHTML(dt.toLocaleDateString('pt-BR'))}</span>` +
+           `<span class="pl-hora">${escHTML(dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}</span>`;
   },
   // ISO com hora → "22/11/2026 14:35" no horário local
   _dataHoraBR(iso) {
@@ -5575,30 +5575,30 @@ const App = {
         `<button type="button" class="ac-pag-btn" ${pag <= 1 ? 'disabled' : ''} onclick="App.clientePagina(${pag - 1})" aria-label="Página anterior">‹</button>` +
         nums.map(n => n === '…'
           ? '<span class="ac-pag-gap">…</span>'
-          : `<button type="button" class="ac-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.clientePagina(${n})">${n}</button>`).join('') +
-        `<button type="button" class="ac-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.clientePagina(${pag + 1})" aria-label="Próxima página">›</button>` +
-        `<span class="ac-pag-info">${(pag - 1) * POR_PAG + 1}–${Math.min(pag * POR_PAG, total)} de ${total}</span>`;
+          : `<button type="button" class="ac-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.clientePagina(${escHTML(n)})">${escHTML(n)}</button>`).join('') +
+        `<button type="button" class="ac-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.clientePagina(${escHTML(pag + 1)})" aria-label="Próxima página">›</button>` +
+        `<span class="ac-pag-info">${(pag - 1) * POR_PAG + 1}–${escHTML(Math.min(pag * POR_PAG, total))} de ${escHTML(total)}</span>`;
     }
 
     const e = App._esc;
     lista.innerHTML = itens.map(([id, r]) => {
       const s = exib(['', r]);
       const passos = App._clientePassos(r).map(p => `
-        <li class="ac-passo ac-${p.est}">
+        <li class="ac-passo ac-${escHTML(p.est)}">
           <span class="ac-bola" aria-hidden="true"></span>
           <span class="ac-passo-n">${e(p.nome)}</span>
           ${p.quando ? `<span class="ac-passo-d">${e(p.quando)}</span>` : ''}
         </li>`).join('');
       const qtd = r.quantidade || r.qty || '';
       const acao = s === 'Enviado'
-        ? `<button type="button" class="ac-btn-receber" onclick="App.confirmarRecebimento('${e(id)}')">
+        ? `<button type="button" class="ac-btn-receber" onclick="App.confirmarRecebimento('${escJSAttr(id)}')">
              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
              Confirmar recebimento</button>`
         : s === 'Recebido'
           ? `<span class="ac-recebido-ok">Recebido em ${e(App._dataHoraBR(r.recebidoAt))}</span>`
           : '';
       return `
-        <article class="ac-card ac-card-${App._STATUS_CLS[s] || 'sol'}">
+        <article class="ac-card ac-card-${escHTML(App._STATUS_CLS[s] || 'sol')}">
           <div class="ac-card-top">
             <div class="ac-card-id">
               ${r.seq != null ? `<span class="ac-sl">SL-${e(r.seq)}</span>` : ''}
@@ -5832,9 +5832,9 @@ const App = {
         `<button type="button" class="pl-pag-btn" ${pag <= 1 ? 'disabled' : ''} onclick="App.reqPagina(${pag - 1})" aria-label="Página anterior">‹</button>` +
         nums.map(n => n === '…'
           ? '<span class="pl-pag-gap">…</span>'
-          : `<button type="button" class="pl-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.reqPagina(${n})">${n}</button>`).join('') +
-        `<button type="button" class="pl-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.reqPagina(${pag + 1})" aria-label="Próxima página">›</button>` +
-        `<span class="pl-pag-info">${(pag - 1) * POR_PAG + 1}–${Math.min(pag * POR_PAG, totalReq)} de ${totalReq}</span>`;
+          : `<button type="button" class="pl-pag-btn${n === pag ? ' ativo' : ''}" ${n === pag ? 'aria-current="page"' : ''} onclick="App.reqPagina(${escHTML(n)})">${escHTML(n)}</button>`).join('') +
+        `<button type="button" class="pl-pag-btn" ${pag >= nPags ? 'disabled' : ''} onclick="App.reqPagina(${escHTML(pag + 1)})" aria-label="Próxima página">›</button>` +
+        `<span class="pl-pag-info">${(pag - 1) * POR_PAG + 1}–${escHTML(Math.min(pag * POR_PAG, totalReq))} de ${escHTML(totalReq)}</span>`;
     }
     reqs = reqs.slice((pag - 1) * POR_PAG, pag * POR_PAG);
 
@@ -5857,7 +5857,7 @@ const App = {
       const parcTag = r.parcelas && r.parcelas.length
         ? (App._parcelaPaga(r.parcelas)
             ? '<span class="mov-tag-pago" title="Todas as parcelas já venceram">✓ PAGO</span>'
-            : `<span class="pl-tag pl-tag-parc">${r.parcelas.length}× parcelas</span>`)
+            : `<span class="pl-tag pl-tag-parc">${escHTML(r.parcelas.length)}× parcelas</span>`)
         : '';
       const cmpTag = r.compraCodigo ? `<span class="compra-codigo-tag" title="Compra combinada ${e(r.compraCodigo)}">${e(r.compraCodigo)}</span>` : '';
       const tr = document.createElement('tr');
@@ -5917,29 +5917,29 @@ const App = {
   // Etiqueta de mapeamento na linha: quem autorizou (gestor) ou quem adicionou (admin).
   _mapTag(r) {
     if (r.gestorNome)
-      return `<span class="map-tag map-tag-ok" title="Autorizado por ${r.gestorNome}">${App._svg('check')}<span>${r.gestorNome}</span></span>`;
+      return `<span class="map-tag map-tag-ok" title="Autorizado por ${escHTML(r.gestorNome)}">${App._svg('check')}<span>${escHTML(r.gestorNome)}</span></span>`;
     if (r.usuarioResp && r.usuarioResp !== '—')
-      return `<span class="map-tag" title="Adicionado por ${r.usuarioResp}">${App._svg('check')}<span>${r.usuarioResp}</span></span>`;
+      return `<span class="map-tag" title="Adicionado por ${escHTML(r.usuarioResp)}">${App._svg('check')}<span>${escHTML(r.usuarioResp)}</span></span>`;
     return '';
   },
 
   _reqAcoes(id, r) {
     const S = App._svg;
-    const del = `<button class="btn-ico btn-ico-del" onclick="App.confirmDelete('${id}')" title="Apagar">${S('trash')}</button>`;
+    const del = `<button class="btn-ico btn-ico-del" onclick="App.confirmDelete('${escJSAttr(id)}')" title="Apagar">${S('trash')}</button>`;
     if (r.origemEstoque)
-      return `<button class="btn-ico" onclick="App.showSolicitacaoView('${id}')" title="Ver (editável na aba Estoque)">${S('eye')}</button>`;
+      return `<button class="btn-ico" onclick="App.showSolicitacaoView('${escJSAttr(id)}')" title="Ver (editável na aba Estoque)">${S('eye')}</button>`;
     if (r.compraCodigo) {
       // Combinada mostra o mesmo ícone de autorização (derivado do status) + Gerenciar + Apagar.
       const stc = r.status || 'Comprado';
       const tagc = (r.gestorNome ? ` · autorizado por ${r.gestorNome}` : '') + (r.usuarioResp && r.usuarioResp !== '—' ? ` · add: ${r.usuarioResp}` : '');
       const icoc = stc === 'Negado'
-        ? `<button class="btn-ico btn-ico-neg" onclick="App.manageCompra('${r.compraCodigo}')" title="Negado${tagc}">${S('x')}</button>`
-        : `<button class="btn-ico btn-ico-ok" onclick="App.manageCompra('${r.compraCodigo}')" title="Autorizado / comprado${tagc}">${S('check')}</button>`;
-      return `${icoc}<button class="btn-ico" onclick="App.manageCompra('${r.compraCodigo}')" title="Gerenciar compra combinada ${r.compraCodigo}">${S('pencil')}</button>${del}`;
+        ? `<button class="btn-ico btn-ico-neg" onclick="App.manageCompra('${escJSAttr(r.compraCodigo)}')" title="Negado${escHTML(tagc)}">${S('x')}</button>`
+        : `<button class="btn-ico btn-ico-ok" onclick="App.manageCompra('${escJSAttr(r.compraCodigo)}')" title="Autorizado / comprado${escHTML(tagc)}">${S('check')}</button>`;
+      return `${icoc}<button class="btn-ico" onclick="App.manageCompra('${escJSAttr(r.compraCodigo)}')" title="Gerenciar compra combinada ${escHTML(r.compraCodigo)}">${S('pencil')}</button>${del}`;
     }
 
     // O Gerenciar (lápis) fica em TODAS as solicitações — nem toda precisa de autorização.
-    const editar = `<button class="btn-ico" onclick="App.openModal('${id}')" title="Gerenciar / Editar">${S('pencil')}</button>`;
+    const editar = `<button class="btn-ico" onclick="App.openModal('${escJSAttr(id)}')" title="Gerenciar / Editar">${S('pencil')}</button>`;
     // Ícone de autorização DERIVADO DO STATUS (responsivo: mudar o status pelo
     // Gerenciar troca o ícone na hora). Solicitado→autorizar, Aguardando→decidir,
     // Comprado/Estoque→✓ autorizado, Negado→✗ negado.
@@ -5947,13 +5947,13 @@ const App = {
     const gestor = r.gestorNome ? ` · gestor: ${r.gestorNome}` : '';
     let mid = '';
     if (st === 'Solicitado')
-      mid = `<button class="btn-ico btn-ico-autz" onclick="App.autorizarSolicitacao('${id}')" title="Enviar ao gestor para autorização">${S('lock')}</button>`;
+      mid = `<button class="btn-ico btn-ico-autz" onclick="App.autorizarSolicitacao('${escJSAttr(id)}')" title="Enviar ao gestor para autorização">${S('lock')}</button>`;
     else if (st === 'Aguardando')
-      mid = `<button class="btn-ico btn-ico-hour" onclick="App._abrirDecisaoAutorizacao('${id}')" title="Decidir — o gestor respondeu?${gestor}">${S('hour')}</button>`;
+      mid = `<button class="btn-ico btn-ico-hour" onclick="App._abrirDecisaoAutorizacao('${escJSAttr(id)}')" title="Decidir — o gestor respondeu?${escHTML(gestor)}">${S('hour')}</button>`;
     else if (st === 'Negado')
-      mid = `<button class="btn-ico btn-ico-neg" onclick="App._reabrirNegada('${id}')" title="Negado — clique para tentar autorizar de novo${gestor}">${S('x')}</button>`;
+      mid = `<button class="btn-ico btn-ico-neg" onclick="App._reabrirNegada('${escJSAttr(id)}')" title="Negado — clique para tentar autorizar de novo${escHTML(gestor)}">${S('x')}</button>`;
     else  // Comprado / Estoque = autorizado/concluído → abre SÓ a aba de compra
-      mid = `<button class="btn-ico btn-ico-ok" onclick="App.openModal('${id}',{soloCompra:true,preStatus:'${st}',readOnly:true})" title="Autorizado — ver compra, somente leitura (mudar dados: Gerenciar)${gestor}">${S('check')}</button>`;
+      mid = `<button class="btn-ico btn-ico-ok" onclick="App.openModal('${escJSAttr(id)}',{soloCompra:true,preStatus:'${escJSAttr(st)}',readOnly:true})" title="Autorizado — ver compra, somente leitura (mudar dados: Gerenciar)${escHTML(gestor)}">${S('check')}</button>`;
     // Ordem: autorizar/decidir primeiro, depois Gerenciar, depois Apagar
     return `${mid}${editar}${del}`;
   },
@@ -5961,8 +5961,8 @@ const App = {
   // Bloco de destaque de autorização no modal — status + gestor + responsável
   _infoAutorizacao(r) {
     const wrap = (cor, bg, bd, ico, titulo, linha) =>
-      `<div style="background:${bg};border:1px solid ${bd};border-left:4px solid ${cor};border-radius:8px;padding:11px 13px;margin-bottom:12px">
-         <div style="display:flex;align-items:center;gap:7px;font-weight:800;color:${cor};font-size:.95rem">${ico}${titulo}</div>
+      `<div style="background:${escHTML(bg)};border:1px solid ${escHTML(bd)};border-left:4px solid ${escHTML(cor)};border-radius:8px;padding:11px 13px;margin-bottom:12px">
+         <div style="display:flex;align-items:center;gap:7px;font-weight:800;color:${escHTML(cor)};font-size:.95rem">${ico}${escHTML(titulo)}</div>
          ${linha}
        </div>`;
     const linhaTxt = t => `<div style="color:var(--ink-900);font-size:.86rem;margin-top:2px">${t}</div>`;
@@ -5973,24 +5973,24 @@ const App = {
     // Entrada direta pela aba Estoque (Estoque Geral) — só "Produto adicionado".
     if (r.origemEstoque) {
       if (!usr) return '';
-      return wrap('#2563eb', '#eff6ff', '#bfdbfe', App._svg('check'), 'Produto adicionado', linhaTxt(`Adicionado pelo usuário: <strong>${usr}</strong>`));
+      return wrap('#2563eb', '#eff6ff', '#bfdbfe', App._svg('check'), 'Produto adicionado', linhaTxt(`Adicionado pelo usuário: <strong>${escHTML(usr)}</strong>`));
     }
 
     const st = r.status;
     if (st === 'Aguardando')
       return wrap('#b45309', '#fffbeb', '#fde68a', App._svg('hour'), 'Aguardando autorização',
-        gNome ? linhaTxt(`Enviado ao gestor: <strong>${gNome}${gNum}</strong>`) : linhaTxt('Enviado ao gestor'));
+        gNome ? linhaTxt(`Enviado ao gestor: <strong>${escHTML(gNome)}${escHTML(gNum)}</strong>`) : linhaTxt('Enviado ao gestor'));
     if (st === 'Comprado' || st === 'Estoque') {
       const titulo = st === 'Comprado' ? 'Autorizada — Comprado' : 'Autorizada — Enviado do estoque';
       const linha = gNome
-        ? linhaTxt(`Autorizado pelo gestor: <strong>${gNome}${gNum}</strong>`)
-        : (usr ? linhaTxt(`Autorizado pelo Usuário: <strong>${usr}</strong>`) : '');
+        ? linhaTxt(`Autorizado pelo gestor: <strong>${escHTML(gNome)}${escHTML(gNum)}</strong>`)
+        : (usr ? linhaTxt(`Autorizado pelo Usuário: <strong>${escHTML(usr)}</strong>`) : '');
       return wrap('#059669', '#ecfdf5', '#a7f3d0', App._svg('check'), titulo, linha);
     }
     if (st === 'Negado') {
       const linha = gNome
-        ? linhaTxt(`Negada pelo gestor: <strong>${gNome}${gNum}</strong>`)
-        : (usr ? linhaTxt(`Negada pelo usuário: <strong>${usr}</strong>`) : '');
+        ? linhaTxt(`Negada pelo gestor: <strong>${escHTML(gNome)}${escHTML(gNum)}</strong>`)
+        : (usr ? linhaTxt(`Negada pelo usuário: <strong>${escHTML(usr)}</strong>`) : '');
       return wrap('#dc2626', '#fef2f2', '#fecaca', App._svg('x'), 'Autorização negada', linha);
     }
     return '';
@@ -6000,8 +6000,8 @@ const App = {
   _infoAutorizacaoCompra(membros) {
     const gestores = [...new Set(membros.map(([, r]) => r.gestorNome).filter(Boolean))];
     const resp     = [...new Set(membros.map(([, r]) => r.usuarioResp).filter(v => v && v !== '—'))];
-    const lg = gestores.length ? `<div style="color:var(--ink-900);font-size:.86rem;margin-top:2px">Autorizado pelo gestor: <strong>${gestores.join(', ')}</strong></div>` : '';
-    const lr = resp.length     ? `<div style="color:var(--ink-900);font-size:.86rem;margin-top:2px">Adicionado por: <strong>${resp.join(', ')}</strong></div>` : '';
+    const lg = gestores.length ? `<div style="color:var(--ink-900);font-size:.86rem;margin-top:2px">Autorizado pelo gestor: <strong>${escHTML(gestores.join(', '))}</strong></div>` : '';
+    const lr = resp.length     ? `<div style="color:var(--ink-900);font-size:.86rem;margin-top:2px">Adicionado por: <strong>${escHTML(resp.join(', '))}</strong></div>` : '';
     if (!lg && !lr) return '';
     return `<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-left:4px solid #059669;border-radius:8px;padding:11px 13px;margin-bottom:12px">
        <div style="display:flex;align-items:center;gap:7px;font-weight:800;color:#059669;font-size:.95rem">${App._svg('check')}Autorizada</div>
@@ -6104,10 +6104,10 @@ const App = {
     if (!lista.some(g => g.id === App._autzGestorSel)) App._autzGestorSel = null;
     box.innerHTML = lista.map(g => {
       const sel = g.id === App._autzGestorSel;
-      return `<button type="button" class="autz-gestor-opt${sel ? ' selected' : ''}" onclick="App._autzSelecionarGestor('${g.id}')">
+      return `<button type="button" class="autz-gestor-opt${sel ? ' selected' : ''}" onclick="App._autzSelecionarGestor('${escJSAttr(g.id)}')">
         <span class="autz-g-radio">${sel ? App._svg('check') : ''}</span>
-        <span class="autz-g-nome">${g.nome || 'Gestor'}</span>
-        <small class="autz-g-num">${App._fmtNumeroDisplay(g.numero)}</small>
+        <span class="autz-g-nome">${escHTML(g.nome || 'Gestor')}</span>
+        <small class="autz-g-num">${escHTML(App._fmtNumeroDisplay(g.numero))}</small>
       </button>`;
     }).join('');
     App._autzAtualizarEnviar();
@@ -6196,11 +6196,11 @@ const App = {
     box.innerHTML = reqs.map(([id, r]) => {
       const on = App._autzLoteIds.has(id);
       return `<div class="compra-req-item ${on ? 'sel' : ''}">
-        <input type="checkbox" ${on ? 'checked' : ''} onchange="App._autzLoteToggle('${id}', this.checked)">
-        <span class="req-seq-badge">SL-${r.seq != null ? r.seq : '—'}</span>
+        <input type="checkbox" ${on ? 'checked' : ''} onchange="App._autzLoteToggle('${escJSAttr(id)}', this.checked)">
+        <span class="req-seq-badge">SL-${escHTML(r.seq != null ? r.seq : '—')}</span>
         <div class="compra-req-info">
-          <span class="compra-req-unit">${r.unitName || '—'}</span>
-          <span class="compra-req-sum">${r.groupName || ''} · ${App.reqSummary(r)}</span>
+          <span class="compra-req-unit">${escHTML(r.unitName || '—')}</span>
+          <span class="compra-req-sum">${escHTML(r.groupName || '')} · ${escHTML(App.reqSummary(r))}</span>
         </div>
       </div>`;
     }).join('');
@@ -6221,17 +6221,17 @@ const App = {
       const r = (State.requests || {})[id] || {};
       const qtd = r.quantidade || r.qty || 1;
       return `<div class="autz-lote-item" style="border:1px solid var(--surf-border);border-radius:8px;padding:10px 12px;margin-bottom:10px">
-        <div style="font-weight:700;font-size:.82rem;color:var(--ink-900);margin-bottom:6px"><span class="req-seq-badge">SL-${r.seq != null ? r.seq : '—'}</span> ${r.unitName || ''} · ${App.reqSummary(r)}</div>
+        <div style="font-weight:700;font-size:.82rem;color:var(--ink-900);margin-bottom:6px"><span class="req-seq-badge">SL-${escHTML(r.seq != null ? r.seq : '—')}</span> ${escHTML(r.unitName || '')} · ${escHTML(App.reqSummary(r))}</div>
         <div class="form-row-2">
           <div class="form-group">
             <label class="form-label">Valor unitário (R$)</label>
-            <input type="number" class="input-field autz-lote-val" data-id="${id}" min="0" step="0.01" value="${r.valor || ''}" placeholder="0,00">
+            <input type="number" class="input-field autz-lote-val" data-id="${escHTML(id)}" min="0" step="0.01" value="${escHTML(r.valor || '')}" placeholder="0,00">
           </div>
           <div class="form-group">
             <label class="form-label">Quantidade</label>
             <div style="display:flex;gap:6px;align-items:center">
-              <input type="number" class="input-field autz-lote-qtd" data-id="${id}" min="1" value="${qtd}" readonly style="background:#f1f5f9">
-              <button type="button" class="btn-ico" title="Clique para editar a quantidade" onclick="App._autzLoteQtdUnlock('${id}')">${App._svg('lock')}</button>
+              <input type="number" class="input-field autz-lote-qtd" data-id="${escHTML(id)}" min="1" value="${escHTML(qtd)}" readonly style="background:#f1f5f9">
+              <button type="button" class="btn-ico" title="Clique para editar a quantidade" onclick="App._autzLoteQtdUnlock('${escJSAttr(id)}')">${App._svg('lock')}</button>
             </div>
           </div>
         </div>
@@ -6264,10 +6264,10 @@ const App = {
     if (!lista.some(g => g.id === App._autzLoteGestor)) App._autzLoteGestor = null;
     box.innerHTML = lista.map(g => {
       const sel = g.id === App._autzLoteGestor;
-      return `<button type="button" class="autz-gestor-opt${sel ? ' selected' : ''}" onclick="App._autzLoteSelGestor('${g.id}')">
+      return `<button type="button" class="autz-gestor-opt${sel ? ' selected' : ''}" onclick="App._autzLoteSelGestor('${escJSAttr(g.id)}')">
         <span class="autz-g-radio">${sel ? App._svg('check') : ''}</span>
-        <span class="autz-g-nome">${g.nome || 'Gestor'}</span>
-        <small class="autz-g-num">${App._fmtNumeroDisplay(g.numero)}</small>
+        <span class="autz-g-nome">${escHTML(g.nome || 'Gestor')}</span>
+        <small class="autz-g-num">${escHTML(App._fmtNumeroDisplay(g.numero))}</small>
       </button>`;
     }).join('');
     App._autzLoteAtualizar();
@@ -6412,8 +6412,8 @@ const App = {
     const arr = App._gestoresList();
     box.innerHTML = arr.length
       ? arr.map(g => `<div class="settings-list-item">
-          <span><strong>${g.nome || 'Gestor'}</strong> · ${App._fmtNumeroDisplay(g.numero)}</span>
-          ${g.id !== 'legacy' ? `<button class="btn-ico btn-ico-del" onclick="App.removerGestor('${g.id}')" title="Remover">${App._svg('trash')}</button>` : ''}
+          <span><strong>${escHTML(g.nome || 'Gestor')}</strong> · ${escHTML(App._fmtNumeroDisplay(g.numero))}</span>
+          ${g.id !== 'legacy' ? `<button class="btn-ico btn-ico-del" onclick="App.removerGestor('${escJSAttr(g.id)}')" title="Remover">${App._svg('trash')}</button>` : ''}
         </div>`).join('')
       : '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Nenhum gestor cadastrado.</div>';
   },
@@ -6722,7 +6722,7 @@ const App = {
 
   statusBadge(s) {
     const m = { Solicitado:'sol',Aguardando:'agu',Comprado:'com',Estoque:'est',Negado:'neg' };
-    return `<span class="badge badge-${m[s]||'sol'}">${s||'Solicitado'}</span>`;
+    return `<span class="badge badge-${escHTML(m[s]||'sol')}">${escHTML(s||'Solicitado')}</span>`;
   },
 
   /* ── MODAL ────────────────────────────────── */
@@ -6774,16 +6774,16 @@ const App = {
     const isOutros = !normGrp.includes('tinta') && !normGrp.includes('pilha') && !normGrp.includes('bateria');
     const extraLines = [];
     if (isOutros) {
-      if (r.product) extraLines.push(`<strong>Produto:</strong> ${r.product}`);
-      if (r.reason)  extraLines.push(`<strong>Motivo:</strong> ${r.reason}`);
+      if (r.product) extraLines.push(`<strong>Produto:</strong> ${escHTML(r.product)}`);
+      if (r.reason)  extraLines.push(`<strong>Motivo:</strong> ${escHTML(r.reason)}`);
     }
-    if (r.obs) extraLines.push(`<strong>Observação:</strong> ${r.obs}`);
+    if (r.obs) extraLines.push(`<strong>Observação:</strong> ${escHTML(r.obs)}`);
 
     document.getElementById('modal-info').innerHTML = `
-      <strong>Data:</strong> ${d}<br>
-      <strong>Unidade:</strong> ${r.unitName||'—'}<br>
-      <strong>Grupo:</strong> ${r.groupName||'—'}<br>
-      <strong>Resumo:</strong> ${App.reqSummary(r)}<br>
+      <strong>Data:</strong> ${escHTML(d)}<br>
+      <strong>Unidade:</strong> ${escHTML(r.unitName||'—')}<br>
+      <strong>Grupo:</strong> ${escHTML(r.groupName||'—')}<br>
+      <strong>Resumo:</strong> ${escHTML(App.reqSummary(r))}<br>
       ${r.urgent ? '<strong style="color:var(--orange)">🚨 URGENTE</strong><br>' : ''}
       ${extraLines.length ? extraLines.join('<br>') : ''}
       ${App._infoAutorizacao(r)}
@@ -7087,7 +7087,7 @@ const App = {
       const cur = sel.value;
       sel.innerHTML = '<option value="">— Selecione —</option>' +
         matches.map(([id, item]) =>
-          `<option value="${id}" data-qtd="${item.quantidade}">${item.produto} (${item.quantidade} ${item.unidade||'un'})</option>`
+          `<option value="${escHTML(id)}" data-qtd="${escHTML(item.quantidade)}">${escHTML(item.produto)} (${escHTML(item.quantidade)} ${escHTML(item.unidade||'un')})</option>`
         ).join('');
       sel.value = cur && matches.some(([id]) => id === cur) ? cur : '';
     }
@@ -7567,17 +7567,17 @@ const App = {
     popup.className = 'cal-popup';
     popup.innerHTML = `
       <div class="cal-popup-header" id="cal-popup-drag-handle">
-        <span>📅 ${day}/${State.calMonth+1}/${State.calYear} — ${events.length} evento(s)</span>
+        <span>📅 ${escHTML(day)}/${escHTML(State.calMonth+1)}/${escHTML(State.calYear)} — ${escHTML(events.length)} evento(s)</span>
         <button onclick="this.closest('.cal-popup').remove()">✕</button>
       </div>
       <div class="cal-popup-items">${events.map(ev=>`
         <div class="cal-detail-item">
           <div class="cal-detail-dot" style="background:${ev.type==='parcela'?'#e879b0':'var(--green)'}"></div>
           <div class="cal-detail-info">
-            <div class="cal-detail-desc">${ev.desc}</div>
-            <div class="cal-detail-un">${ev.unit} · ${ev.type==='parcela'?'Parcela':'Compra Direta'}</div>
+            <div class="cal-detail-desc">${escHTML(ev.desc)}</div>
+            <div class="cal-detail-un">${escHTML(ev.unit)} · ${ev.type==='parcela'?'Parcela':'Compra Direta'}</div>
           </div>
-          <div class="cal-detail-val">${fmt(ev.val)}</div>
+          <div class="cal-detail-val">${escHTML(fmt(ev.val))}</div>
         </div>`).join('')}
       </div>`;
     // Center on screen
@@ -7681,15 +7681,15 @@ const App = {
       const fil = itensEstoque.filter(it => inc(`${App._loteDisplay(it)} ${it.lote} ${it.produto} ${it.grupo} ${it.subgrupo}`, buscaLote));
       lotesEl.innerHTML = fil.length ? fil.map(it => {
         const qtd = parseFloat(it.quantidade || 0);
-        const zer = qtd <= 0 ? '<span class="codigos-status" data-s="Zerado">ZERADO</span>' : `<span class="codigos-item-date">saldo ${qtd}</span>`;
+        const zer = qtd <= 0 ? '<span class="codigos-status" data-s="Zerado">ZERADO</span>' : `<span class="codigos-item-date">saldo ${escHTML(qtd)}</span>`;
         // Parcelas do request de origem OU do próprio item (parcelada criada direto no estoque)
         const reqLote = it.reqId ? (State.requests || {})[it.reqId] : null;
         const parcelasLote = (reqLote && reqLote.parcelas && reqLote.parcelas.length) ? reqLote.parcelas
                            : (it.parcelas && it.parcelas.length) ? it.parcelas : null;
         const tagParc = parcelasLote ? ' ' + App._tagParceladaInfo(parcelasLote) : '';
-        return `<div class="codigos-item codigos-cmp-row" onclick="App.showLoteInfo('${it.eid}')" title="Ver info do estoque">
-          <span class="codigos-badge lote">${App._loteDisplay(it)}</span>
-          <span class="codigos-item-info">${it.produto||'—'} · ${it.grupo||'—'}${tagParc}</span>
+        return `<div class="codigos-item codigos-cmp-row" onclick="App.showLoteInfo('${escJSAttr(it.eid)}')" title="Ver info do estoque">
+          <span class="codigos-badge lote">${escHTML(App._loteDisplay(it))}</span>
+          <span class="codigos-item-info">${escHTML(it.produto||'—')} · ${escHTML(it.grupo||'—')}${tagParc}</span>
           ${zer}
         </div>`;
       }).join('') : `<div class="codigos-empty">${buscaLote ? 'Nada encontrado.' : 'Nenhum lote cadastrado.'}</div>`;
@@ -7704,10 +7704,10 @@ const App = {
     if (seqEl) {
       const fil = comSeq.filter(([,r]) => inc(`SL-${r.seq} ${r.unitName} ${r.groupName} ${App.reqSummary(r)}`, buscaSeq));
       seqEl.innerHTML = fil.length ? fil.map(([id,r]) => `
-        <div class="codigos-item codigos-cmp-row" onclick="App.showSolicitacaoView('${id}')" title="Ver solicitação">
-          <span class="codigos-badge seq">SL-${r.seq}</span>
-          <span class="codigos-item-info">${r.unitName||'—'} · ${r.groupName||'—'} · ${App.reqSummary(r)}</span>
-          <span class="codigos-item-date codigos-status" data-s="${r.status||''}">${r.status||'—'}</span>
+        <div class="codigos-item codigos-cmp-row" onclick="App.showSolicitacaoView('${escJSAttr(id)}')" title="Ver solicitação">
+          <span class="codigos-badge seq">SL-${escHTML(r.seq)}</span>
+          <span class="codigos-item-info">${escHTML(r.unitName||'—')} · ${escHTML(r.groupName||'—')} · ${escHTML(App.reqSummary(r))}</span>
+          <span class="codigos-item-date codigos-status" data-s="${escHTML(r.status||'')}">${escHTML(r.status||'—')}</span>
         </div>`).join('') : `<div class="codigos-empty">${buscaSeq ? 'Nada encontrado.' : 'Nenhuma SL cadastrada.'}</div>`;
       if (seqCount) seqCount.textContent = comSeq.length;
     }
@@ -7734,10 +7734,10 @@ const App = {
         const total = items.reduce((s,r) => s + (parseFloat(r.valorTotal)||0), 0);
         const txt = `${codigo} ${items.map(r=>r.unitName).join(' ')}`;
         if (!inc(txt, buscaCmp)) return '';
-        return `<div class="codigos-item codigos-cmp-row" onclick="App.showCompraDetalhe('${codigo}')" title="Ver detalhes">
-          <span class="codigos-badge cmp">${codigo}</span>
-          <span class="codigos-item-info">${items.length} pedido(s) · ${fmtR(total)}${tagParcCmp ? ' · ' + tagParcCmp : ''}</span>
-          <span class="codigos-item-date">${fmt(items[0]?.boughtAt)}</span>
+        return `<div class="codigos-item codigos-cmp-row" onclick="App.showCompraDetalhe('${escJSAttr(codigo)}')" title="Ver detalhes">
+          <span class="codigos-badge cmp">${escHTML(codigo)}</span>
+          <span class="codigos-item-info">${escHTML(items.length)} pedido(s) · ${escHTML(fmtR(total))}${tagParcCmp ? ' · ' + tagParcCmp : ''}</span>
+          <span class="codigos-item-date">${escHTML(fmt(items[0]?.boughtAt))}</span>
           <svg viewBox="0 0 24 24" fill="none" style="width:14px;flex-shrink:0;color:#8898b8"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2"/></svg>
         </div>`;
       });
@@ -7746,10 +7746,10 @@ const App = {
         .map(([id,r]) => {
           const txt = `SL-${r.seq} ${r.unitName} ${r.groupName}`;
           if (!inc(txt, buscaCmp)) return '';
-          return `<div class="codigos-item codigos-cmp-row" onclick="App.showParceladaInfo('${id}')" title="Ver detalhes">
-            <span class="codigos-badge seq">SL-${r.seq}</span>
-            <span class="codigos-item-info">${r.unitName||'—'} · ${r.parcelas.length}× de ${fmtR(r.parcelas[0]?.valor||0)} ${App._tagParcelaStatus(r.parcelas)}</span>
-            <span class="codigos-item-date">${fmt(r.boughtAt)}</span>
+          return `<div class="codigos-item codigos-cmp-row" onclick="App.showParceladaInfo('${escJSAttr(id)}')" title="Ver detalhes">
+            <span class="codigos-badge seq">SL-${escHTML(r.seq)}</span>
+            <span class="codigos-item-info">${escHTML(r.unitName||'—')} · ${escHTML(r.parcelas.length)}× de ${escHTML(fmtR(r.parcelas[0]?.valor||0))} ${App._tagParcelaStatus(r.parcelas)}</span>
+            <span class="codigos-item-date">${escHTML(fmt(r.boughtAt))}</span>
             <svg viewBox="0 0 24 24" fill="none" style="width:14px;flex-shrink:0;color:#8898b8"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2"/></svg>
           </div>`;
         });
@@ -7760,10 +7760,10 @@ const App = {
       const linhasEstoque = estoqueParc.map(([eid,it]) => {
         const txt = `${App._loteDisplay(it)} ${it.lote} ${it.produto} ${it.grupo}`;
         if (!inc(txt, buscaCmp)) return '';
-        return `<div class="codigos-item codigos-cmp-row" onclick="App.showLoteInfo('${eid}')" title="Ver detalhes">
-          <span class="codigos-badge lote">${App._loteDisplay(it)}</span>
-          <span class="codigos-item-info">${it.produto||'—'} · ${it.parcelas.length}× de ${fmtR(it.parcelas[0]?.valor||0)} ${App._tagParcelaStatus(it.parcelas)}</span>
-          <span class="codigos-item-date">${fmt(it.boughtAt)}</span>
+        return `<div class="codigos-item codigos-cmp-row" onclick="App.showLoteInfo('${escJSAttr(eid)}')" title="Ver detalhes">
+          <span class="codigos-badge lote">${escHTML(App._loteDisplay(it))}</span>
+          <span class="codigos-item-info">${escHTML(it.produto||'—')} · ${escHTML(it.parcelas.length)}× de ${escHTML(fmtR(it.parcelas[0]?.valor||0))} ${App._tagParcelaStatus(it.parcelas)}</span>
+          <span class="codigos-item-date">${escHTML(fmt(it.boughtAt))}</span>
           <svg viewBox="0 0 24 24" fill="none" style="width:14px;flex-shrink:0;color:#8898b8"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2"/></svg>
         </div>`;
       });
@@ -7793,7 +7793,7 @@ const App = {
     const parcelas = (req && req.parcelas && req.parcelas.length) ? req.parcelas
                    : (it.parcelas && it.parcelas.length) ? it.parcelas : null;
     const parc = parcelas
-      ? `<div style="margin-top:10px;display:flex;align-items:center;gap:8px">${parcelas.length}× parcelas ${App._tagParcelaStatus(parcelas)}</div>
+      ? `<div style="margin-top:10px;display:flex;align-items:center;gap:8px">${escHTML(parcelas.length)}× parcelas ${App._tagParcelaStatus(parcelas)}</div>
          <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px">
            ${parcelas.map(p => App._parcelaRowHtml(p)).join('')}
          </div>` : '';
@@ -7801,20 +7801,20 @@ const App = {
     document.getElementById('lote-info-titulo').textContent = `Lote ${App._loteDisplay(it)}`;
     document.getElementById('lote-info-body').innerHTML = `
       <div class="compra-detalhe-meta">
-        <div><span class="cdm-label">Produto</span><span class="cdm-val">${it.produto||'—'}</span></div>
-        <div><span class="cdm-label">Grupo</span><span class="cdm-val">${it.grupo||'—'}${it.subgrupo?' · '+it.subgrupo:''}</span></div>
-        <div><span class="cdm-label">Saldo atual</span><span class="cdm-val">${qtd} ${statusTag}</span></div>
-        <div><span class="cdm-label">Fornecedor</span><span class="cdm-val">${it.fornecedor||'—'}</span></div>
-        <div><span class="cdm-label">Total entrou</span><span class="cdm-val" style="color:#1db87a">+${totalEnt}</span></div>
-        <div><span class="cdm-label">Total saiu</span><span class="cdm-val" style="color:#e8830a">−${totalSai}</span></div>
+        <div><span class="cdm-label">Produto</span><span class="cdm-val">${escHTML(it.produto||'—')}</span></div>
+        <div><span class="cdm-label">Grupo</span><span class="cdm-val">${escHTML(it.grupo||'—')}${escHTML(it.subgrupo?' · '+it.subgrupo:'')}</span></div>
+        <div><span class="cdm-label">Saldo atual</span><span class="cdm-val">${escHTML(qtd)} ${statusTag}</span></div>
+        <div><span class="cdm-label">Fornecedor</span><span class="cdm-val">${escHTML(it.fornecedor||'—')}</span></div>
+        <div><span class="cdm-label">Total entrou</span><span class="cdm-val" style="color:#1db87a">+${escHTML(totalEnt)}</span></div>
+        <div><span class="cdm-label">Total saiu</span><span class="cdm-val" style="color:#e8830a">−${escHTML(totalSai)}</span></div>
       </div>
       ${parc}
       <div style="margin-top:14px;font-size:.8rem;font-weight:700;color:#1a3a6b">Movimentações</div>
       <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px">
         ${movs.length ? movs.map(m => `
           <div class="compra-detalhe-item" style="display:flex;justify-content:space-between;align-items:center">
-            <span style="font-size:.78rem">${m.tipo === 'entrada' ? '⬇ Entrada' : '⬆ Saída'} · ${fmtD(m.data)} · ${m.origem||(m.destino||'—')}</span>
-            <strong style="color:${m.tipo==='entrada'?'#1db87a':'#e8830a'}">${m.tipo==='entrada'?'+':'−'}${m.qtd}</strong>
+            <span style="font-size:.78rem">${m.tipo === 'entrada' ? '⬇ Entrada' : '⬆ Saída'} · ${escHTML(fmtD(m.data))} · ${escHTML(m.origem||(m.destino||'—'))}</span>
+            <strong style="color:${m.tipo==='entrada'?'#1db87a':'#e8830a'}">${m.tipo==='entrada'?'+':'−'}${escHTML(m.qtd)}</strong>
           </div>`).join('') : '<div class="codigos-empty">Sem movimentações.</div>'}
       </div>`;
     document.getElementById('lote-info-modal').classList.remove('hidden');
@@ -7828,21 +7828,21 @@ const App = {
     document.getElementById('compra-detalhe-titulo').textContent = `Parcelada SL-${r.seq ?? '—'}`;
     document.getElementById('compra-detalhe-body').innerHTML = `
       <div class="compra-detalhe-meta">
-        <div><span class="cdm-label">Unidade</span><span class="cdm-val">${r.unitName||'—'}</span></div>
-        <div><span class="cdm-label">Forma de Pagamento</span><span class="cdm-val">${App._pagLabel(r.formaPagamento)}</span></div>
-        <div><span class="cdm-label">Fornecedor</span><span class="cdm-val">${r.fornecedor||'—'}</span></div>
-        <div><span class="cdm-label">Data</span><span class="cdm-val">${fmt(r.boughtAt)}</span></div>
-        <div><span class="cdm-label">Total</span><span class="cdm-val" style="color:#1a7a4a;font-weight:700">${fmtR(r.valorTotal)}</span></div>
+        <div><span class="cdm-label">Unidade</span><span class="cdm-val">${escHTML(r.unitName||'—')}</span></div>
+        <div><span class="cdm-label">Forma de Pagamento</span><span class="cdm-val">${escHTML(App._pagLabel(r.formaPagamento))}</span></div>
+        <div><span class="cdm-label">Fornecedor</span><span class="cdm-val">${escHTML(r.fornecedor||'—')}</span></div>
+        <div><span class="cdm-label">Data</span><span class="cdm-val">${escHTML(fmt(r.boughtAt))}</span></div>
+        <div><span class="cdm-label">Total</span><span class="cdm-val" style="color:#1a7a4a;font-weight:700">${escHTML(fmtR(r.valorTotal))}</span></div>
       </div>
-      <div style="margin-top:10px;font-size:.8rem;color:#334155">${App.reqSummary(r)}</div>
+      <div style="margin-top:10px;font-size:.8rem;color:#334155">${escHTML(App.reqSummary(r))}</div>
       <div style="margin-top:4px;font-size:.8rem;color:#334155;display:flex;gap:12px;flex-wrap:wrap">
-        <span>Qtd: <strong>${r.quantidade||'—'}</strong></span>
-        <span>Unit: <strong>${r.valor ? fmtR(r.valor) : '—'}</strong></span>
+        <span>Qtd: <strong>${escHTML(r.quantidade||'—')}</strong></span>
+        <span>Unit: <strong>${escHTML(r.valor ? fmtR(r.valor) : '—')}</strong></span>
       </div>
       <div class="form-row-3" style="margin-top:12px">
         <div class="form-group">
           <label class="form-label">Grupo</label>
-          <input type="text" class="input-field" value="${r.groupName || '—'}" readonly style="background:#f8fafc">
+          <input type="text" class="input-field" value="${escHTML(r.groupName || '—')}" readonly style="background:#f8fafc">
         </div>
         <div class="form-group">
           <label class="form-label">Subgrupo</label>
@@ -7850,23 +7850,23 @@ const App = {
         </div>
         <div class="form-group">
           <label class="form-label">Solicitante</label>
-          <input type="text" id="pinfo-solicitante" class="input-field" value="${r.solicitante || ''}" placeholder="Nome do solicitante">
+          <input type="text" id="pinfo-solicitante" class="input-field" value="${escHTML(r.solicitante || '')}" placeholder="Nome do solicitante">
         </div>
       </div>
       <div class="form-row-2" style="margin-top:8px">
         <div class="form-group">
           <label class="form-label">Descrição</label>
-          <input type="text" id="pinfo-desc" class="input-field" value="${r.descricao || ''}" placeholder="Descrição">
+          <input type="text" id="pinfo-desc" class="input-field" value="${escHTML(r.descricao || '')}" placeholder="Descrição">
         </div>
         <div class="form-group">
           <label class="form-label">Descrição Técnica</label>
-          <input type="text" id="pinfo-desctec" class="input-field" value="${r.descTecnica || ''}" placeholder="Descrição técnica">
+          <input type="text" id="pinfo-desctec" class="input-field" value="${escHTML(r.descTecnica || '')}" placeholder="Descrição técnica">
         </div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:10px">
-        <button class="btn-secondary" onclick="App.saveParceladaSubinfo('${reqId}')">Salvar</button>
+        <button class="btn-secondary" onclick="App.saveParceladaSubinfo('${escJSAttr(reqId)}')">Salvar</button>
       </div>
-      <div style="margin-top:14px;font-size:.8rem;font-weight:700;color:#1a3a6b;display:flex;align-items:center;gap:8px">${r.parcelas.length}× parcelas ${App._tagParcelaStatus(r.parcelas)}</div>
+      <div style="margin-top:14px;font-size:.8rem;font-weight:700;color:#1a3a6b;display:flex;align-items:center;gap:8px">${escHTML(r.parcelas.length)}× parcelas ${App._tagParcelaStatus(r.parcelas)}</div>
       <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px">
         ${r.parcelas.map(p => App._parcelaRowHtml(p)).join('')}
       </div>`;
@@ -7904,41 +7904,41 @@ const App = {
     document.getElementById('compra-detalhe-titulo').textContent = `Compra ${codigo}`;
     document.getElementById('compra-detalhe-body').innerHTML = `
       <div class="compra-detalhe-meta">
-        <div><span class="cdm-label">Fornecedor</span><span class="cdm-val">${primeiraCompra.fornecedor || '—'}</span></div>
-        <div><span class="cdm-label">Data</span><span class="cdm-val">${fmt(primeiraCompra.boughtAt)}</span></div>
-        <div><span class="cdm-label">Forma de Pagamento</span><span class="cdm-val">${App._pagLabel(primeiraCompra.formaPagamento)}</span></div>
+        <div><span class="cdm-label">Fornecedor</span><span class="cdm-val">${escHTML(primeiraCompra.fornecedor || '—')}</span></div>
+        <div><span class="cdm-label">Data</span><span class="cdm-val">${escHTML(fmt(primeiraCompra.boughtAt))}</span></div>
+        <div><span class="cdm-label">Forma de Pagamento</span><span class="cdm-val">${escHTML(App._pagLabel(primeiraCompra.formaPagamento))}</span></div>
         <div><span class="cdm-label">Parcelas</span><span class="cdm-val">${hasParc ? `${reqs[0]?.parcelas?.length}× parcelas ${App._tagParcelaStatus(reqs[0]?.parcelas)}` : 'À vista'}</span></div>
-        <div><span class="cdm-label">Total Geral</span><span class="cdm-val" style="color:#1a7a4a;font-weight:700">${fmtR(grandTotal)}</span></div>
+        <div><span class="cdm-label">Total Geral</span><span class="cdm-val" style="color:#1a7a4a;font-weight:700">${escHTML(fmtR(grandTotal))}</span></div>
       </div>
       <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
         ${reqs.sort((a,b)=>(parseInt(a.seq)||0)-(parseInt(b.seq)||0)).map(r => {
           const lote = App._gerarLote(r);
           const parLine = r.parcelas?.length
-            ? `<span style="font-size:.72rem;color:#7c52d4;font-weight:600">${r.parcelas.length}× de ${fmtR(r.parcelas[0]?.valor||0)}/mês</span> ${App._tagParcelaStatus(r.parcelas)}`
+            ? `<span style="font-size:.72rem;color:#7c52d4;font-weight:600">${escHTML(r.parcelas.length)}× de ${escHTML(fmtR(r.parcelas[0]?.valor||0))}/mês</span> ${App._tagParcelaStatus(r.parcelas)}`
             : '';
           return `<div class="compra-detalhe-item">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <span class="req-seq-badge">SL-${r.seq ?? '—'}</span>
-              <strong style="font-size:.84rem;color:#111827">${r.unitName||'—'}</strong>
-              <span style="font-size:.78rem;color:#6680a0">${r.groupName||''}${r.subgrupo ? ' · '+r.subgrupo : ''}</span>
-              <span class="codigos-badge lote" style="font-size:.65rem;padding:1px 6px">${lote}</span>
+              <span class="req-seq-badge">SL-${escHTML(r.seq ?? '—')}</span>
+              <strong style="font-size:.84rem;color:#111827">${escHTML(r.unitName||'—')}</strong>
+              <span style="font-size:.78rem;color:#6680a0">${escHTML(r.groupName||'')}${escHTML(r.subgrupo ? ' · '+r.subgrupo : '')}</span>
+              <span class="codigos-badge lote" style="font-size:.65rem;padding:1px 6px">${escHTML(lote)}</span>
             </div>
-            <div style="margin-top:2px;font-size:.8rem;color:#334155">${App.reqSummary(r)}</div>
+            <div style="margin-top:2px;font-size:.8rem;color:#334155">${escHTML(App.reqSummary(r))}</div>
             <div style="margin-top:4px;font-size:.8rem;color:#334155;display:flex;gap:12px;flex-wrap:wrap">
-              <span>Qtd: <strong>${r.quantidade||'—'}</strong></span>
-              <span>Unit: <strong>${r.valor ? fmtR(r.valor) : '—'}</strong></span>
-              <span>Total: <strong style="color:#1a7a4a">${fmtR(r.valorTotal)}</strong></span>
-              ${r.solicitante ? `<span>Solicitante: <strong>${r.solicitante}</strong></span>` : ''}
+              <span>Qtd: <strong>${escHTML(r.quantidade||'—')}</strong></span>
+              <span>Unit: <strong>${escHTML(r.valor ? fmtR(r.valor) : '—')}</strong></span>
+              <span>Total: <strong style="color:#1a7a4a">${escHTML(fmtR(r.valorTotal))}</strong></span>
+              ${r.solicitante ? `<span>Solicitante: <strong>${escHTML(r.solicitante)}</strong></span>` : ''}
               ${parLine}
             </div>
-            ${r.descricao ? `<div style="font-size:.76rem;color:#6680a0;margin-top:2px">${r.descricao}</div>` : ''}
-            ${r.descTecnica ? `<div style="font-size:.76rem;color:#8898b8;margin-top:2px"><em>Téc.:</em> ${r.descTecnica}</div>` : ''}
+            ${r.descricao ? `<div style="font-size:.76rem;color:#6680a0;margin-top:2px">${escHTML(r.descricao)}</div>` : ''}
+            ${r.descTecnica ? `<div style="font-size:.76rem;color:#8898b8;margin-top:2px"><em>Téc.:</em> ${escHTML(r.descTecnica)}</div>` : ''}
             ${r.parcelas?.length ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
               ${[...r.parcelas].sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(p => {
                 const paga = App._parcelaPaga([p]);
                 return `<span style="font-size:.68rem;font-weight:600;padding:2px 9px;border-radius:100px;white-space:nowrap;
                   background:${paga?'#e9f9f1':'#f3edff'};color:${paga?'#059669':'#7c52d4'};border:1px solid ${paga?'#b7ecd4':'#e0d0fb'}"
-                  title="Parcela ${p.num}/${p.total} · ${fmtR(p.valor)}">${p.num}/${p.total} · ${fmt(p.date)}${paga ? ' ✓ paga' : ' pendente'}</span>`;
+                  title="Parcela ${escHTML(p.num)}/${escHTML(p.total)} · ${escHTML(fmtR(p.valor))}">${escHTML(p.num)}/${escHTML(p.total)} · ${escHTML(fmt(p.date))}${paga ? ' ✓ paga' : ' pendente'}</span>`;
               }).join('')}
             </div>` : ''}
           </div>`;
@@ -7952,9 +7952,9 @@ const App = {
     const r = (State.requests || {})[id]; if (!r) return;
     const fmt = v => v ? (() => { const [y,m,d]=v.substring(0,10).split('-'); return `${d}/${m}/${y}`; })() : '—';
     const fmtR = v => (v==null||v==='') ? '—' : 'R$ ' + (parseFloat(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-    const linha = (lbl, val) => `<div><span class="cdm-label">${lbl}</span><span class="cdm-val">${val}</span></div>`;
+    const linha = (lbl, val) => `<div><span class="cdm-label">${escHTML(lbl)}</span><span class="cdm-val">${val}</span></div>`;
     const parc = r.parcelas && r.parcelas.length
-      ? `<div style="margin-top:10px">${App._parcelaPaga(r.parcelas) ? '<span class="mov-tag-pago" title="Todas as parcelas já venceram">✓ PAGO</span>' : `<span class="mov-tag-parcelada">PARCELADA ${r.parcelas.length}×</span>`} de ${fmtR(r.parcelas[0]?.valor)}</div>` : '';
+      ? `<div style="margin-top:10px">${App._parcelaPaga(r.parcelas) ? '<span class="mov-tag-pago" title="Todas as parcelas já venceram">✓ PAGO</span>' : `<span class="mov-tag-parcelada">PARCELADA ${escHTML(r.parcelas.length)}×</span>`} de ${escHTML(fmtR(r.parcelas[0]?.valor))}</div>` : '';
     document.getElementById('sol-view-titulo').textContent = `Solicitação SL-${r.seq ?? '—'}`;
     document.getElementById('sol-view-body').innerHTML = `
       ${App._infoAutorizacao(r)}
@@ -7963,7 +7963,7 @@ const App = {
         ${linha('Unidade', r.unitName || '—')}
         ${linha('Grupo', r.groupName || '—')}
         ${linha('Subgrupo', r.subgrupo || '—')}
-        ${linha('Lote', `<span class="estoque-lote">${App._gerarLote(r)}</span>`)}
+        ${linha('Lote', `<span class="estoque-lote">${escHTML(App._gerarLote(r))}</span>`)}
         ${linha('Resumo', App.reqSummary(r))}
         ${linha('Solicitante', r.solicitante || '—')}
         ${linha('Fornecedor', r.fornecedor || '—')}
@@ -7972,13 +7972,13 @@ const App = {
         ${linha('Data compra', fmt(r.boughtAt))}
         ${linha('Quantidade', r.quantidade || '—')}
         ${linha('Valor unit.', fmtR(r.valor))}
-        ${linha('Valor total', `<span style="color:#1a7a4a;font-weight:700">${fmtR(r.valorTotal)}</span>`)}
+        ${linha('Valor total', `<span style="color:#1a7a4a;font-weight:700">${escHTML(fmtR(r.valorTotal))}</span>`)}
         ${r.compraCodigo ? linha('Compra', r.compraCodigo) : ''}
       </div>
       ${parc}
-      ${r.descricao ? `<div style="margin-top:10px;font-size:.8rem;color:#334155"><strong>Descrição:</strong> ${r.descricao}</div>` : ''}
-      ${r.descTecnica ? `<div style="margin-top:4px;font-size:.8rem;color:#334155"><strong>Téc.:</strong> ${r.descTecnica}</div>` : ''}
-      ${r.obs ? `<div style="margin-top:4px;font-size:.8rem;color:#6680a0"><strong>Obs:</strong> ${r.obs}</div>` : ''}`;
+      ${r.descricao ? `<div style="margin-top:10px;font-size:.8rem;color:#334155"><strong>Descrição:</strong> ${escHTML(r.descricao)}</div>` : ''}
+      ${r.descTecnica ? `<div style="margin-top:4px;font-size:.8rem;color:#334155"><strong>Téc.:</strong> ${escHTML(r.descTecnica)}</div>` : ''}
+      ${r.obs ? `<div style="margin-top:4px;font-size:.8rem;color:#6680a0"><strong>Obs:</strong> ${escHTML(r.obs)}</div>` : ''}`;
     document.getElementById('sol-view-modal').classList.remove('hidden');
   },
 
@@ -8009,10 +8009,10 @@ const App = {
     // popula selects reutilizando dados do estoque
     const gSel = document.getElementById('parc-grupo');
     if (gSel) gSel.innerHTML = '<option value="">— Selecione —</option>' +
-      Object.values(State.groups || {}).map(g => `<option value="${g}">${g}</option>`).join('');
+      Object.values(State.groups || {}).map(g => `<option value="${escHTML(g)}">${escHTML(g)}</option>`).join('');
     const fSel = document.getElementById('parc-fornecedor');
     if (fSel) fSel.innerHTML = '<option value="">— Selecione —</option>' +
-      Object.values(State.suppliers || {}).map(s => `<option value="${s}">${s}</option>`).join('');
+      Object.values(State.suppliers || {}).map(s => `<option value="${escHTML(s)}">${escHTML(s)}</option>`).join('');
     ['parc-subgrupo'].forEach(id => { const e=document.getElementById(id); if(e) e.innerHTML='<option value="">— Selecione —</option>'; });
     ['parc-produto','parc-qtd','parc-valor','parc-n'].forEach(id => { const e=document.getElementById(id); if(e) e.value=''; });
     const hoje = new Date().toISOString().substring(0,10);
@@ -8031,7 +8031,7 @@ const App = {
     const gid = Object.keys(State.groups || {}).find(k => (State.groups[k] || '').toLowerCase() === norm);
     const subgrupos = (gid && State.subgroups?.[gid]) ? [...State.subgroups[gid]] : [];
     subSel.innerHTML = '<option value="">— Selecione —</option>' +
-      [...new Set(subgrupos.filter(Boolean))].map(v => `<option value="${v}">${v}</option>`).join('');
+      [...new Set(subgrupos.filter(Boolean))].map(v => `<option value="${escHTML(v)}">${escHTML(v)}</option>`).join('');
   },
 
   calcParcResumo() {
@@ -8041,7 +8041,7 @@ const App = {
     const fmtR = v => 'R$ ' + v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
     if (valor > 0 && n >= 2) {
       res.style.display = '';
-      res.innerHTML = `<div class="compra-resumo-line">${n}× de <strong style="color:#7c52d4">${fmtR(valor/n)}</strong> · Total ${fmtR(valor)}</div>`;
+      res.innerHTML = `<div class="compra-resumo-line">${escHTML(n)}× de <strong style="color:#7c52d4">${escHTML(fmtR(valor/n))}</strong> · Total ${escHTML(fmtR(valor))}</div>`;
     } else {
       res.style.display = 'none';
     }
@@ -8091,12 +8091,12 @@ const App = {
     wrap.innerHTML='';
     Object.entries(State.suppliers||{}).forEach(([id,name]) => {
       const el=document.createElement('div'); el.className='settings-item';
-      el.innerHTML=`<span class="settings-item-name">🏢 ${name}</span>
+      el.innerHTML=`<span class="settings-item-name">🏢 ${escHTML(name)}</span>
         <div class="settings-item-actions">
-          <button class="btn-icon-sm edit" onclick="App.openEditModal('Renomear Fornecedor','${name.replace(/'/g,"\'")}',v=>DB.set('suppliers/${id}',v))">
+          <button class="btn-icon-sm edit" onclick="App.openEditModal('Renomear Fornecedor','${escJSAttr(name.replace(/'/g,"\'"))}',v=>DB.set('suppliers/${escJSAttr(id)}',v))">
             <svg viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" stroke-width="2"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2"/></svg>
           </button>
-          <button class="btn-icon-sm" onclick="App.removeItem('suppliers','${id}')">
+          <button class="btn-icon-sm" onclick="App.removeItem('suppliers','${escJSAttr(id)}')">
             <svg viewBox="0 0 24 24" fill="none"><polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" stroke="currentColor" stroke-width="2"/></svg>
           </button>
         </div>`;
@@ -8144,15 +8144,15 @@ const App = {
     const wrap=document.getElementById('list-groups-admin'); wrap.innerHTML='';
     Object.entries(State.groups||{}).forEach(([id,name]) => {
       const el=document.createElement('div'); el.className='settings-item cfg-grp-item'; el.dataset.gid=id;
-      el.innerHTML=`<span class="settings-item-name cfg-grp-click" onclick="App.openGroupEdit('${id}')" title="Editar sub-opções e subgrupos">${name}</span>
+      el.innerHTML=`<span class="settings-item-name cfg-grp-click" onclick="App.openGroupEdit('${escJSAttr(id)}')" title="Editar sub-opções e subgrupos">${escHTML(name)}</span>
         <div class="settings-item-actions">
           <label class="grp-internal-toggle" title="Interno: só aparece na Nova Solicitação do admin, não para as unidades">
-            <input type="checkbox" ${App._isGroupInternal(id)?'checked':''} onchange="App.toggleGroupInternal('${id}',this.checked)"/> interno
+            <input type="checkbox" ${App._isGroupInternal(id)?'checked':''} onchange="App.toggleGroupInternal('${escJSAttr(id)}',this.checked)"/> interno
           </label>
-          <button class="btn-icon-sm edit" onclick="App.openEditModal('Renomear Grupo','${name}',v=>DB.set('groups/${id}',v))">
+          <button class="btn-icon-sm edit" onclick="App.openEditModal('Renomear Grupo','${escJSAttr(name)}',v=>DB.set('groups/${escJSAttr(id)}',v))">
             <svg viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" stroke-width="2"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2"/></svg>
           </button>
-          <button class="btn-icon-sm" onclick="App.removeItem('groups','${id}')">
+          <button class="btn-icon-sm" onclick="App.removeItem('groups','${escJSAttr(id)}')">
             <svg viewBox="0 0 24 24" fill="none"><polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2" stroke="currentColor" stroke-width="2"/></svg>
           </button>
         </div>`;
@@ -8204,12 +8204,12 @@ const App = {
     if (!items.length) { wrap.innerHTML='<p style="color:var(--gray-500);font-size:.82rem;padding:8px">Nenhuma sub-opção cadastrada.</p>'; return; }
     items.forEach((item,idx) => {
       const el=document.createElement('div'); el.className='settings-item';
-      el.innerHTML=`<span class="settings-item-name">${item}</span>
+      el.innerHTML=`<span class="settings-item-name">${escHTML(item)}</span>
         <div class="settings-item-actions">
-          <button class="btn-icon-sm edit" onclick="App.openEditModal('Editar Sub-opção','${item.replace(/'/g,"\\'")}',v=>App.updateSubOpt('${gid}','${key}',${idx},v))">
+          <button class="btn-icon-sm edit" onclick="App.openEditModal('Editar Sub-opção','${escJSAttr(item.replace(/'/g,"\\'"))}',v=>App.updateSubOpt('${escJSAttr(gid)}','${escJSAttr(key)}',${escHTML(idx)},v))">
             <svg viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" stroke-width="2"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2"/></svg>
           </button>
-          <button class="btn-icon-sm" onclick="App.removeSubOpt('${gid}','${key}',${idx})">
+          <button class="btn-icon-sm" onclick="App.removeSubOpt('${escJSAttr(gid)}','${escJSAttr(key)}',${escHTML(idx)})">
             <svg viewBox="0 0 24 24" fill="none"><polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2" stroke="currentColor" stroke-width="2"/></svg>
           </button>
         </div>`;
@@ -8263,13 +8263,13 @@ const App = {
         hasAny=true;
         const el=document.createElement('div'); el.className='settings-item';
         el.innerHTML=`
-          <span class="settings-item-sub">${gname} ›</span>
-          <span class="settings-item-name">${sg}</span>
+          <span class="settings-item-sub">${escHTML(gname)} ›</span>
+          <span class="settings-item-name">${escHTML(sg)}</span>
           <div class="settings-item-actions">
-            <button class="btn-icon-sm edit" onclick="App.openEditModal('Editar Subgrupo','${sg.replace(/'/g,"\\'")}',v=>App.updateSubgroup('${gid}',${idx},v))">
+            <button class="btn-icon-sm edit" onclick="App.openEditModal('Editar Subgrupo','${escJSAttr(sg.replace(/'/g,"\\'"))}',v=>App.updateSubgroup('${escJSAttr(gid)}',${escHTML(idx)},v))">
               <svg viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" stroke-width="2"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2"/></svg>
             </button>
-            <button class="btn-icon-sm" onclick="App.removeSubgroup('${gid}',${idx})">
+            <button class="btn-icon-sm" onclick="App.removeSubgroup('${escJSAttr(gid)}',${escHTML(idx)})">
               <svg viewBox="0 0 24 24" fill="none"><polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2" stroke="currentColor" stroke-width="2"/></svg>
             </button>
           </div>`;
@@ -8369,7 +8369,7 @@ const App = {
     if (grupoSel) {
       const cur = grupoSel.value;
       grupoSel.innerHTML = '<option value="">Todos os grupos</option>' +
-        Object.values(State.groups || {}).map(g => `<option value="${g}">${g}</option>`).join('');
+        Object.values(State.groups || {}).map(g => `<option value="${escHTML(g)}">${escHTML(g)}</option>`).join('');
       grupoSel.value = cur;
     }
 
@@ -8387,7 +8387,7 @@ const App = {
         Object.values(State.subgroups || {}).forEach(arr => (arr || []).forEach(sg => set.add(sg)));
         listaSub = [...set].sort();
       }
-      subSel.innerHTML = '<option value="">Todos</option>' + listaSub.map(sg => `<option value="${sg}">${sg}</option>`).join('');
+      subSel.innerHTML = '<option value="">Todos</option>' + listaSub.map(sg => `<option value="${escHTML(sg)}">${escHTML(sg)}</option>`).join('');
       subSel.value = listaSub.includes(cur) ? cur : '';
     }
 
@@ -8424,18 +8424,18 @@ const App = {
       const itemReq = item.reqId ? (State.requests || {})[item.reqId] : null;
       const nParc = (itemReq && itemReq.parcelas && itemReq.parcelas.length) || (item.parcelas && item.parcelas.length) || 0;
       const parcTag = nParc
-        ? ` <span class="mov-tag-parcelada" title="Compra parcelada em ${nParc}×">PARCELADA ${nParc}×</span>` : '';
+        ? ` <span class="mov-tag-parcelada" title="Compra parcelada em ${escHTML(nParc)}×">PARCELADA ${escHTML(nParc)}×</span>` : '';
       const ehBrinde = App._isBrindeEstoque(item);
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><span class="estoque-lote${ehBrinde ? ' lote-brinde' : ''}"${ehBrinde ? ' title="Brinde: veio junto na compra do lote de mesmo número"' : ''}>${App._loteDisplay(item)}</span></td>
-        <td style="font-weight:600">${item.produto || '—'}${zeradoTag}${parcTag}</td>
-        <td>${item.grupo || '—'}</td>
-        <td>${item.subgrupo || '—'}</td>
-        <td ${qtdCls}>${qtd}</td>
+        <td><span class="estoque-lote${ehBrinde ? ' lote-brinde' : ''}"${ehBrinde ? ' title="Brinde: veio junto na compra do lote de mesmo número"' : ''}>${escHTML(App._loteDisplay(item))}</span></td>
+        <td style="font-weight:600">${escHTML(item.produto || '—')}${zeradoTag}${parcTag}</td>
+        <td>${escHTML(item.grupo || '—')}</td>
+        <td>${escHTML(item.subgrupo || '—')}</td>
+        <td ${qtdCls}>${escHTML(qtd)}</td>
         <td style="white-space:nowrap">
-          <button class="btn-action" onclick="App.editEstoqueItem('${id}')" style="margin-right:6px">Editar</button>
-          <button class="btn-delete" onclick="App.deleteEstoqueItem('${id}')">Remover</button>
+          <button class="btn-action" onclick="App.editEstoqueItem('${escJSAttr(id)}')" style="margin-right:6px">Editar</button>
+          <button class="btn-delete" onclick="App.deleteEstoqueItem('${escJSAttr(id)}')">Remover</button>
         </td>`;
       tbody.appendChild(tr);
     });
@@ -8526,7 +8526,7 @@ const App = {
   _tagParcelada(x) {
     const r = App._movReq(x);
     if (!r || !r.parcelas || !r.parcelas.length) return '';
-    return `<span class="mov-tag-parcelada" title="Compra parcelada em ${r.parcelas.length}×">PARCELADA ${r.parcelas.length}×</span>`;
+    return `<span class="mov-tag-parcelada" title="Compra parcelada em ${escHTML(r.parcelas.length)}×">PARCELADA ${escHTML(r.parcelas.length)}×</span>`;
   },
 
   // Aplica termo de busca a uma lista de movimentos
@@ -8585,12 +8585,12 @@ const App = {
     listEl.innerHTML = rows.map(x => {
       const parc = App._tagParcelada(x);
       return `
-      <div class="emc-item" onclick="App.openMovDetail('${tipo}', ${x._idx})">
+      <div class="emc-item" onclick="App.openMovDetail('${escJSAttr(tipo)}', ${escHTML(x._idx)})">
         <div class="emc-item-main">
-          <span class="emc-item-prod">${x.produto || '—'}${parc}</span>
-          <span class="emc-item-meta">${App._fmtDate(x.data)} · ${isEnt ? ((x.estoqueId&&(State.estoque||{})[x.estoqueId])?App._loteDisplay((State.estoque||{})[x.estoqueId]):(x.lote||'—')) : (x.destino||'—')}</span>
+          <span class="emc-item-prod">${escHTML(x.produto || '—')}${parc}</span>
+          <span class="emc-item-meta">${escHTML(App._fmtDate(x.data))} · ${escHTML(isEnt ? ((x.estoqueId&&(State.estoque||{})[x.estoqueId])?App._loteDisplay((State.estoque||{})[x.estoqueId]):(x.lote||'—')) : (x.destino||'—'))}</span>
         </div>
-        <span class="emc-item-qtd" style="color:${isEnt?'#1db87a':'#e8830a'}">${isEnt?'+':'−'}${x.qtd} ${x.unidade||''}</span>
+        <span class="emc-item-qtd" style="color:${isEnt?'#1db87a':'#e8830a'}">${isEnt?'+':'−'}${escHTML(x.qtd)} ${escHTML(x.unidade||'')}</span>
       </div>`;
     }).join('');
     return all.length;
@@ -8636,12 +8636,12 @@ const App = {
       tbody.innerHTML = `<tr><td colspan="${isEnt ? 8 : 7}" style="text-align:center;color:#8898b8;padding:20px">${App.movHist.search ? 'Nada encontrado.' : 'Nenhuma movimentação.'}</td></tr>`;
     } else {
       tbody.innerHTML = pag.map(x => {
-        const acao = x.movId ? `<button class="btn-action" onclick="App.openMovDate('${x.movId}')">Data</button>` : '—';
-        const det  = `<button class="btn-action" onclick="App.openMovDetail('${tipo}', ${x._idx})" style="margin-right:6px">Ver</button>`;
+        const acao = x.movId ? `<button class="btn-action" onclick="App.openMovDate('${escJSAttr(x.movId)}')">Data</button>` : '—';
+        const det  = `<button class="btn-action" onclick="App.openMovDetail('${escJSAttr(tipo)}', ${escHTML(x._idx)})" style="margin-right:6px">Ver</button>`;
         const parc = App._tagParcelada(x);
         return isEnt
-          ? `<tr><td>${App._fmtDate(x.data)}</td><td><span class="estoque-lote">${(x.estoqueId&&(State.estoque||{})[x.estoqueId])?App._loteDisplay((State.estoque||{})[x.estoqueId]):(x.lote||'—')}</span></td><td style="font-weight:600">${x.produto||'—'}${parc}</td><td>${x.grupo||'—'}</td><td style="font-weight:700;color:#1db87a">+${x.qtd} ${x.unidade||''}</td><td>${x.saldo!=null?x.saldo:'—'}</td><td style="font-size:.8rem;color:#6680a0">${x.origem||'—'}</td><td style="white-space:nowrap">${det}${acao}</td></tr>`
-          : `<tr><td>${App._fmtDate(x.data)}</td><td style="font-weight:600">${x.produto||'—'}${parc}</td><td>${x.grupo||'—'}</td><td style="font-weight:700;color:#e8830a">−${x.qtd} ${x.unidade||''}</td><td><span class="estoque-destino">${x.destino||'—'}</span></td><td>${x.saldo!=null?x.saldo:'—'}</td><td style="white-space:nowrap">${det}${acao}</td></tr>`;
+          ? `<tr><td>${escHTML(App._fmtDate(x.data))}</td><td><span class="estoque-lote">${escHTML((x.estoqueId&&(State.estoque||{})[x.estoqueId])?App._loteDisplay((State.estoque||{})[x.estoqueId]):(x.lote||'—'))}</span></td><td style="font-weight:600">${escHTML(x.produto||'—')}${parc}</td><td>${escHTML(x.grupo||'—')}</td><td style="font-weight:700;color:#1db87a">+${escHTML(x.qtd)} ${escHTML(x.unidade||'')}</td><td>${escHTML(x.saldo!=null?x.saldo:'—')}</td><td style="font-size:.8rem;color:#6680a0">${escHTML(x.origem||'—')}</td><td style="white-space:nowrap">${det}${acao}</td></tr>`
+          : `<tr><td>${escHTML(App._fmtDate(x.data))}</td><td style="font-weight:600">${escHTML(x.produto||'—')}${parc}</td><td>${escHTML(x.grupo||'—')}</td><td style="font-weight:700;color:#e8830a">−${escHTML(x.qtd)} ${escHTML(x.unidade||'')}</td><td><span class="estoque-destino">${escHTML(x.destino||'—')}</span></td><td>${escHTML(x.saldo!=null?x.saldo:'—')}</td><td style="white-space:nowrap">${det}${acao}</td></tr>`;
       }).join('');
     }
 
@@ -8676,7 +8676,7 @@ const App = {
     // separados por uma linha divisória no meio.
     const bloco = (titulo, linhas) => `
       <div class="mov-detail-bloco">
-        <div class="mov-detail-sol-title">${titulo}</div>
+        <div class="mov-detail-sol-title">${escHTML(titulo)}</div>
         <div class="mov-detail-grid">${linhas}</div>
       </div>`;
 
@@ -8687,12 +8687,12 @@ const App = {
     let solHtml = '';
     if (r) {
       solHtml = bloco('Solicitação vinculada', `
-        <div><span>Solicitação</span><strong>${r.seq != null ? `<span class="req-seq-badge">SL-${r.seq}</span>` : '—'}</strong></div>
-        <div><span>Unidade</span><strong>${r.unitName || '—'}</strong></div>
-        <div><span>Status</span><strong>${r.status || '—'}</strong></div>
-        <div><span>Resumo</span><strong>${App.reqSummary(r)}</strong></div>
-        <div><span>Solicitado em</span><strong>${App._fmtDate(r.createdAt)}</strong></div>
-        <div><span>Enviado em</span><strong>${r.shippedAt ? App._fmtDate(r.shippedAt) : '—'}</strong></div>`);
+        <div><span>Solicitação</span><strong>${r.seq != null ? `<span class="req-seq-badge">SL-${escHTML(r.seq)}</span>` : '—'}</strong></div>
+        <div><span>Unidade</span><strong>${escHTML(r.unitName || '—')}</strong></div>
+        <div><span>Status</span><strong>${escHTML(r.status || '—')}</strong></div>
+        <div><span>Resumo</span><strong>${escHTML(App.reqSummary(r))}</strong></div>
+        <div><span>Solicitado em</span><strong>${escHTML(App._fmtDate(r.createdAt))}</strong></div>
+        <div><span>Enviado em</span><strong>${escHTML(r.shippedAt ? App._fmtDate(r.shippedAt) : '—')}</strong></div>`);
     }
 
     // Fonte do estoque (só saída) — de qual lote/compra o item saiu, p/ mapeamento
@@ -8701,9 +8701,9 @@ const App = {
       const f = App._movFonteEstoque(x);
       if (f.lote || f.compra || f.entradaData) {
         fonteHtml = bloco('Origem no estoque', `
-          <div><span>Lote</span><strong>${f.lote || '—'}</strong></div>
-          <div><span>Compra</span><strong>${f.compra || '—'}</strong></div>
-          <div><span>Entrada em</span><strong>${f.entradaData ? App._fmtDate(f.entradaData) : '—'}</strong></div>`);
+          <div><span>Lote</span><strong>${escHTML(f.lote || '—')}</strong></div>
+          <div><span>Compra</span><strong>${escHTML(f.compra || '—')}</strong></div>
+          <div><span>Entrada em</span><strong>${escHTML(f.entradaData ? App._fmtDate(f.entradaData) : '—')}</strong></div>`);
       }
     }
     // Histórico de Saídas deste mesmo lote — toda retirada já feita dele,
@@ -8720,22 +8720,22 @@ const App = {
         <div class="mov-detail-sol mov-hist-saidas">
           <div class="mov-detail-sol-title">
             Histórico de Saídas deste Lote
-            <span class="mov-hist-saidas-total">${saidasDoItem.length} saída${saidasDoItem.length === 1 ? '' : 's'} · −${totalSaiu} un.</span>
+            <span class="mov-hist-saidas-total">${escHTML(saidasDoItem.length)} saída${saidasDoItem.length === 1 ? '' : 's'} · −${escHTML(totalSaiu)} un.</span>
           </div>
           <div class="mov-hist-saidas-list">
             ${saidasDoItem.map(m => {
               const hora = App._fmtHora(m.data);
               const atual = m.mid && x.movId && m.mid === x.movId;
               const idxNoCache = App._idxNoCachePorMovId('saida', m.mid);
-              const onClick = (idxNoCache != null && !atual) ? ` onclick="App.openMovDetail('saida', ${idxNoCache})"` : '';
+              const onClick = (idxNoCache != null && !atual) ? ` onclick="App.openMovDetail('saida', ${escHTML(idxNoCache)})"` : '';
               return `<button type="button" class="mov-hist-saida-card${atual ? ' is-atual' : ''}"${onClick}${atual ? ' disabled' : ''} title="${atual ? 'Movimentação aberta agora' : 'Abrir o detalhe desta saída'}">
                 <span class="mov-hist-saida-topo">
-                  <span class="mov-hist-saida-data">${App._fmtDate(m.data)}${hora ? ' · ' + hora : ''}</span>
-                  <span class="mov-hist-saida-qtd">−${m.qtd} ${m.unidade || ''}</span>
+                  <span class="mov-hist-saida-data">${escHTML(App._fmtDate(m.data))}${escHTML(hora ? ' · ' + hora : '')}</span>
+                  <span class="mov-hist-saida-qtd">−${escHTML(m.qtd)} ${escHTML(m.unidade || '')}</span>
                 </span>
                 <span class="mov-hist-saida-base">
-                  <span class="mov-hist-saida-dest">${m.destino || '—'}</span>
-                  <span class="mov-hist-saida-saldo">restou ${m.saldo != null ? m.saldo : '—'}</span>
+                  <span class="mov-hist-saida-dest">${escHTML(m.destino || '—')}</span>
+                  <span class="mov-hist-saida-saldo">restou ${escHTML(m.saldo != null ? m.saldo : '—')}</span>
                 </span>
               </button>`;
             }).join('')}
@@ -8766,16 +8766,16 @@ const App = {
       <div class="audit-grid">
         <div class="audit-side">
           <span class="audit-side-tag ${isEnt ? 'mov-ent' : 'mov-sai'}">${isEnt ? 'ENTRADA' : 'SAÍDA'}</span>
-          <div class="mov-side-data">${App._fmtDate(x.data)}${horaMov ? ' · ' + horaMov : ''}</div>
-          <div class="audit-side-big">${isEnt ? '+' : '−'}${x.qtd} <small>${x.unidade || ''}</small></div>
+          <div class="mov-side-data">${escHTML(App._fmtDate(x.data))}${escHTML(horaMov ? ' · ' + horaMov : '')}</div>
+          <div class="audit-side-big">${isEnt ? '+' : '−'}${escHTML(x.qtd)} <small>${escHTML(x.unidade || '')}</small></div>
           <div class="audit-side-lbl">Produto</div>
-          <div class="audit-side-produto">${x.produto || '—'}</div>
+          <div class="audit-side-produto">${escHTML(x.produto || '—')}</div>
           <div class="audit-side-divider"></div>
-          <div class="audit-side-row"><span>Grupo</span><strong>${x.grupo || '—'}</strong></div>
-          <div class="audit-side-row"><span>Subgrupo</span><strong>${x.subgrupo || '—'}</strong></div>
-          <div class="audit-side-row"><span>Saldo após</span><strong>${x.saldo != null ? x.saldo : '—'}</strong></div>
-          <div class="audit-side-row"><span>${isEnt ? 'Lote' : 'Destino'}</span><strong>${loteOuDestino}</strong></div>
-          <div class="audit-side-row"><span>Origem</span><strong>${x.origem || '—'}</strong></div>
+          <div class="audit-side-row"><span>Grupo</span><strong>${escHTML(x.grupo || '—')}</strong></div>
+          <div class="audit-side-row"><span>Subgrupo</span><strong>${escHTML(x.subgrupo || '—')}</strong></div>
+          <div class="audit-side-row"><span>Saldo após</span><strong>${escHTML(x.saldo != null ? x.saldo : '—')}</strong></div>
+          <div class="audit-side-row"><span>${isEnt ? 'Lote' : 'Destino'}</span><strong>${escHTML(loteOuDestino)}</strong></div>
+          <div class="audit-side-row"><span>Origem</span><strong>${escHTML(x.origem || '—')}</strong></div>
         </div>
         <div class="audit-main">${mainHtml}</div>
       </div>`;
@@ -9052,7 +9052,7 @@ const App = {
     const sel = document.getElementById('estoque-grupo'); if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">— Selecione —</option>' +
-      Object.values(State.groups || {}).map(g => `<option value="${g}">${g}</option>`).join('');
+      Object.values(State.groups || {}).map(g => `<option value="${escHTML(g)}">${escHTML(g)}</option>`).join('');
     sel.value = cur;
   },
 
@@ -9075,7 +9075,7 @@ const App = {
     let subValores = isOutros ? [...subgrupos, ...subopts] : [...subgrupos];
     subValores = [...new Set(subValores.filter(Boolean))];
     subSel.innerHTML = '<option value="">— Selecione —</option>' +
-      subValores.map(v => `<option value="${v}">${v}</option>`).join('');
+      subValores.map(v => `<option value="${escHTML(v)}">${escHTML(v)}</option>`).join('');
 
     // Produto/Descrição: grupos com Sub-opções por Grupo cadastradas (Tinta/Pilha) →
     // seleção travada num select; "Outros" (ou grupo sem sub-opções) → texto livre.
@@ -9085,7 +9085,7 @@ const App = {
     if (prodInput && prodSelect) {
       if (!isOutros && subOptsUnicos.length) {
         prodSelect.innerHTML = '<option value="">— Selecione —</option>' +
-          subOptsUnicos.map(v => `<option value="${v}">${v}</option>`).join('');
+          subOptsUnicos.map(v => `<option value="${escHTML(v)}">${escHTML(v)}</option>`).join('');
         prodSelect.classList.remove('hidden');
         prodInput.classList.add('hidden');
         prodInput.value = '';
@@ -9096,7 +9096,7 @@ const App = {
       }
     }
     const dl = document.getElementById('estoque-produto-list');
-    if (dl) dl.innerHTML = subOptsUnicos.map(s => `<option value="${s}">`).join('');
+    if (dl) dl.innerHTML = subOptsUnicos.map(s => `<option value="${escHTML(s)}">`).join('');
   },
 
   /* ── Brinde (item extra sem custo, vinculado à Nova Compra) ─────── */
@@ -9109,7 +9109,7 @@ const App = {
     const sel = document.getElementById('estoque-brinde-grupo'); if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">— Selecione —</option>' +
-      Object.values(State.groups || {}).map(g => `<option value="${g}">${g}</option>`).join('');
+      Object.values(State.groups || {}).map(g => `<option value="${escHTML(g)}">${escHTML(g)}</option>`).join('');
     sel.value = cur;
   },
 
@@ -9122,7 +9122,7 @@ const App = {
     const subgrupos = (gid && State.subgroups?.[gid]) ? [...State.subgroups[gid]] : [];
     const cur = subSel.value;
     subSel.innerHTML = '<option value="">— Selecione —</option>' +
-      subgrupos.map(v => `<option value="${v}">${v}</option>`).join('');
+      subgrupos.map(v => `<option value="${escHTML(v)}">${escHTML(v)}</option>`).join('');
     subSel.value = cur;
   },
 
@@ -9130,14 +9130,14 @@ const App = {
     const sel = document.getElementById('estoque-fornecedor'); if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">— Selecione —</option>' +
-      Object.values(State.suppliers || {}).map(s => `<option value="${s}">${s}</option>`).join('');
+      Object.values(State.suppliers || {}).map(s => `<option value="${escHTML(s)}">${escHTML(s)}</option>`).join('');
     sel.value = cur;
   },
 
   _populateEstoqueUnidade() {
     const sel = document.getElementById('estoque-unidade-destino'); if (!sel) return;
     const cur = sel.value;
-    const opts = Object.entries(State.units || {}).map(([id, name]) => `<option value="${id}">${name}</option>`).join('');
+    const opts = Object.entries(State.units || {}).map(([id, name]) => `<option value="${escHTML(id)}">${escHTML(name)}</option>`).join('');
     sel.innerHTML = '<option value="">— Selecione —</option>' + opts +
       '<option value="__central__">Estoque Central (uso geral)</option>';
     sel.value = cur;
@@ -9708,16 +9708,16 @@ const App = {
         ? '<div class="estoque-modal-empty">Nenhum item em estoque para este grupo/subgrupo.</div>'
         : matches.map(([id, item]) => `
             <div class="estoque-modal-item ${parseFloat(item.quantidade)<=0?'eqd-zero':''}">
-              <span class="estoque-modal-prod">${item.produto}</span>
-              <span class="estoque-modal-sub">${item.subgrupo||item.grupo}</span>
-              <span class="estoque-modal-qtd ${parseFloat(item.quantidade)<=5?'qtd-baixo':''}">${item.quantidade} ${item.unidade||'un'}</span>
+              <span class="estoque-modal-prod">${escHTML(item.produto)}</span>
+              <span class="estoque-modal-sub">${escHTML(item.subgrupo||item.grupo)}</span>
+              <span class="estoque-modal-qtd ${parseFloat(item.quantidade)<=5?'qtd-baixo':''}">${escHTML(item.quantidade)} ${escHTML(item.unidade||'un')}</span>
             </div>`).join('');
     }
 
     if (selEl) {
       selEl.innerHTML = '<option value="">— Selecione o item —</option>' +
         matches.map(([id, item]) =>
-          `<option value="${id}" data-qtd="${item.quantidade}">${item.produto} (${item.quantidade} ${item.unidade||'un'})</option>`
+          `<option value="${escHTML(id)}" data-qtd="${escHTML(item.quantidade)}">${escHTML(item.produto)} (${escHTML(item.quantidade)} ${escHTML(item.unidade||'un')})</option>`
         ).join('');
       selEl.value = '';
     }
@@ -10176,21 +10176,21 @@ const App = {
     body.innerHTML = `
       <div class="logs-nav">
         <button class="logs-nav-btn" ${idx >= dias.length - 1 ? 'disabled' : ''} onclick="App.navLogsDia(1)" title="Dia anterior">‹</button>
-        <div class="logs-nav-dia">${App._labelDia(dia)} <span class="log-dia-count">${itens.length}</span></div>
+        <div class="logs-nav-dia">${escHTML(App._labelDia(dia))} <span class="log-dia-count">${escHTML(itens.length)}</span></div>
         <button class="logs-nav-btn" ${idx <= 0 ? 'disabled' : ''} onclick="App.navLogsDia(-1)" title="Dia seguinte">›</button>
       </div>
-      <div class="logs-nav-pos">${idx + 1} de ${dias.length} dia(s)</div>
+      <div class="logs-nav-pos">${escHTML(idx + 1)} de ${escHTML(dias.length)} dia(s)</div>
       <div class="logs-dia-lista">
         ${itens.map(l => {
           const quem = l.ator + (l.unitName ? ` (${l.unitName})` : (l.atorTipo === 'admin' ? ' (Admin)' : ''));
           const hora = l.ts && l.ts.length > 10 ? l.ts.substring(11, 16) : '';
-          return `<div class="logf-item logf-click" onclick="App.showActivityDetail('${l.id}')" title="Clique para o detalhamento completo">
-            <span class="logf-ico" title="${l.modulo || '—'}">${icones[l.modulo] || '•'}</span>
+          return `<div class="logf-item logf-click" onclick="App.showActivityDetail('${escJSAttr(l.id)}')" title="Clique para o detalhamento completo">
+            <span class="logf-ico" title="${escHTML(l.modulo || '—')}">${escHTML(icones[l.modulo] || '•')}</span>
             <div class="logf-body">
-              <div class="logf-title"><strong>${quem}</strong> — ${l.acao || '—'}</div>
-              ${l.detalhe ? `<div class="logf-sub">${l.detalhe}</div>` : ''}
+              <div class="logf-title"><strong>${escHTML(quem)}</strong> — ${escHTML(l.acao || '—')}</div>
+              ${l.detalhe ? `<div class="logf-sub">${escHTML(l.detalhe)}</div>` : ''}
             </div>
-            <span class="logf-hora">${hora}</span>
+            <span class="logf-hora">${escHTML(hora)}</span>
           </div>`;
         }).join('')}
       </div>`;
@@ -10208,7 +10208,7 @@ const App = {
       bar.style.display = 'none';
     } else {
       bar.style.cssText += ';background:#d94040;color:#fff;display:block';
-      bar.innerHTML = `⚠️ Erro de conexão com o Firebase: ${msg||'verifique as regras do banco e a conexão'}
+      bar.innerHTML = `⚠️ Erro de conexão com o Firebase: ${escHTML(msg||'verifique as regras do banco e a conexão')}
         <a href="https://console.firebase.google.com/project/lamicdadosti/database/lamicdadosti-default-rtdb/rules"
            target="_blank" style="color:#fff;margin-left:12px;text-decoration:underline">Abrir Regras →</a>`;
     }

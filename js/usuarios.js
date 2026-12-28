@@ -86,7 +86,7 @@ function cardUsuario(u){
   const uni = nomeUnidade(u.unidade) ? `<span class="sx-uchip">${ICO.uni}${esc(nomeUnidade(u.unidade))}</span>`
     : u.unidade ? '<span class="sx-uchip sx-uchip-av">unidade apagada</span>'
     : semUnidade(u) ? '<span class="sx-uchip sx-uchip-av">sem unidade</span>' : "";
-  const areas = GT.NIVEIS[u.perfil] ? GT.AREAS.filter(([k]) => podeU(u, k)).map(([k]) => `<span class="sx-uchip">${AREA_CURTA[k]}</span>`).join("") : "";
+  const areas = GT.NIVEIS[u.perfil] ? GT.AREAS.filter(([k]) => podeU(u, k)).map(([k]) => `<span class="sx-uchip">${escHTML(AREA_CURTA[k])}</span>`).join("") : "";
   return `<button type="button" class="sx-ucard n-${esc(u.perfil)}" data-uid="${esc(u.uid)}" data-ac="detalhe" aria-label="${esc(u.nome)}: ver acessos e ações">
     <span class="sx-uav n-${esc(u.perfil)}" aria-hidden="true">${esc(iniciais(u.nome))}</span>
     <span class="sx-utxt"><span class="sx-unome">${esc(u.nome)}${eu ? " <small>(você)</small>" : ""}</span><span class="sx-umail">${esc(u.email)}</span>
@@ -97,7 +97,7 @@ function pintarCards(){
   if(barra) barra.hidden = !lista.length;
   const conta = f => lista.filter(u => noFiltro(u, f)).length;
   const fl = $("#sxUsuariosFiltros");
-  if(fl) fl.innerHTML = FILTROS.filter(([f]) => f === "todos" || f === filtro || conta(f)).map(([f, nome]) => `<button type="button" data-filtro="${f}" aria-pressed="${f === filtro}">${esc(nome)} <span>${conta(f)}</span></button>`).join("");
+  if(fl) fl.innerHTML = FILTROS.filter(([f]) => f === "todos" || f === filtro || conta(f)).map(([f, nome]) => `<button type="button" data-filtro="${escHTML(f)}" aria-pressed="${f === filtro}">${esc(nome)} <span>${escHTML(conta(f))}</span></button>`).join("");
   const vis = lista.filter(u => noFiltro(u, filtro) && naBusca(u));
   el.innerHTML = vis.length ? vis.map(cardUsuario).join("") : `<p class="sx-uvazio">${lista.length ? "Nenhum usuário com essa busca ou filtro." : "Nenhum usuário cadastrado ainda."}</p>`;
 }
@@ -152,7 +152,7 @@ function pintarDetalhe(){
   $("#sxUsuarioCorpo").innerHTML = `<div class="sx-udados">
       <div class="sx-ucampo"><span>Nível</span>${nivel}</div>
       <div class="sx-ucampo"><span>Unidade dos pedidos</span>${selUnidade(u, a.unidade)}</div>
-      <div class="sx-ucampo"><span>Cadastro</span><b>${fmtData(u.criado_em)}</b></div>
+      <div class="sx-ucampo"><span>Cadastro</span><b>${escHTML(fmtData(u.criado_em))}</b></div>
       <div class="sx-ucampo"><span>Perfil</span><button type="button" class="sx-ulink" ${at} data-ac="perfil">Ver perfil e atividade</button></div>
     </div>
     <div class="sx-usec"><div class="sx-usec-cab"><h3>Acessos</h3>${a.acessos ? `<button type="button" class="sx-b2" ${at} data-ac="acessos" title="Liberar ou bloquear áreas e abas só para esta pessoa">${ICO.acessos}Liberar ou bloquear só para esta pessoa</button>` : ""}</div>
@@ -252,13 +252,13 @@ const quadroFixo = () => `<div class="sx-tbl"><table class="sx-perm"><tbody><tr 
 function tabelaPerms(){
   const el = $("#sxPerms"); if(!el) return;
   const pills = $("#sxPermsNiveis");
-  if(pills) pills.innerHTML = NIVEIS_PERM.concat("pessoas").map(n => `<button type="button" role="tab" data-nivel-sel="${n}" aria-selected="${n === nivelSel}">${n === "pessoas" ? "Por pessoa" : esc(GT.NIVEIS[n])}</button>`).join("");
+  if(pills) pills.innerHTML = NIVEIS_PERM.concat("pessoas").map(n => `<button type="button" role="tab" data-nivel-sel="${escHTML(n)}" aria-selected="${n === nivelSel}">${n === "pessoas" ? "Por pessoa" : esc(GT.NIVEIS[n])}</button>`).join("");
   $("#sxPermsPad").hidden = nivelSel === "pessoas";
   if(nivelSel === "pessoas"){ tabelaPessoas(); return; }
   const n = nivelSel, v = f => GT.permNivel(n, f);
   // Travada (área ou módulo desligado) aparece desligada: é o que vale de fato.
   // O valor gravado volta a aparecer quando destrava.
-  const cx = (f, travado, aria) => chave(`data-nivel="${n}" data-func="${esc(f)}"`, !travado && v(f), travado, aria + " · " + GT.NIVEIS[n]);
+  const cx = (f, travado, aria) => chave(`data-nivel="${escHTML(n)}" data-func="${esc(f)}"`, !travado && v(f), travado, aria + " · " + GT.NIVEIS[n]);
   const sis = v("area_sistema");
   const areas = `<div class="sx-tbl"><table class="sx-perm"><thead><tr><th>Áreas de acesso</th><th>Liberado</th></tr></thead><tbody>${GT.AREAS.map(([k, nome, exp]) => `<tr class="sx-mod"><td>${esc(nome)}<span class="sx-sub">${esc(exp)}</span></td><td>${cx(k, false, nome)}</td></tr>`).join("")}<tr><td colspan="2"><span class="sx-sub">Com as duas, a pessoa escolhe ao entrar; com uma só, entra direto nela. Sem a Área do Sistema, nada abaixo vale.</span></td></tr></tbody></table></div>`;
   const painel = `<div class="sx-tbl"><table class="sx-perm"><thead><tr><th>Painel geral</th><th>Liberado</th></tr></thead><tbody>${funcoesPainel().map(([k,nome,g,exp]) => `<tr><td><b>${esc(nome)}</b><span class="sx-sub">${esc(g)} · ${esc(exp)}</span></td><td>${cx(k, !sis, nome)}</td></tr>`).join("")}</tbody></table></div>`;
@@ -346,7 +346,7 @@ GT.montarUsuarios = () => {
     const podeCriar = GT.pode("usuarios_criar");
     $("#sxNovoBox").hidden = !podeCriar;
     if(podeCriar){
-      $("#sxNovoNivel").innerHTML = niveisQuePosso().map(v => `<option value="${v}"${v === "unidade" ? " selected" : ""}>${GT.NIVEIS[v]}</option>`).join("");
+      $("#sxNovoNivel").innerHTML = niveisQuePosso().map(v => `<option value="${escHTML(v)}"${v === "unidade" ? " selected" : ""}>${escHTML(GT.NIVEIS[v])}</option>`).join("");
       const f = $("#sxNovo"), msg = $("#sxNovoMsg");
       // Unidade aparece quando o nível escolhido tem a Área de Solicitações; é
       // obrigatória quando essa é a única área do nível (senão a pessoa não entra em nada)
