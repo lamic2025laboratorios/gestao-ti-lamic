@@ -298,6 +298,7 @@
   background: rgba(6, 13, 26, .82); backdrop-filter: blur(3px);
 }
 .login-loading-box { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.login-loading-logo { display: block; width: 170px; height: auto; margin-bottom: 6px; }
 .login-spinner {
   width: 46px; height: 46px; border-radius: 50%;
   border: 3px solid rgba(255,255,255,.18);

@@ -23,6 +23,7 @@
         'background:linear-gradient(135deg,#0b1f3d 0%,#14315c 55%,#1d4478 100%);}' +
       '#' + ID + '.on{display:flex;}' +
       '#' + ID + ' .tic-c-box{display:flex;flex-direction:column;align-items:center;gap:16px;}' +
+      '#' + ID + ' .tic-c-logo{display:block;width:170px;height:auto;margin-bottom:6px;}' +
       '#' + ID + ' .tic-c-spin{width:46px;height:46px;border-radius:50%;border:3px solid rgba(255,255,255,.18);' +
         'border-top-color:#4a90d9;animation:ticCGira .7s linear infinite;}' +
       '#' + ID + ' .tic-c-txt{font:600 .9rem Inter,system-ui,sans-serif;color:#e6eefb;letter-spacing:.02em;}' +
@@ -32,7 +33,9 @@
 
     box = document.createElement('div');
     box.id = ID;
-    box.innerHTML = '<div class="tic-c-box"><div class="tic-c-spin"></div><div class="tic-c-txt"></div></div>';
+    box.innerHTML = '<div class="tic-c-box">' +
+      '<img class="tic-c-logo" src="img/LAMIC%20BRANCA.png" alt="LAMIC" width="170" height="64" onerror="this.style.display=\'none\'">' +
+      '<div class="tic-c-spin"></div><div class="tic-c-txt"></div></div>';
     document.body.appendChild(box);
     return box;
   }
