@@ -57,10 +57,10 @@ function _gpCampo(rotulo, valor, email) {
     if (!valor || !String(valor).trim()) return '';
     // E-mail: só quebra a linha antes do @ (o <wbr> não entra no texto copiado)
     const txt = email ? _gpEsc(valor).replace(/@/g, "<wbr>@") : _gpEsc(valor);
-    return `<div class="gp-campo"><strong class="no-select">${rotulo}:</strong><span class="acc-val">${txt}</span></div>`;
+    return `<div class="gp-campo"><strong class="no-select">${escHTML(rotulo)}:</strong><span class="acc-val">${txt}</span></div>`;
 }
 function _gpTagSel(ativo, rotulo) {
-    return `<span class="gp-sel-tag ${ativo ? 'on' : 'off'}"><i class="ph ${ativo ? 'ph-check-circle' : 'ph-x-circle'}"></i> ${ativo ? 'COM' : 'SEM'} ${rotulo}</span>`;
+    return `<span class="gp-sel-tag ${ativo ? 'on' : 'off'}"><i class="ph ${ativo ? 'ph-check-circle' : 'ph-x-circle'}"></i> ${ativo ? 'COM' : 'SEM'} ${escHTML(rotulo)}</span>`;
 }
 function _gpCelResp(a) {
     return `<strong class="gp-acc-resp">${_gpEsc(a.setor || '—')}</strong>${a.funcao ? `<div class="acc-funcao-badge">${_gpEsc(a.funcao)}</div>` : ''}`;
@@ -302,7 +302,7 @@ function _gpCfgLista(soSites) {
             { key: 'nome', rotulo: soSites ? 'Nome do site' : 'Nome do grupo', sort: g => g.nome || '',
               render: g => `<span class="gp-nome-cel" style="--gp-cor:${_gpEsc(_gpCor(g))}"><span class="gp-dot"></span><button type="button" class="gp-nome-link" data-gp-abrir="${_gpEsc(g.id)}">${_gpEsc(g.nome || '(sem nome)')}</button></span>` },
             { key: 'admin', rotulo: 'E-mail do administrador', sort: g => g.emailAdmin || '', render: g => g.emailAdmin ? `<span class="gp-mono">${_gpEsc(g.emailAdmin)}</span>` : '<span class="gp-nada">—</span>' },
-            { key: 'n', rotulo: 'Acessos', cls: 'gp-col-num', sort: g => g._n, render: g => `<span class="gp-num">${g._n}</span>` },
+            { key: 'n', rotulo: 'Acessos', cls: 'gp-col-num', sort: g => g._n, render: g => `<span class="gp-num">${escHTML(g._n)}</span>` },
             { key: 'desc', rotulo: 'Descrição', cls: 'gp-col-desc', render: g => g.descricao ? `<span class="gp-desc-cel">${_gpEsc(g.descricao)}</span>` : '<span class="gp-nada">—</span>' },
             { key: '_ir', rotulo: '', cls: 'gp-col-ir', render: () => '<i class="ph ph-caret-right"></i>' }
         ],
@@ -376,7 +376,7 @@ function _gpRenderDetalhe() {
         ['ph-shield-check', n(a => a.twoFA),         'com 2FA'],
         ['ph-signature',    n(a => a.assinatura),    'com assinatura'],
         ['ph-link',         n(_gpTemDrive),          'com link do Drive']
-    ].map(([ico, v, t]) => `<div class="gp-resumo-item"><i class="ph ${ico}"></i><b>${v}</b> ${t}</div>`).join('');
+    ].map(([ico, v, t]) => `<div class="gp-resumo-item"><i class="ph ${escHTML(ico)}"></i><b>${escHTML(v)}</b> ${escHTML(t)}</div>`).join('');
     // "Outros" guarda os acessos sem grupo: não pode ser excluído
     document.getElementById('gp-det-excluir').classList.toggle('hidden', _gpEhOutros(g));
     _gpTabela('gp-tab-acessos');
@@ -465,7 +465,7 @@ function gpExcluirAcessos(ids) {
         id: 'gp-excluir-modal',
         titulo: um ? 'Excluir acesso' : 'Excluir acessos',
         sub: 'Essa ação não pode ser desfeita.',
-        pergunta: `Tem certeza que deseja excluir <b>${n} acesso${um ? '' : 's'}</b> selecionado${um ? '' : 's'}?`,
+        pergunta: `Tem certeza que deseja excluir <b>${escHTML(n)} acesso${um ? '' : 's'}</b> selecionado${um ? '' : 's'}?`,
         nota: um ? 'O acesso é apagado de vez, junto com os e-mails e as senhas dele.'
                  : 'Eles são apagados de vez, junto com os e-mails e as senhas.',
         aoConfirmar: () => {
@@ -505,13 +505,13 @@ function _gpRenderFiltros(id) {
     const chips = st.filtros.map((f, i) => {
         const def = cfg.filtros.find(x => x.key === f.campo); if (!def) return '';
         const ctl = def.opcoes
-            ? `<select data-gp-fi="${i}" aria-label="${_gpEsc(def.rotulo)}">${['', ...Object.keys(def.opcoes)].map(k =>
+            ? `<select data-gp-fi="${escHTML(i)}" aria-label="${_gpEsc(def.rotulo)}">${['', ...Object.keys(def.opcoes)].map(k =>
                   `<option value="${_gpEsc(k)}"${k === f.valor ? ' selected' : ''}>${k ? _gpEsc(def.opcoes[k]) : 'Qualquer'}</option>`).join('')}</select>`
-            : `<input type="text" data-gp-fi="${i}" value="${_gpEsc(f.valor)}" placeholder="contém..." aria-label="${_gpEsc(def.rotulo)}">`;
-        return `<span class="gp-fchip"><b>${_gpEsc(def.rotulo)}:</b>${ctl}<button type="button" class="gp-fchip-x" data-gp-fx="${i}" aria-label="Remover filtro ${_gpEsc(def.rotulo)}"><i class="ph ph-x"></i></button></span>`;
+            : `<input type="text" data-gp-fi="${escHTML(i)}" value="${_gpEsc(f.valor)}" placeholder="contém..." aria-label="${_gpEsc(def.rotulo)}">`;
+        return `<span class="gp-fchip"><b>${_gpEsc(def.rotulo)}:</b>${ctl}<button type="button" class="gp-fchip-x" data-gp-fx="${escHTML(i)}" aria-label="Remover filtro ${_gpEsc(def.rotulo)}"><i class="ph ph-x"></i></button></span>`;
     }).join('');
     const add = livres.length
-        ? `<span class="gp-fadd-wrap"><button type="button" class="gp-fadd" data-gp-fadd aria-expanded="${st.menu}"><i class="ph ph-plus"></i> Adicionar um filtro</button>${
+        ? `<span class="gp-fadd-wrap"><button type="button" class="gp-fadd" data-gp-fadd aria-expanded="${escHTML(st.menu)}"><i class="ph ph-plus"></i> Adicionar um filtro</button>${
             st.menu ? `<div class="gp-fmenu">${livres.map(f => `<button type="button" data-gp-fnovo="${_gpEsc(f.key)}">${_gpEsc(f.rotulo)}</button>`).join('')}</div>` : ''}</span>`
         : '';
     const limpar = st.filtros.length ? '<button type="button" class="gp-flimpar" data-gp-flimpar>Limpar filtros</button>' : '';
@@ -585,37 +585,37 @@ function _gpRenderCorpo(id) {
     if (cfg.aoContar) cfg.aoContar(total, cfg.linhas.length, filtrando);
 
     const th = cfg.colunas.map(c => {
-        if (!c.sort) return `<th class="${c.cls || ''}">${_gpEsc(c.rotulo)}</th>`;
+        if (!c.sort) return `<th class="${escHTML(c.cls || '')}">${_gpEsc(c.rotulo)}</th>`;
         const ativo = st.sort && st.sort.key === c.key;
         const seta = ativo ? (st.sort.dir === 'asc' ? 'ph-arrow-up' : 'ph-arrow-down') : 'ph-arrows-down-up';
-        return `<th class="${c.cls || ''}" aria-sort="${ativo ? (st.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="gp-th-sort${ativo ? ' on' : ''}" data-gp-sort="${c.key}">${_gpEsc(c.rotulo)} <i class="ph ${seta}"></i></button></th>`;
+        return `<th class="${escHTML(c.cls || '')}" aria-sort="${ativo ? (st.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="gp-th-sort${ativo ? ' on' : ''}" data-gp-sort="${escHTML(c.key)}">${_gpEsc(c.rotulo)} <i class="ph ${seta}"></i></button></th>`;
     }).join('');
 
     const nCols = cfg.colunas.length + (comSel ? 1 : 0);
     const corpo = pagina.length
         ? pagina.map(l => `<tr data-gp-row="${_gpEsc(l._id)}" class="${cfg.aoClicar ? 'gp-clicavel' : ''}${st.sel.has(l._id) ? ' gp-sel' : ''}">${
               comSel ? `<td class="gp-col-chk"><input type="checkbox" class="gp-chk" data-gp-chk="${_gpEsc(l._id)}"${st.sel.has(l._id) ? ' checked' : ''} aria-label="Selecionar"></td>` : ''}${
-              cfg.colunas.map(c => `<td class="${c.cls || ''}">${c.render(l)}</td>`).join('')}</tr>`).join('')
-        : `<tr class="gp-vazio-tr"><td colspan="${nCols}"><div class="gp-vazio"><i class="ph ${filtrando ? 'ph-magnifying-glass' : (cfg.vazioIcone || 'ph-tray')}"></i><span>${
+              cfg.colunas.map(c => `<td class="${escHTML(c.cls || '')}">${c.render(l)}</td>`).join('')}</tr>`).join('')
+        : `<tr class="gp-vazio-tr"><td colspan="${escHTML(nCols)}"><div class="gp-vazio"><i class="ph ${escHTML(filtrando ? 'ph-magnifying-glass' : (cfg.vazioIcone || 'ph-tray'))}"></i><span>${
               filtrando ? 'Nada encontrado com esses filtros.' : _gpEsc(cfg.vazio || 'Nada por aqui ainda.')}</span></div></td></tr>`;
 
     const nSel = st.sel.size;
     const massa = comSel && nSel
-        ? `<div class="gp-massa"><span><b>${nSel}</b> selecionado${nSel > 1 ? 's' : ''}</span>${
-              cfg.massa.map((m, i) => `<button type="button" class="gp-massa-btn${m.perigo ? ' danger' : ''}" data-gp-massa="${i}"><i class="ph ${m.icone}"></i> ${_gpEsc(m.rotulo)}</button>`).join('')
+        ? `<div class="gp-massa"><span><b>${escHTML(nSel)}</b> selecionado${nSel > 1 ? 's' : ''}</span>${
+              cfg.massa.map((m, i) => `<button type="button" class="gp-massa-btn${m.perigo ? ' danger' : ''}" data-gp-massa="${escHTML(i)}"><i class="ph ${escHTML(m.icone)}"></i> ${_gpEsc(m.rotulo)}</button>`).join('')
           }<button type="button" class="gp-massa-x" data-gp-massa-limpar>Desmarcar</button></div>`
         : '';
 
     const pag = `<div class="gp-pag">
         <label class="gp-pag-por">Linhas por página
-            <select data-gp-por>${[10, 20, 50, 100].map(n => `<option value="${n}"${n === st.porPagina ? ' selected' : ''}>${n}</option>`).join('')}</select>
+            <select data-gp-por>${[10, 20, 50, 100].map(n => `<option value="${escHTML(n)}"${n === st.porPagina ? ' selected' : ''}>${escHTML(n)}</option>`).join('')}</select>
         </label>
-        <span class="gp-pag-info">${total ? `${ini + 1}–${Math.min(ini + st.porPagina, total)} de ${total}` : '0 de 0'}</span>
-        <span class="gp-pag-pg">Página ${st.pagina} de ${paginas}</span>
+        <span class="gp-pag-info">${escHTML(total ? `${ini + 1}–${Math.min(ini + st.porPagina, total)} de ${total}` : '0 de 0')}</span>
+        <span class="gp-pag-pg">Página ${escHTML(st.pagina)} de ${escHTML(paginas)}</span>
         <div class="gp-pag-nav">
             <button type="button" data-gp-pg="1"${st.pagina <= 1 ? ' disabled' : ''} aria-label="Primeira página"><i class="ph ph-caret-line-left"></i></button>
             <button type="button" data-gp-pg="${st.pagina - 1}"${st.pagina <= 1 ? ' disabled' : ''} aria-label="Página anterior"><i class="ph ph-caret-left"></i></button>
-            <button type="button" data-gp-pg="${st.pagina + 1}"${st.pagina >= paginas ? ' disabled' : ''} aria-label="Próxima página"><i class="ph ph-caret-right"></i></button>
+            <button type="button" data-gp-pg="${escHTML(st.pagina + 1)}"${st.pagina >= paginas ? ' disabled' : ''} aria-label="Próxima página"><i class="ph ph-caret-right"></i></button>
         </div>
     </div>`;
 

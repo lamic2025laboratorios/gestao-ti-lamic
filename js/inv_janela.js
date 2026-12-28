@@ -59,10 +59,10 @@
         m.dataset.janEsc = 'x';   // Esc e clique fora = clicar no X (roda o fechar certo)
         const tid = id + '-titulo';
         const classes = ['modal-content', 'jan', TAMANHOS[o.tamanho] || '', o.classe || ''].filter(Boolean).join(' ');
-        m.innerHTML = '<div class="' + classes + '" role="dialog" aria-modal="true" aria-labelledby="' + tid + '">'
+        m.innerHTML = '<div class="' + escHTML(classes) + '" role="dialog" aria-modal="true" aria-labelledby="' + escHTML(tid) + '">'
             + invJanelaCab({ id: tid, titulo: o.titulo, sub: o.sub, extras: o.extras,
                              fechar: typeof o.fechar === 'string' ? o.fechar : '' })
-            + '<div class="jan-corpo' + (o.corpoClasse ? ' ' + o.corpoClasse : '') + '"></div>'
+            + '<div class="jan-corpo' + (escHTML(o.corpoClasse ? ' ' + o.corpoClasse : '')) + '"></div>'
             + (o.acoes ? '<div class="modal-actions">' + o.acoes + '</div>' : '')
             + '</div>';
         const corpo = m.querySelector('.jan-corpo');
