@@ -300,9 +300,13 @@
 
           <!-- Usuários -->
           <section class="sx-p" id="cfg-sec-usuarios" hidden>
-            <p class="sx-sub">Cada pessoa tem um <b>nível</b>: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (veem o que está liberado na aba Permissões) ou <b>Unidade</b> (quem pede ao TI). Por padrão, Unidade entra na <b>Área de Solicitações</b> e os outros níveis na <b>Área do Sistema</b>; o administrador muda isso em Permissões, por nível ou por pessoa. A coluna Unidade é para onde vão os pedidos de quem tem a Área de Solicitações. Quem se cadastra pela tela de login fica "Aguardando aprovação". O botão <b>Acessos</b> (só administrador) libera ou bloqueia áreas e abas para uma pessoa, acima do que o nível dela permite.</p>
+            <p class="sx-sub"><b>Clique num usuário</b> para ver todos os acessos dele e as ações: nível, unidade dos pedidos, redefinir senha, bloquear e apagar. Níveis: <b>Administrador</b> (pode tudo), <b>Supervisor</b> e <b>Técnico</b> (o que estiver liberado em Permissões) e <b>Unidade</b> (quem pede ao TI). Quem se cadastra pela tela de login fica "Aguardando aprovação".</p>
             <p class="sx-av" id="sxPendTxt"></p>
-            <div class="sx-tbl" id="sxUsuarios"></div>
+            <div class="sx-ubar" id="sxUsuariosBarra" hidden>
+              <input type="search" class="sx-inp sx-ubusca" id="sxUsuariosBusca" placeholder="Buscar por nome, e-mail ou unidade" aria-label="Buscar usuário" autocomplete="off">
+              <div class="sx-ufiltros" id="sxUsuariosFiltros" role="group" aria-label="Filtrar por nível"></div>
+            </div>
+            <div class="sx-ucards" id="sxUsuarios" aria-live="polite"></div>
             <div class="sx-box" id="sxNovoBox" hidden><h3>Cadastrar usuário</h3>
               <form id="sxNovo" class="sx-form" autocomplete="off">
                 <label>Nome completo <input name="nome" required></label>
@@ -348,6 +352,18 @@
               </div>
             </div>
           </section>
+
+          <!-- Pop-up do usuário (abre ao clicar no card em Usuários): acessos e ações. js/usuarios.js -->
+          <div class="sx-modal" id="sxUsuario" hidden>
+            <div class="sx-modal-card sx-umodal" role="dialog" aria-modal="true" aria-labelledby="sxUsuarioT">
+              <div class="modal-header-azul sx-modal-cab">
+                <div class="modal-header-azul-left"><span class="modal-header-azul-avatar sx-uav-cab" id="sxUsuarioAv" aria-hidden="true"></span><div><div class="modal-header-title" id="sxUsuarioT">Usuário</div><div class="modal-header-azul-sub" id="sxUsuarioSub"></div></div></div>
+                <button type="button" class="modal-close-btn" id="sxUsuarioX" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+              </div>
+              <div class="sx-modal-corpo" id="sxUsuarioCorpo"></div>
+              <div class="sx-umodal-pe" id="sxUsuarioPe"></div>
+            </div>
+          </div>
 
           <!-- Pop-up "Acessos" de uma pessoa (Usuários › Acessos, só administrador): js/usuarios.js -->
           <div class="sx-modal" id="sxAcessos" hidden>

@@ -501,7 +501,8 @@ const App = {
       if (popoverAberto) { document.querySelectorAll('.open').forEach(el => el.classList.remove('open')); return; }
 
       const antes = document.querySelector('.tab-panel.active')?.id;
-      if (document.querySelector('.modal-overlay:not(.hidden)')) return;
+      // Pop-up aberto (ou que acabou de fechar com este ESC, js/usuarios.js): o ESC é só dele
+      if (e.defaultPrevented || document.querySelector('.modal-overlay:not(.hidden), .sx-modal:not([hidden])')) return;
 
       // Sem pop-up nem guia aberta: volta para o Dashboard
       if (antes && antes !== 'tab-home-dashboard') App.voltarAoMenu();

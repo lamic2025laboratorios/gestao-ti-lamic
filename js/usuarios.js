@@ -6,8 +6,9 @@
      conta de outro administrador.
    - O que Técnico e Supervisor podem fazer vem da tabela de Permissões
      (GT.perms), que o administrador edita.
-   - Nível Unidade: é quem pede ao TI. A unidade dela é escolhida aqui (coluna
-     Unidade) e é para essa unidade que vão os pedidos da Área do Cliente.
+   - Nível Unidade: é quem pede ao TI. A unidade dela é escolhida aqui (no
+     pop-up do usuário, que abre ao clicar no card) e é para essa unidade que
+     vão os pedidos da Área de Solicitações.
    ══════════════════════════════════════════════════════════ */
 (function(){
 "use strict";
@@ -55,9 +56,54 @@ function selUnidade(u, podeEditar){
 }
 
 let lista = [];
+/* ---------- Lista em cards ----------
+   Cada usuário é um card (nome, e-mail, nível, unidade e áreas). Clicar abre
+   o pop-up do usuário (#sxUsuario): todos os acessos e as ações (nível,
+   unidade, Acessos, Redefinir senha, Bloquear, Apagar). A busca e o filtro só
+   mudam o que aparece na tela. */
+let filtro = "todos", busca = "", detalheUid = null, voltaFoco = null;
+const semAcento = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const iniciais = nome => { const p = String(nome || "").trim().split(/\s+/).filter(Boolean); return p.length ? (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase() : "?"; };
+// Pode f de fato? Nível + exceções da pessoa. Aguardando aprovação e Bloqueado não entram em nada.
+const podeU = (u, f) => u.perfil === "admin" || (!!GT.NIVEIS[u.perfil] && GT.podeComo(u.perfil, pessoaDe(u.uid), f));
+const semUnidade = u => u.perfil !== "admin" && temSolic(u) && !u.unidade;
+const FILTROS = [["todos","Todos"],["pendente","Aguardando aprovação"],["admin","Administrador"],["supervisor","Supervisor"],["tecnico","Técnico"],["unidade","Unidade"],["bloqueado","Bloqueado"],["semunidade","Sem unidade"]];
+const noFiltro = (u, f) => f === "todos" || (f === "semunidade" ? semUnidade(u) : u.perfil === f);
+const naBusca = u => !busca || semAcento([u.nome, u.email, nomeUnidade(u.unidade), GT.PERFIL_TXT[u.perfil]].join(" ")).includes(busca);
+const AREA_CURTA = {area_sistema:"Sistema", area_solicitacoes:"Solicitações"};
+const ICO = {
+  seta: '<svg class="sx-useta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  uni: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4"/></svg>',
+  senha: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L20 3M16 7l3 3M18 5l2 2"/></svg>',
+  bloq: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>',
+  desbloq: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.9-1"/></svg>',
+  apagar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
+  acessos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>'
+};
+function cardUsuario(u){
+  const eu = GT.sessao.uid === u.uid;
+  // Unidade: o nome; aviso só quando falta para quem faz pedidos (o administrador não precisa)
+  const uni = nomeUnidade(u.unidade) ? `<span class="sx-uchip">${ICO.uni}${esc(nomeUnidade(u.unidade))}</span>`
+    : u.unidade ? '<span class="sx-uchip sx-uchip-av">unidade apagada</span>'
+    : semUnidade(u) ? '<span class="sx-uchip sx-uchip-av">sem unidade</span>' : "";
+  const areas = GT.NIVEIS[u.perfil] ? GT.AREAS.filter(([k]) => podeU(u, k)).map(([k]) => `<span class="sx-uchip">${AREA_CURTA[k]}</span>`).join("") : "";
+  return `<button type="button" class="sx-ucard n-${esc(u.perfil)}" data-uid="${esc(u.uid)}" data-ac="detalhe" aria-label="${esc(u.nome)}: ver acessos e ações">
+    <span class="sx-uav n-${esc(u.perfil)}" aria-hidden="true">${esc(iniciais(u.nome))}</span>
+    <span class="sx-utxt"><span class="sx-unome">${esc(u.nome)}${eu ? " <small>(você)</small>" : ""}</span><span class="sx-umail">${esc(u.email)}</span>
+      <span class="sx-uchips"><span class="sx-nivel n-${esc(u.perfil)}">${esc(GT.PERFIL_TXT[u.perfil] || u.perfil)}</span>${uni}${areas}</span></span>${ICO.seta}</button>`;
+}
+function pintarCards(){
+  const el = $("#sxUsuarios"), barra = $("#sxUsuariosBarra"); if(!el) return;
+  if(barra) barra.hidden = !lista.length;
+  const conta = f => lista.filter(u => noFiltro(u, f)).length;
+  const fl = $("#sxUsuariosFiltros");
+  if(fl) fl.innerHTML = FILTROS.filter(([f]) => f === "todos" || f === filtro || conta(f)).map(([f, nome]) => `<button type="button" data-filtro="${f}" aria-pressed="${f === filtro}">${esc(nome)} <span>${conta(f)}</span></button>`).join("");
+  const vis = lista.filter(u => noFiltro(u, filtro) && naBusca(u));
+  el.innerHTML = vis.length ? vis.map(cardUsuario).join("") : `<p class="sx-uvazio">${lista.length ? "Nenhum usuário com essa busca ou filtro." : "Nenhum usuário cadastrado ainda."}</p>`;
+}
 async function listar(){
   const el = $("#sxUsuarios"); if(!el) return;
-  if(!lista.length) el.innerHTML = '<p class="sx-sub" style="padding:10px 12px">Carregando…</p>';
+  if(!lista.length) el.innerHTML = '<p class="sx-uvazio">Carregando…</p>';
   try {
     const ordem = {pendente:0, admin:1, supervisor:2, tecnico:3, unidade:4, bloqueado:5};
     if(souAdmin()){ try { pessoas = (await N().acessosTodos()) || {}; } catch(e){ pessoas = {}; } }
@@ -65,21 +111,72 @@ async function listar(){
     // A casca usa este mapa (por uid) para a página de perfil
     if(window.State){ State.admins = {}; lista.forEach(u => { State.admins[u.uid] = u; }); }
     const nPend = lista.filter(u => u.perfil === "pendente").length;
-    const nSemUni = lista.filter(u => u.perfil !== "admin" && temSolic(u) && !u.unidade).length;
+    const nSemUni = lista.filter(semUnidade).length;
     $("#sxPendTxt").textContent = [nPend ? `${nPend} cadastro(s) aguardando aprovação.` : "", nSemUni ? `${nSemUni} usuário(s) com a Área de Solicitações sem unidade definida.` : ""].filter(Boolean).join(" ");
-    el.innerHTML = `<table class="sx-us"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Unidade</th><th>Cadastro</th><th>Ações</th></tr></thead><tbody>${lista.map(u => {
-      const a = acoes(u);
-      const ops = [...new Set([...(u.perfil === "pendente" ? ["pendente"] : []), ...niveisQuePosso(), u.perfil])].filter(v => v !== "bloqueado" || u.perfil === "bloqueado");
-      const nivel = a.nivel ? `<select data-uid="${esc(u.uid)}" data-campo="perfil" aria-label="Nível de ${esc(u.nome)}">${ops.map(v => `<option value="${esc(v)}"${v === u.perfil ? " selected" : ""}>${esc(GT.PERFIL_TXT[v] || v)}</option>`).join("")}</select>` : `<span class="sx-nivel n-${esc(u.perfil)}">${esc(GT.PERFIL_TXT[u.perfil] || u.perfil)}</span>`;
-      const bts = [a.acessos && `<button type="button" data-uid="${esc(u.uid)}" data-ac="acessos" title="Liberar ou bloquear áreas e abas só para esta pessoa">Acessos</button>`,
-        a.senha && `<button type="button" data-uid="${esc(u.uid)}" data-ac="senha" title="Envia para o e-mail da pessoa o link para criar senha nova">Redefinir senha</button>`,
-        a.bloquear && `<button type="button" data-uid="${esc(u.uid)}" data-ac="${u.perfil === "bloqueado" ? "desbloquear" : "bloquear"}">${u.perfil === "bloqueado" ? "Desbloquear" : "Bloquear"}</button>`,
-        a.apagar && `<button type="button" class="sx-danger" data-uid="${esc(u.uid)}" data-ac="apagar">Apagar</button>`].filter(Boolean).join(" ");
-      return `<tr class="${u.perfil === "pendente" ? "sx-pend" : u.perfil === "bloqueado" ? "sx-bloq" : ""}"><td><button type="button" class="sx-nome" data-uid="${esc(u.uid)}" data-ac="perfil" title="Ver perfil">${esc(u.nome)}</button>${GT.sessao.uid === u.uid ? ' <span class="sx-sub">(você)</span>' : ""}</td><td>${esc(u.email)}</td><td>${nivel}</td><td>${selUnidade(u, a.unidade)}</td><td>${fmtData(u.criado_em)}</td><td class="sx-acs">${bts || '<span class="sx-sub">—</span>'}<span class="sx-okt sx-okt-u"></span></td></tr>`; }).join("")}</tbody></table>`;
-  } catch(err){ el.innerHTML = `<p class="sx-av" style="padding:10px 12px">${esc(N().msgErro(err))}</p>`; }
+    pintarCards();
+    if(detalheUid){ if(acha(detalheUid)) pintarDetalhe(); else fecharDetalhe(); }
+  } catch(err){ el.innerHTML = `<p class="sx-av">${esc(N().msgErro(err))}</p>`; }
 }
 const acha = uid => lista.find(u => u.uid === uid);
-const ok = (el, t) => { const s = el.closest("tr").querySelector(".sx-okt-u"); if(s){ s.textContent = " " + t; setTimeout(() => { s.textContent = ""; }, 4000); } };
+// Aviso curto ("✓ salvo") no rodapé do pop-up do usuário
+const ok = (el, t) => { const box = el.closest("#sxUsuario"), s = box && box.querySelector(".sx-okt-u"); if(s){ s.textContent = t; setTimeout(() => { s.textContent = ""; }, 4000); } };
+
+/* ---------- Pop-up do usuário: acessos e ações ---------- */
+const pill = (sim, txt) => `<span class="sx-upill ${sim ? "sim" : "nao"}">${sim ? "✓" : "✕"} ${esc(txt)}</span>`;
+function acessosHtml(u){
+  if(u.perfil === "admin") return '<p class="sx-unota">Administrador tem acesso a tudo: as duas áreas, todas as abas e todas as funções.</p>';
+  if(u.perfil === "pendente") return '<p class="sx-unota">Aguardando aprovação: ainda não entra em nada. Escolha um nível acima para liberar o acesso.</p>';
+  if(u.perfil === "bloqueado") return '<p class="sx-unota sx-unota-av">Bloqueado: não entra em nada até ser desbloqueado.</p>';
+  const areas = `<div class="sx-uareas">${GT.AREAS.map(([k, nome]) => {
+    const s = podeU(u, k);
+    const txt = !s ? "Sem acesso" : k !== "area_solicitacoes" ? "Liberada" : nomeUnidade(u.unidade) ? "Pedidos da " + nomeUnidade(u.unidade) : "Liberada, mas falta escolher a unidade";
+    return `<div class="sx-uarea ${s ? "sim" : "nao"}"><b>${s ? "✓" : "✕"} ${esc(nome)}</b><span>${esc(txt)}</span></div>`;
+  }).join("")}</div>`;
+  if(!podeU(u, "area_sistema")) return areas + '<p class="sx-unota">Sem a Área do Sistema, a pessoa não abre o painel (Dashboard, Financeiro, Inventário e Configurações).</p>';
+  const mods = GT.MODULOS.map(m => {
+    const on = podeU(u, m.perm);
+    const abas = m.abas.map(a => `<li><span>${esc(a.nome)}</span><span class="sx-upills">${pill(podeU(u, a.k + "_ver"), "Ver")}${a.editar ? pill(podeU(u, a.k + "_editar"), "Editar") : ""}</span></li>`).join("");
+    return `<div class="sx-umod"><div class="sx-umod-cab"><b>${esc(m.nome)}</b>${pill(on, on ? "Liberado" : "Bloqueado")}</div>${on ? `<ul>${abas}</ul>` : ""}</div>`;
+  }).join("");
+  const painel = `<div class="sx-umod"><div class="sx-umod-cab"><b>Configurações e usuários</b></div><ul>${funcoesPainel().map(([k, nome]) => `<li><span>${esc(nome)}</span><span class="sx-upills">${pill(podeU(u, k), podeU(u, k) ? "Pode" : "Não pode")}</span></li>`).join("")}</ul></div>`;
+  return areas + `<div class="sx-umods">${mods}${painel}</div>`;
+}
+function pintarDetalhe(){
+  const u = acha(detalheUid); if(!u) return fecharDetalhe();
+  const a = acoes(u), eu = GT.sessao.uid === u.uid, at = `data-uid="${esc(u.uid)}"`;
+  $("#sxUsuarioAv").textContent = iniciais(u.nome);
+  $("#sxUsuarioT").textContent = u.nome + (eu ? " (você)" : "");
+  $("#sxUsuarioSub").textContent = `${u.email} · ${GT.PERFIL_TXT[u.perfil] || u.perfil}`;
+  const ops = [...new Set([...(u.perfil === "pendente" ? ["pendente"] : []), ...niveisQuePosso(), u.perfil])].filter(v => v !== "bloqueado" || u.perfil === "bloqueado");
+  const nivel = a.nivel ? `<select ${at} data-campo="perfil" aria-label="Nível de ${esc(u.nome)}">${ops.map(v => `<option value="${esc(v)}"${v === u.perfil ? " selected" : ""}>${esc(GT.PERFIL_TXT[v] || v)}</option>`).join("")}</select>` : `<span class="sx-nivel n-${esc(u.perfil)}">${esc(GT.PERFIL_TXT[u.perfil] || u.perfil)}</span>`;
+  $("#sxUsuarioCorpo").innerHTML = `<div class="sx-udados">
+      <div class="sx-ucampo"><span>Nível</span>${nivel}</div>
+      <div class="sx-ucampo"><span>Unidade dos pedidos</span>${selUnidade(u, a.unidade)}</div>
+      <div class="sx-ucampo"><span>Cadastro</span><b>${fmtData(u.criado_em)}</b></div>
+      <div class="sx-ucampo"><span>Perfil</span><button type="button" class="sx-ulink" ${at} data-ac="perfil">Ver perfil e atividade</button></div>
+    </div>
+    <div class="sx-usec"><div class="sx-usec-cab"><h3>Acessos</h3>${a.acessos ? `<button type="button" class="sx-b2" ${at} data-ac="acessos" title="Liberar ou bloquear áreas e abas só para esta pessoa">${ICO.acessos}Liberar ou bloquear só para esta pessoa</button>` : ""}</div>
+      ${souAdmin() || !GT.NIVEIS[u.perfil] || u.perfil === "admin" ? "" : '<p class="sx-unota">Mostra o que o nível dá. As exceções por pessoa só o administrador vê.</p>'}
+      ${acessosHtml(u)}</div>`;
+  const bts = [a.senha && `<button type="button" class="sx-b2" ${at} data-ac="senha" title="Envia para o e-mail da pessoa o link para criar senha nova">${ICO.senha}Redefinir senha</button>`,
+    a.bloquear && (u.perfil === "bloqueado" ? `<button type="button" class="sx-b2" ${at} data-ac="desbloquear">${ICO.desbloq}Desbloquear</button>` : `<button type="button" class="sx-b2 sx-bloquear" ${at} data-ac="bloquear">${ICO.bloq}Bloquear</button>`),
+    a.apagar && `<button type="button" class="sx-b2 sx-danger" ${at} data-ac="apagar">${ICO.apagar}Apagar</button>`].filter(Boolean).join("");
+  $("#sxUsuarioPe").innerHTML = `<span class="sx-okt sx-okt-u" role="status"></span><div class="sx-upe-bts">${bts || '<span class="sx-sub">Nenhuma ação liberada para você neste usuário.</span>'}</div>`;
+}
+function abrirDetalhe(u, origem){
+  detalheUid = u.uid; voltaFoco = origem || null;
+  pintarDetalhe();
+  $("#sxUsuario").hidden = false;
+  const x = $("#sxUsuarioX"); if(x) x.focus();
+}
+function fecharDetalhe(){
+  const m = $("#sxUsuario"); if(m) m.hidden = true;
+  const uid = detalheUid; detalheUid = null;
+  // Volta o foco para o card de onde abriu (se ele ainda existe)
+  const card = uid && document.querySelector(`#sxUsuarios [data-ac="detalhe"][data-uid="${CSS.escape(uid)}"]`);
+  (card || voltaFoco || { focus(){} }).focus();
+  voltaFoco = null;
+}
 const log = (acao, detalhe) => { try { window.App && App._logActivity && App._logActivity("Configurações", acao, detalhe); } catch(e){} };
 
 async function mudou(e){
@@ -101,8 +198,8 @@ async function mudou(e){
       if(novo !== "admin" && GT.podeComo(novo, pessoaDe(uid), "area_solicitacoes") && !u.unidade) alert(`Escolha agora, na coluna Unidade, a unidade de ${u.nome}. Sem ela a pessoa não consegue fazer pedidos na Área de Solicitações.`);
     } else if(t.dataset.campo === "unidade"){
       t.disabled = true; await N().definirUnidade(uid, t.value); u.unidade = t.value || null; t.disabled = false;
-      t.classList.toggle("sx-sel-falta", !t.value); ok(t, "✓ salvo");
       log("Unidade do usuário alterada", `${u.nome}: ${nomeUnidade(t.value) || "—"}`);
+      pintarCards(); if(detalheUid === uid){ pintarDetalhe(); ok($("#sxUsuarioPe"), "✓ unidade salva"); }
     }
   } catch(err){ falha(err); listar(); }
 }
@@ -110,7 +207,8 @@ async function clicou(e){
   const b = e.target.closest("button[data-ac]"); if(!b) return;
   const u = acha(b.dataset.uid); if(!u) return;
   try {
-    if(b.dataset.ac === "perfil"){ window.App && App.abrirPerfil && App.abrirPerfil(u.uid); }
+    if(b.dataset.ac === "detalhe"){ abrirDetalhe(u, b); }
+    else if(b.dataset.ac === "perfil"){ fecharDetalhe(); window.App && App.abrirPerfil && App.abrirPerfil(u.uid); }
     else if(b.dataset.ac === "acessos"){ abrirAcessos(u); }
     else if(b.dataset.ac === "senha"){
       if(!confirm(`Enviar para ${u.email} o e-mail "Gestão TI · LAMIC" com o link para criar uma senha nova?\n\nO link vale por 1 hora. A senha atual continua valendo até a pessoa criar a nova.`)) return;
@@ -212,7 +310,15 @@ async function abrirAcessos(u){
   pintarAcessos();
   const x = $("#sxAcessosX"); if(x) x.focus();
 }
-function fecharAcessos(){ $("#sxAcessos").hidden = true; acessoU = null; if(nivelSel === "pessoas" && !$("#cfg-sec-permissoes").hidden) tabelaPerms(); }
+function fecharAcessos(){
+  $("#sxAcessos").hidden = true;
+  // O que mudou aqui já vale nos cards e no pop-up do usuário
+  if(acessoU) pessoas[acessoU.uid] = Object.assign({}, acessoP);
+  acessoU = null;
+  if(nivelSel === "pessoas" && !$("#cfg-sec-permissoes").hidden) tabelaPerms();
+  pintarCards();
+  if(detalheUid){ pintarDetalhe(); const x = $("#sxUsuarioX"); if(x) x.focus(); }
+}
 function pintarAcessos(){
   const u = acessoU; if(!u) return; const n = u.perfil;
   const sel = (f, aria) => selAcesso(n, acessoP, f, aria, "");
@@ -229,8 +335,14 @@ GT.montarUsuarios = () => {
   if(montado) return; montado = true;
   if(GT.pode("usuarios_ver")){
     GT.listarUsuarios = listar;                           // a casca chama sempre que a aba Usuários abre
-    $("#sxUsuarios").addEventListener("change", mudou);
-    $("#sxUsuarios").addEventListener("click", clicou);
+    $("#sxUsuarios").addEventListener("click", clicou);   // card → pop-up do usuário
+    $("#sxUsuario").addEventListener("change", mudou);    // nível e unidade
+    $("#sxUsuario").addEventListener("click", e => { if(e.target.id === "sxUsuario") return fecharDetalhe(); clicou(e); });
+    $("#sxUsuarioX").onclick = fecharDetalhe;
+    // Esc fecha o pop-up do usuário (se o de Acessos estiver aberto por cima, ele fecha primeiro)
+    document.addEventListener("keydown", e => { if(e.key === "Escape" && detalheUid && $("#sxAcessos").hidden){ e.preventDefault(); fecharDetalhe(); } });
+    $("#sxUsuariosFiltros").addEventListener("click", e => { const b = e.target.closest("[data-filtro]"); if(!b) return; filtro = b.dataset.filtro; pintarCards(); });
+    $("#sxUsuariosBusca").addEventListener("input", e => { busca = semAcento(e.target.value.trim()); pintarCards(); });
     const podeCriar = GT.pode("usuarios_criar");
     $("#sxNovoBox").hidden = !podeCriar;
     if(podeCriar){
@@ -313,7 +425,7 @@ GT.montarUsuarios = () => {
     });
     $("#sxAcessosX").onclick = fecharAcessos;
     $("#sxAcessos").addEventListener("click", e => { if(e.target.id === "sxAcessos") fecharAcessos(); });
-    document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("#sxAcessos").hidden) fecharAcessos(); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("#sxAcessos").hidden){ e.preventDefault(); fecharAcessos(); } });
     $("#sxPermsPad").onclick = async () => {
       if(!confirm("Voltar as permissões de Técnico, Supervisor e Unidade (áreas e abas) para o padrão? As escolhas feitas por pessoa continuam.")) return;
       try { const cheia = GT.tabelaCompleta(GT.PERMS_PADRAO); await N().salvarPermissoes(cheia); GT.perms = cheia; tabelaPerms(); log("Permissões voltaram ao padrão", ""); }
