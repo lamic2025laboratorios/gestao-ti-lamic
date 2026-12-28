@@ -7,10 +7,10 @@
 ## Firebase
 - Firebase no plano gratuito (Spark): não use Cloud Functions nem nada do plano Blaze.
 - Limites do Realtime Database: 100 conexões simultâneas, 1 GB guardado e 10 GB de download por mês. Estime o impacto de cada mudança.
-- Hoje são dois bancos:
-  - `lamicdadosti`: casca e Financeiro.
-  - `lamicdadostiinventario`: Inventário e agente.
-- O objetivo é juntar tudo no `lamicdadosti`, com um login só e permissão por aba.
+- Hoje é um banco só: `lamicdadosti` (casca, Financeiro, Inventário e agente), com um login só e permissão por aba e por pessoa.
+- O banco antigo `lamicdadostiinventario` está trancado (ninguém lê nem grava) e fica só como cópia de segurança.
+- As regras saem de `ferramentas/gerar_regras.js`; não edite `database.rules.json` à mão.
+- Campo novo gravado por quem não é administrador em `usuarios`, `requests`, `activityLog`, `itLogs` ou `itAlertasLog` precisa entrar na lista de campos do gerador, senão o banco recusa.
 
 ## Antes de alterar
 - Mostre o plano, os arquivos afetados e os riscos, e espere meu OK.
