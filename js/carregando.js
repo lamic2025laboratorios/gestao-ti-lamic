@@ -23,9 +23,13 @@
         'background:linear-gradient(135deg,#0b1f3d 0%,#14315c 55%,#1d4478 100%);}' +
       '#' + ID + '.on{display:flex;}' +
       '#' + ID + ' .tic-c-box{display:flex;flex-direction:column;align-items:center;gap:16px;}' +
-      '#' + ID + ' .tic-c-logo{display:block;width:170px;height:auto;margin-bottom:6px;}' +
+      // Selo: ícone da LAMIC num círculo branco, com a roda girando em volta
+      '#' + ID + ' .tic-c-selo{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;}' +
+      '#' + ID + ' .tic-c-logo{display:block;width:96px;height:96px;padding:14px;box-sizing:border-box;border-radius:50%;' +
+        'background:#fff;object-fit:contain;box-shadow:0 6px 22px rgba(0,0,0,.25);}' +
       '#' + ID + ' .tic-c-spin{width:46px;height:46px;border-radius:50%;border:3px solid rgba(255,255,255,.18);' +
         'border-top-color:#4a90d9;animation:ticCGira .7s linear infinite;}' +
+      '#' + ID + ' .tic-c-selo .tic-c-spin{position:absolute;inset:0;width:auto;height:auto;border-color:rgba(255,255,255,.22);border-top-color:#fff;}' +
       '#' + ID + ' .tic-c-txt{font:600 .9rem Inter,system-ui,sans-serif;color:#e6eefb;letter-spacing:.02em;}' +
       '@keyframes ticCGira{to{transform:rotate(360deg);}}' +
       '@media (prefers-reduced-motion:reduce){#' + ID + ' .tic-c-spin{animation-duration:2s;}}';
@@ -34,8 +38,9 @@
     box = document.createElement('div');
     box.id = ID;
     box.innerHTML = '<div class="tic-c-box">' +
-      '<img class="tic-c-logo" src="img/LAMIC%20BRANCA.png" alt="LAMIC" width="170" height="64" onerror="this.style.display=\'none\'">' +
-      '<div class="tic-c-spin"></div><div class="tic-c-txt"></div></div>';
+      '<div class="tic-c-selo"><div class="tic-c-spin"></div>' +
+      '<img class="tic-c-logo" src="img/icon-512.png" alt="LAMIC" width="96" height="96" onerror="this.style.display=\'none\'"></div>' +
+      '<div class="tic-c-txt"></div></div>';
     document.body.appendChild(box);
     return box;
   }
