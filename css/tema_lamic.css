@@ -1,0 +1,267 @@
+/* ══════════════════════════════════════════════════════════════════
+   VISUAL PADRÃO LAMIC — o mesmo do Inventário TI
+   Copiado do css/inv_style.css (tokens --cf-* e --jan-*, seção
+   "CONFIGURAÇÕES — visual padrão dos sistemas LAMIC" e "JANELAS") e
+   aplicado no painel geral (index.html) e no Financeiro, incluindo a
+   Área de Solicitações (financeiro.html).
+   Só aparência: o JS não depende de nada daqui e nenhuma regra muda
+   comportamento. Fica POR ÚLTIMO de propósito (depois de style.css e
+   finan_style.css): vence os estilos antigos sem !important.
+   A barra lateral já é a mesma do Inventário (finan_style.css) e fica
+   como está.
+   Para voltar ao visual anterior: tirar o <link> deste arquivo do
+   index.html e do financeiro.html.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* 1) Tokens do Inventário (mesmos nomes e valores do inv_style.css) */
+:root {
+  --cf-font:          "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cf-font-titulo:   "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cf-bg:            #F4F7FC;
+  --cf-surface:       #FFFFFF;
+  --cf-border:        #E3E6EF;
+  --cf-divisoria:     #EEF0F5;
+  --cf-forte:         #0F1730;  /* títulos e valores */
+  --cf-text:          #1B2433;
+  --cf-texto-2:       #4A5468;  /* subtítulos */
+  --cf-legenda:       #5C6478;  /* legendas e dicas */
+  --cf-destaque:      #2033DD;
+  --cf-destaque-hover:#1828B8;
+  --cf-destaque-bg:   #EEF0FD;
+  --cf-destaque-borda:#DCDFFA;
+  --cf-navy:          #0B2A5B;
+  --cf-perigo:        #B42318;
+  --cf-perigo-bg:     #FDE4E4;
+  --cf-aviso-bg:      #FEF6E0;
+  --cf-aviso-borda:   #F5CF52;
+  --cf-aviso-texto:   #6B3A06;
+  --cf-sombra-painel: 0 8px 24px rgba(15,23,48,.06);
+  --jan-grad:         linear-gradient(120deg, #0B2A5B 0%, #2033DD 100%);
+  --jan-veu:          rgba(11,26,58,.45);
+  --jan-sombra:       0 24px 60px rgba(11,26,58,.35);
+  --jan-fonte:        "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --jan-fonte-titulo: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --jan-corpo:        #F5F7FC;
+  --jan-borda:        #E3E6EF;
+  --jan-campo-borda:  #D6DEEB;
+}
+
+/* 2) Cor de destaque da área de conteúdo: o azul vira o lilás dos botões
+      do Inventário (mesmo truque do inv_style.css em #computers-view).
+      A barra lateral fica de fora: ela continua igual à do Inventário. As
+      cores de status (Solicitado, Comprado...) não mudam. */
+.admin-main, .ac, .modal-overlay {
+  --blue-500:   var(--cf-destaque);
+  --blue-400:   var(--cf-destaque-hover);
+  --blue-300:   #4A5AE8;
+  --blue-200:   #6B78EC;
+  --blue-100:   #AEB5F2;
+  --blue-glow:  rgba(32,51,221,.28);
+  --shadow-focus: 0 0 0 3px rgba(32,51,221,.12);
+  --surf-bg:    var(--cf-bg);
+  --surf-border: var(--cf-border);
+  --surf-border-soft: var(--cf-divisoria);
+  --ink-900:    var(--cf-forte);
+  --ink-500:    var(--cf-texto-2);
+  --ink-400:    var(--cf-legenda);
+}
+
+/* Área de Solicitações: os mesmos tons (tokens --ac-* do finan_style.css) */
+.ac {
+  --ac-navy: var(--cf-navy); --ac-navy2: var(--cf-navy); --ac-brand: var(--cf-destaque); --ac-line: var(--cf-border);
+  --ac-ink: var(--cf-forte); --ac-ink2: var(--cf-texto-2); --ac-muted: var(--cf-legenda);
+  background: var(--cf-bg);
+}
+/* Faixa de boas-vindas no mesmo degradê do topo das janelas do Inventário */
+.ac-hero { background: radial-gradient(900px 400px at 0% 0%, rgba(107,120,236,.30), transparent 60%), var(--jan-grad); }
+.ac-ico i { background: #8F9AF0; }
+.ac-tabs button[aria-selected="true"] { background: var(--cf-destaque); box-shadow: 0 8px 18px -8px rgba(32,51,221,.6); }
+.ac-tabs button:hover { background: var(--cf-destaque-bg); }
+.ac-unit:hover { border-color: var(--cf-destaque-borda); background: var(--cf-destaque-bg); }
+.ac-setor-ico, .ac-av { background: var(--cf-destaque); }
+
+/* 3) Cabeçalho das telas: título grande em Sora e descrição curta embaixo
+      (igual ao .view-header / .cf-head do Inventário) */
+.tab-header h2 { font: 700 26px/1.2 var(--cf-font-titulo); color: var(--cf-forte); letter-spacing: -.01em; margin-bottom: 0; }
+.tab-subtitle { margin-top: 3px; font-size: 13.5px; line-height: 1.4; color: var(--cf-texto-2); }
+@media (max-width: 768px) { .tab-header h2 { font-size: 22px; } }
+/* Celular estreito: título menor para a palavra não partir no meio */
+@media (max-width: 480px) {
+  .tab-header h2 { font-size: 18px; }
+  .tab-subtitle { font-size: 12.5px; }
+}
+
+/* 4) Títulos e números: Sora no lugar da Rajdhani (Sora é mais larga, por
+      isso os tamanhos ficam um pouco menores para caber no mesmo espaço) */
+.kpi-val               { font-family: var(--cf-font-titulo); font-size: 1.45rem; letter-spacing: -.01em; }
+.parcelas-center-val   { font-family: var(--cf-font-titulo); font-size: 1.25rem; }
+.parc-metric-val       { font-family: var(--cf-font-titulo); font-size: 1.05rem; font-weight: 700; }
+.cmp-gauge-pct         { font-family: var(--cf-font-titulo); font-size: 1.6rem; font-weight: 700; }
+.cmp-year-num          { font-family: var(--cf-font-titulo); font-size: .95rem; font-weight: 700; }
+.meta-hist-year        { font-family: var(--cf-font-titulo); font-size: .9rem; }
+.audit-side-big        { font-family: var(--cf-font-titulo); font-size: 1.75rem; font-weight: 700; }
+.audit-meta-pct        { font-family: var(--cf-font-titulo); font-size: 1.4rem; font-weight: 700; }
+.cal-month-label       { font-family: var(--cf-font-titulo); font-size: .98rem; }
+.cal-detail-header     { font-family: var(--cf-font-titulo); font-size: .98rem; }
+.cal-summary-total     { font-family: var(--cf-font-titulo); font-size: 1.1rem; font-weight: 700; }
+.kpi-list-total-box .klt-qty { font-family: var(--cf-font-titulo); font-size: 1.25rem; font-weight: 700; }
+.request-card-header h2 { font-family: var(--cf-font-titulo); font-size: 1.25rem; }
+.units-login-card h2   { font-family: var(--cf-font-titulo); font-size: 1.35rem; }
+.login-card h3         { font-family: var(--cf-font-titulo); font-size: 1.2rem; }
+.brand-name            { font-family: var(--cf-font-titulo); font-size: 1.1rem; letter-spacing: .01em; }
+.home-title            { font-family: var(--cf-font-titulo); font-size: 2rem; }
+.req-brand-name        { font-family: var(--cf-font-titulo); font-size: .9rem; letter-spacing: .01em; }
+.ac-brand b            { font-family: var(--cf-font-titulo); font-size: 1rem; }
+.ac-hero h1            { font-family: var(--cf-font-titulo); font-size: 1.9rem; letter-spacing: -.01em; }
+.ac-kpi-n              { font-family: var(--cf-font-titulo); font-size: 1.65rem; }
+.perfil-h2             { font-family: var(--cf-font-titulo); font-size: 1.55rem; letter-spacing: -.01em; }
+.uni-card-txt strong   { font-family: var(--cf-font-titulo); font-size: 1.08rem; letter-spacing: 0; }
+
+/* 5) Cartões: brancos, borda fina, cantos de 16px e a sombra do painel */
+.chart-card, .kpi-card, .settings-card, .cfg-card, .perfil-main, .perfil-card {
+  border-color: var(--cf-border); border-radius: 16px; box-shadow: var(--cf-sombra-painel);
+}
+.chart-card:hover, .settings-card:hover { box-shadow: 0 10px 28px rgba(15,23,48,.09); }
+.chart-card-header { font: 600 15px/1.35 var(--cf-font); color: var(--cf-forte); }
+.chart-badge { color: var(--cf-destaque); background: var(--cf-destaque-bg); }
+
+/* Configurações do Financeiro: o cabeçalho azul-escuro vira o do Inventário
+   (branco, título em Sora e o ícone num selo lilás, como .cf-selo) */
+.cfg-card-head {
+  gap: 12px; padding: 16px 20px;
+  background: var(--cf-surface); border-bottom: 1px solid var(--cf-divisoria);
+}
+.cfg-card-head h3 { font: 700 16px/1.3 var(--cf-font-titulo); color: var(--cf-forte); }
+.cfg-card-head > svg {
+  width: 38px; height: 38px; padding: 10px; box-sizing: border-box; border-radius: 11px;
+  background: var(--cf-destaque-bg); color: var(--cf-destaque);
+}
+.cfg-card-body { padding: 18px 20px 20px; }
+.cfg-action-card { background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: 12px; }
+.cfg-action-card:hover { border-color: var(--cf-destaque-borda); box-shadow: none; background: #F7F8FE; }
+.cfg-action-ico, .cfg-action-ico.ico-restore { background: var(--cf-destaque-bg); box-shadow: none; border-radius: 11px; }
+.cfg-action-ico svg { color: var(--cf-destaque); }
+.cfg-action-info strong { color: var(--cf-forte); }
+.cfg-action-info span { color: var(--cf-legenda); }
+.cfg-ico-btn { border: none; border-radius: 10px; background: #E8F0FD; color: var(--cf-navy); }
+.cfg-ico-btn:hover { background: #D9E6FB; color: var(--cf-navy); border: none; }
+.settings-list-box { border-color: var(--cf-border); border-radius: 12px; }
+
+/* 6) Botões: lilás cheio (principal) e branco com texto lilás (secundário),
+      como .cf-btn-primary / .cf-btn-secondary */
+.btn-primary, .btn-add, .btn-dash-print, .btn-nova-solic {
+  background: var(--cf-destaque); color: #fff; border-radius: 9px; box-shadow: none;
+}
+.btn-primary:hover, .btn-add:hover, .btn-dash-print:hover, .btn-nova-solic:hover {
+  background: var(--cf-destaque-hover); box-shadow: none; transform: none;
+}
+.btn-ghost { border-radius: 9px; }
+/* Configurações do Financeiro pintavam o "Adicionar" de azul-escuro (#tab-settings .btn-add) */
+#tab-settings .btn-add { background: var(--cf-destaque); color: #fff; }
+#tab-settings .btn-add:hover { background: var(--cf-destaque-hover); }
+.btn-secondary { border: 1px solid #DFE3EE; border-radius: 9px; color: var(--cf-destaque); box-shadow: none; }
+.btn-secondary:hover:not(:disabled) { background: var(--cf-destaque-bg); border-color: var(--cf-destaque-borda); color: var(--cf-destaque); transform: none; box-shadow: none; }
+/* Botões de alternar (ordenar, período, filtro de movimentação): ligado = lilás */
+.emc-sort-btn.active, .mov-filter-btn.active, .cons-per-btn.active { background: var(--cf-destaque); color: #fff; }
+.emc-sort-btn:hover { background: var(--cf-destaque-bg); color: var(--cf-destaque); }
+
+/* 7) Campos: brancos com a borda dos campos das janelas do Inventário */
+.input-field, .filter-select { border-color: var(--jan-campo-borda); border-radius: 9px; }
+.input-field:focus, .filter-select:focus { border-color: var(--cf-destaque); box-shadow: 0 0 0 3px rgba(32,51,221,.12); }
+#tab-settings .input-field, #tab-requests .input-field, #tab-calendar .input-field,
+.modal-card .input-field, .modal-card select.input-field { background-color: #fff; border-color: var(--jan-campo-borda); color: var(--cf-text); }
+#tab-settings .input-field:focus, #tab-requests .input-field:focus, .modal-card .input-field:focus { border-color: var(--cf-destaque); background-color: #fff; }
+#tab-settings .filter-select, #tab-requests .filter-select { border-color: var(--jan-campo-borda); color: var(--cf-text); }
+.codigos-search:focus { border-color: var(--cf-destaque); }
+
+/* Calendário: faixa dos dias da semana e pop-up do dia nos tons do Inventário */
+.cal-header-row { background: var(--cf-navy); border-bottom-color: var(--cf-navy); }
+.cal-popup-header { background: var(--jan-grad); }
+
+/* 8) Tabelas: cabeçalho claro, como as listas do Inventário */
+.data-table th { background: #F7F8FE; color: var(--cf-legenda); border-bottom-color: var(--cf-border); }
+
+/* 9) Janelas (pop-ups): topo em faixa com o gradiente do Inventário
+      (.jan-cab), tudo branco por cima */
+.modal-overlay { background: var(--jan-veu); }
+.modal-card { border-radius: 14px; box-shadow: var(--jan-sombra); }
+.form-modal-header { background: var(--jan-grad); padding: 16px 16px 16px 22px; border-radius: 14px 14px 0 0; }
+.form-modal-stripe { display: none; }
+.eqd-header-icon-box { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.22); }
+.eqd-header-icon-box svg { color: #fff; }
+.eqd-header-name { font: 700 18px/1.3 var(--jan-fonte-titulo); color: #fff; }
+.eqd-header-sub { font-size: 13px; color: rgba(255,255,255,.8); }
+.eqd-icon-btn { width: 36px; height: 36px; border: none; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; }
+.eqd-icon-btn:hover { background: rgba(255,255,255,.24); color: #fff; }
+.modal-header { background: var(--jan-grad); border-bottom: 0; border-radius: 14px 14px 0 0; }
+.modal-header h3 { font: 700 18px/1.3 var(--jan-fonte-titulo); color: #fff; }
+.modal-close { width: 36px; height: 36px; border: none; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; }
+.modal-close:hover { background: rgba(255,255,255,.24); color: #fff; transform: none; }
+.modal-footer { background: var(--jan-corpo); border-top-color: var(--jan-borda); }
+/* Pop-ups do painel geral (cabeçalho .modal-header-azul) */
+.modal-header-azul { background: var(--jan-grad); border-bottom: 0; }
+.modal-header-azul .modal-header-title { font: 700 18px/1.3 var(--jan-fonte-titulo); letter-spacing: 0; }
+.modal-header-azul-sub { color: rgba(255,255,255,.8); font-size: 13px; }
+.modal-close-btn { width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; }
+.modal-close-btn:hover { background: rgba(255,255,255,.24); }
+.sx-modal { background: var(--jan-veu); }
+.sx-modal-card { border-radius: 14px; box-shadow: var(--jan-sombra); }
+
+/* 10) Configurações do painel geral (#sx): o mesmo painel do Inventário —
+       painel branco, título em Sora, barra de seções lilás com controle
+       segmentado e sub-abas sublinhadas */
+#sx {
+  --navy: var(--cf-navy); --navy-2: var(--cf-navy);
+  --ink: var(--cf-forte); --ink-2: var(--cf-texto-2); --muted: var(--cf-legenda);
+  --line: var(--cf-border); --axis: var(--jan-campo-borda); --soft: #F7F8FE;
+  --brand: var(--cf-destaque); --brand-50: var(--cf-destaque-bg); --brand-100: var(--cf-destaque-borda);
+  --shadow-soft: var(--cf-sombra-painel);
+  --f-display: var(--cf-font-titulo); --f-body: var(--cf-font);
+  border-color: var(--cf-border); border-radius: 16px; box-shadow: var(--cf-sombra-painel);
+  color: var(--cf-text);
+}
+#sx h2, #sx h3 { color: var(--cf-forte); }
+.sx-head h2 { font: 700 21px/1.25 var(--cf-font-titulo); }
+.sx-head p, .sx-sub { color: var(--cf-texto-2); }
+/* Barra de seções (Usuários · Permissões · Unidades) = .cf-segbar */
+.sx-segbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 11px 14px;
+  background: var(--cf-destaque-bg); border: 1px solid var(--cf-destaque-borda); border-radius: 12px;
+}
+.sx-segbar:not(:has(#cfg-tabs button:not([hidden]))) { display: none; }
+.sx-seg-rotulo { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--cf-destaque); }
+#cfg-tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px;
+  background: var(--cf-surface); border: 1px solid var(--cf-border); border-radius: 10px;
+}
+#cfg-tabs button { padding: 6px 18px; border: none; border-radius: 8px; background: none; font: 600 13.5px/1.35 var(--cf-font); color: #333D52; }
+#cfg-tabs button:hover { background: var(--cf-destaque-bg); color: var(--cf-destaque); }
+#cfg-tabs button[aria-selected=true] { background: var(--cf-destaque); color: #fff; }
+/* Níveis em Permissões (Técnico · Supervisor · Unidade · Por pessoa) = .cf-subtabs */
+#sxPermsNiveis { gap: 0; padding: 0; border-bottom: 1px solid var(--cf-border); }
+#sxPermsNiveis button {
+  margin-bottom: -1px; padding: 10px 14px; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+  background: none; font: 600 13.5px/1.35 var(--cf-font); color: var(--cf-texto-2);
+}
+#sxPermsNiveis button:hover { color: var(--cf-destaque); border-color: transparent; }
+#sxPermsNiveis button[aria-selected=true] { background: none; color: var(--cf-destaque); border-bottom-color: var(--cf-destaque); }
+/* Cartões internos, tabelas e botões */
+.sx-tbl, .sx-box { border-color: var(--cf-border); border-radius: 12px; }
+#sx th { background: #F7F8FE; color: var(--cf-legenda); }
+.sx-b { background: var(--cf-destaque); border-radius: 9px; padding: 8px 16px; }
+.sx-b:hover { background: var(--cf-destaque-hover); filter: none; }
+.sx-b2 { border-color: #DFE3EE; border-radius: 9px; color: var(--cf-destaque); }
+.sx-tbl button { border-radius: 9px; color: var(--cf-destaque); border-color: #DFE3EE; }
+.sx-tbl .sx-danger { color: var(--cf-perigo); border-color: #F5B5B5; }
+.sx-form input, .sx-form select, .sx-inp { border-color: var(--jan-campo-borda); border-radius: 9px; }
+.sx-form input:focus, .sx-form select:focus, .sx-inp:focus { outline: 2px solid rgba(32,51,221,.16); border-color: var(--cf-destaque); }
+.sx-nivel { background: var(--cf-destaque-bg); color: var(--cf-destaque); }
+.sx-nivel.n-admin { background: var(--cf-navy); color: #fff; }
+.sx-uav { background: var(--cf-destaque-bg); color: var(--cf-destaque); }
+.sx-uav.n-admin { background: var(--cf-navy); }
+#sx :focus-visible { outline: 2px solid var(--cf-destaque); outline-offset: 2px; }
+#sx .sx-ucard:focus-visible { outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #cfg-tabs button, #sxPermsNiveis button { transition: none; }
+}

@@ -6,6 +6,8 @@
   <title>Gestão TI</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/login.css" />
+  <!-- Visual padrão LAMIC (o mesmo do Inventário): fica por último de propósito -->
+  <link rel="stylesheet" href="css/tema_lamic.css" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
   <script>document.documentElement.classList.add("carregando")</script>
   <script type="module">
@@ -237,7 +239,7 @@
       <!-- ===== #tab-home-dashboard ===== -->
       <div id="tab-home-dashboard" class="tab-panel active">
         <div class="tab-header dash-topbar">
-          <div><h2>Dashboard</h2></div>
+          <div><h2>Dashboard</h2><p class="tab-subtitle">Visão geral do Gestão TI</p></div>
         </div>
         <div style="padding:60px 20px;text-align:center;color:var(--ink-400);">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="42" height="42" style="opacity:.5;margin-bottom:10px;"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
@@ -284,17 +286,21 @@
         <div class="tab-header dash-topbar">
           <div>
             <h2>Configurações</h2>
+            <p class="tab-subtitle">Usuários, permissões e unidades do Gestão TI</p>
           </div>
         </div>
 
         <div id="sx">
         <div class="sx-in">
-          <div class="sx-head"><div><h2 id="sxT">Gerais</h2><p id="sxTp">Usuários, permissões e unidades do Gestão TI.</p></div></div>
+          <div class="sx-head"><div><h2 id="sxT">Gerais</h2><p id="sxTp">Quem entra no sistema, o que cada um pode fazer e as unidades.</p></div></div>
           <!-- Abas: cada uma aparece só para quem tem a função liberada (App.renderConfigAbas) -->
-          <div class="sx-tabs" role="tablist" id="cfg-tabs">
+          <div class="sx-segbar">
+          <span class="sx-seg-rotulo" aria-hidden="true">Configurações</span>
+          <div class="sx-tabs" role="tablist" id="cfg-tabs" aria-label="Seções de Configurações">
             <button type="button" role="tab" data-sec="usuarios"   aria-selected="true"  onclick="App.cfgSecao('usuarios')" hidden>Usuários</button>
             <button type="button" role="tab" data-sec="permissoes" aria-selected="false" onclick="App.cfgSecao('permissoes')" hidden>Permissões</button>
             <button type="button" role="tab" data-sec="unidades"   aria-selected="false" onclick="App.cfgSecao('unidades')" hidden>Unidades</button>
+          </div>
           </div>
           <p class="sx-sub" id="cfg-sem-aba" hidden>O seu nível não tem nenhuma função liberada nesta área.</p>
 
