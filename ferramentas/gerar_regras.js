@@ -87,6 +87,21 @@ const SENHAS_PC = { access_any_pass: SEM_SENHA, access_pc_pass: SEM_SENHA, acces
 const MESMO = campos => campos.map(c => `newData.child('${c}').val() === data.child('${c}').val()`).join(' && ');
 const leituraEscrita = (r, w) => ({ '.read': r, '.write': w });
 
+// ---- Limites de tamanho (contra encher o banco: 1 GB guardado, 10 GB/mês) ----
+// Valem para quem não é administrador (o administrador importa backup antigo).
+// Folga de ~10x sobre o maior registro real (dez/2026).
+// TXT(n): texto de até n letras, número ou sim/não; nada de objeto dentro.
+const TXT = n => `((newData.isString() && newData.val().length <= ${n}) || newData.isNumber() || newData.isBoolean())`;
+// Só os campos que o sistema grava ($v = nome da variável do nó)
+const SO = ($v, campos) => `${$v}.matches(/^(${campos.join('|')})$/)`;
+const REGISTRO = { '.validate': `(${ADM}) || newData.hasChildren()` };
+const CAMPOS_LOG = ['ts', 'ator', 'atorTipo', 'unitName', 'modulo', 'acao', 'detalhe', 'alvo'];
+const CAMPOS_PEDIDO = ['unitId', 'unitName', 'setor', 'groupId', 'groupName', 'urgent', 'obs', 'status', 'createdAt',
+  'shippedStatus', 'shippedAt', 'solicitanteUid', 'solicitanteNome', 'solicitanteEmail',
+  'num', 'cor', 'nums', 'cores', 'qty', 'modelo', 'batModel', 'reason', 'product', 'seq'];
+const CAMPOS_ITLOG = ['ts', 'user', 'admin', 'equipCode', 'tipo', 'acao', 'detalhe', 'unitId'];
+const CAMPOS_ALERTA = ['ts', 'id', 'tipo', 'nivel', 'txt', 'estado'];
+
 const regras = {
   rules: {
     usuarios: {
@@ -95,7 +110,9 @@ const regras = {
         '.read': 'auth != null && auth.uid === $uid',
         '.write': `(${SELF}) || (${OUTRO})`,
         '.validate': "newData.hasChild('perfil')",
-        perfil: { '.validate': "newData.isString() && newData.val().matches(/^(pendente|unidade|tecnico|supervisor|admin|bloqueado)$/)" }
+        perfil: { '.validate': "newData.isString() && newData.val().matches(/^(pendente|unidade|tecnico|supervisor|admin|bloqueado)$/)" },
+        // Cada campo: texto curto. Quem se cadastra sozinho só grava nome, e-mail e data
+        '$campo': { '.validate': `${TXT(300)} && (auth.uid !== $uid || ${SO('$campo', ['nome', 'email', 'criado_em'])})` }
       }
     },
     // Tabela por nível: todo mundo lê (cada um calcula o que pode); só o administrador muda
@@ -132,9 +149,11 @@ const regras = {
         // Solicitações: só cria pedido novo, da própria unidade, em nome próprio
         '.write': `${SOL} && !data.exists() && newData.child('unitId').val() === ${MINHA_UNI} && newData.child('status').val() === 'Solicitado' && newData.child('solicitanteUid').val() === auth.uid`,
         // ...e confirma o recebimento de pedido da própria unidade
-        recebidoAt: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()` },
-        recebidoPor: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()` },
-        recebidoPorUid: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.val() === auth.uid` }
+        // Quem não edita o Financeiro só grava os campos do formulário, com tamanho
+        '$campo': { '.validate': `(${FINW}) || (${SO('$campo', CAMPOS_PEDIDO)} && ${TXT(2000)})` },
+        recebidoAt: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()`, '.validate': TXT(100) },
+        recebidoPor: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()`, '.validate': TXT(300) },
+        recebidoPorUid: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.val() === auth.uid`, '.validate': TXT(128) }
       }
     },
     meta: { '.read': FINR, '.write': FINW,
@@ -147,7 +166,13 @@ const regras = {
     config: leituraEscrita(FINR, FINW_CFG),
     metas: leituraEscrita(FINR, FINW_CFG),
     // Log de atividade: todos acrescentam; lê quem tem a Área do Sistema; só o administrador apaga
-    activityLog: { '.read': SIS, '.write': ADM, '$id': { '.write': `${LIB} && !data.exists() && newData.exists()` } },
+    activityLog: { '.read': SIS, '.write': ADM,
+      '$id': { '.write': `${LIB} && !data.exists() && newData.exists()`, ...REGISTRO,
+        '$campo': { '.validate': `(${ADM}) || (${SO('$campo', CAMPOS_LOG)} && ${TXT(3000)})` },
+        // Lista do que mudou: até 100 linhas de {campo, de, para}
+        mudancas: { ...REGISTRO,
+          '$i': { '.validate': `(${ADM}) || ($i.matches(/^[0-9]{1,2}$/) && newData.hasChildren())`,
+            '$f': { '.validate': `(${ADM}) || (${SO('$f', ['campo', 'de', 'para'])} && ${TXT(500)})` } } } } },
 
     // ---- Inventário ----
     itInventory: { '.read': INVR, '.write': INVW,
@@ -177,9 +202,11 @@ const regras = {
     },
     itAgenteScript: { '.read': `(${INVR}) || (${AG})`, '.write': INVW },
     itLogs: { '.read': INVR, '.write': ADM,
-      '$k': { '.write': `((${INVR}) && newData.exists() && (!data.exists() || (${MESMO(['acao', 'equipCode', 'user'])}))) || (${AG} && !data.exists() && newData.child('user').val() === 'agente')` } },
+      '$k': { '.write': `((${INVR}) && newData.exists() && (!data.exists() || (${MESMO(['acao', 'equipCode', 'user'])}))) || (${AG} && !data.exists() && newData.child('user').val() === 'agente')`, ...REGISTRO,
+        '$campo': { '.validate': `(${ADM}) || (${SO('$campo', CAMPOS_ITLOG)} && ${TXT(2000)})` } } },
     itAlertasLog: { '.read': INVR, '.write': ADM,
-      '$pc': { '$k': { '.write': `(${INVR}) && newData.exists() && (!data.exists() || (${MESMO(['id', 'estado'])}))` } } },
+      '$pc': { '$k': { '.write': `(${INVR}) && newData.exists() && (!data.exists() || (${MESMO(['id', 'estado'])}))`, ...REGISTRO,
+        '$campo': { '.validate': `(${ADM}) || (${SO('$campo', CAMPOS_ALERTA)} && ${TXT(1000)})` } } } },
 
     // Qualquer outro caminho (inclusive os antigos sem uso): só administrador
     '$outro': { '.read': ADM, '.write': ADM }
