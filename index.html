@@ -4,6 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gestão TI</title>
+  <!-- Logo na aba do navegador e na tela inicial do celular -->
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="img/icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png" />
+  <!-- Prévia do link de acesso (WhatsApp, Teams, e-mail…): a imagem precisa de endereço completo -->
+  <meta name="description" content="Gestão de TI da LAMIC Laboratório" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="LAMIC Laboratório" />
+  <meta property="og:title" content="Gestão TI" />
+  <meta property="og:description" content="Gestão de TI da LAMIC Laboratório" />
+  <meta property="og:image" content="https://gestao-ti-lamic.vercel.app/img/logo-lamic.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="458" />
+  <meta property="og:image:height" content="508" />
+  <meta property="og:image:alt" content="LAMIC Laboratório" />
+  <meta name="twitter:card" content="summary" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/login.css" />
   <!-- Visual padrão LAMIC (o mesmo do Inventário): fica por último de propósito -->
@@ -404,6 +420,7 @@
 <!-- Tela de carregamento do login: fica no ar enquanto os dados chegam -->
 <div id="login-loading" class="login-loading hidden">
   <div class="login-loading-box">
+    <img class="login-loading-logo" src="img/LAMIC BRANCA.png" alt="LAMIC" width="170" height="64" onerror="this.style.display='none'" />
     <div class="login-spinner"></div>
     <div class="login-loading-txt" id="login-loading-txt">Entrando...</div>
   </div>
