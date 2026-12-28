@@ -193,10 +193,12 @@ const App = {
   },
 
   // A escolha de unidade agora é feita na casca (index.html)
+  // "Trocar de área" (só para quem tem a Área do Sistema e a de Solicitações)
   backToUnits() {
     App.resetRequestForm();
     LS.remove('currentUnit');
-    App._irParaCasca('Voltando ao menu...', true);
+    try { sessionStorage.setItem('tic_trocarArea', '1'); } catch (e) {}
+    App._irParaCasca('Voltando à escolha da área...', true);
   },
 
   // Navegação para a casca (página inteira, fora de iframe) sempre com a tela
@@ -206,34 +208,6 @@ const App = {
     if (manterSessao) { try { sessionStorage.setItem('tic_voltaModulo', '1'); } catch (e) {} }
     const ir = () => { window.location.href = 'index.html'; };
     if (window.telaCarregando) window.telaCarregando(rotulo, ir); else ir();
-  },
-
-  /* ── ADMIN LOGIN ──────────────────────────── */
-  adminLogin() {
-    const user = document.getElementById('admin-user').value.trim();
-    const pass = document.getElementById('admin-pass').value;
-    const err  = document.getElementById('login-error');
-    const rec = State.admins && State.admins[user];
-    const senhaOk = typeof rec === 'string' ? rec === pass : (rec && rec.pass === pass);
-    if (senhaOk) {
-      err.classList.add('hidden');
-      State.adminUser = user;
-      LS.save('adminUser', user);
-      // Update sidebar
-      const letter = user[0].toUpperCase();
-      const el = document.getElementById('sad-avatar-letter');
-      const nm = document.getElementById('sad-name-text');
-      if (el) el.textContent = letter;
-      if (nm) nm.textContent = user;
-      App.goTo('screen-admin');
-      App.renderAdminPanels();
-      // Este módulo é o portal financeiro: entra direto no Dashboard
-      const dashBtn = document.querySelector('.nav-item[data-tab="tab-dashboard"]');
-      if (dashBtn) App.adminTab(dashBtn);
-      App.resetIdle();
-    } else {
-      err.classList.remove('hidden');
-    }
   },
 
   // Sair encerra a sessão e devolve para a casca, onde fica o login
@@ -5665,6 +5639,28 @@ const App = {
     }).catch(() => toast('Erro ao confirmar. Tente de novo.', 'error'));
   },
 
+  /* Área de Solicitações: escuta só os pedidos da unidade (consulta por
+     unitId). As regras do banco recusam ler a lista inteira para quem só tem
+     esta área. Trocou a unidade (cadastro mudou), troca a escuta. */
+  _pedidosUnidadeOff: null,
+  _pedidosUnidadeDe: null,
+  _ouvirPedidosDaUnidade(unit) {
+    if (!unit || unit === App._pedidosUnidadeDe) return;
+    if (typeof App._pedidosUnidadeOff === 'function') { try { App._pedidosUnidadeOff(); } catch (e) {} }
+    App._pedidosUnidadeDe = unit;
+    try {
+      const q = window._query(window._ref(window._db, 'requests'), window._orderByChild('unitId'), window._equalTo(unit));
+      App._pedidosUnidadeOff = window._onValue(q, snap => {
+        App._setConnStatus(true);
+        State.requests = snap.val() || {};
+        if (document.getElementById('screen-request')?.classList.contains('active')) App.renderCliente?.();
+      }, err => {
+        console.error('Firebase error on [requests da unidade]:', err.message);
+        App._setConnStatus(false, err.message);
+      });
+    } catch (e) { console.error('Listener setup error:', e); App._setConnStatus(false, e.message); }
+  },
+
   // Quem está logado (Firebase Auth da casca) → nome/e-mail no topo da Área do Cliente
   async _carregarCliente() {
     const fb = window._fb;
@@ -5679,6 +5675,7 @@ const App = {
     if (p && p.unidade && p.unidade !== State.currentUnit) {
       State.currentUnit = p.unidade;
       LS.save('currentUnit', p.unidade);
+      if (App._modoUnidade) App._ouvirPedidosDaUnidade(p.unidade);
       const tn = document.getElementById('topbar-unit-name');
       if (tn) tn.textContent = State.units?.[p.unidade] || '—';
     }
@@ -6424,6 +6421,7 @@ const App = {
 
   // Corrige a grafia do grupo "Concerto" → "Conserto" (idempotente).
   _migrarGrupoConserto() {
+    if (App._modoUnidade) return;   // migração é do painel, não da Área de Solicitações
     const groups = State.groups || {};
     Object.entries(groups).forEach(([id, name]) => {
       if (/concerto/i.test(name) && !/conserto/i.test(name)) {
@@ -8302,62 +8300,16 @@ const App = {
     DB.set(`subgroups/${gid}`,items).then(()=>App.renderSubgroupsAdmin());
   },
 
-  // ADMINS cards
+  // Contador de logs no card de Ferramentas (aba Configurações). A antiga
+  // lista de administradores do login antigo (nó admins, com senhas) saiu:
+  // usuários e níveis ficam em Configurações do painel.
   renderAdminsCards() {
-    // Atualiza o contador de logs no card de Ferramentas (mesma aba)
     const logCountEl = document.getElementById('config-logs-count');
     if (logCountEl) {
       const n = Object.keys(State.activityLog || {}).length;
       // Sem logs, mantém a descrição do card — antes ficava um espaço vazio
       logCountEl.textContent = n ? `${n} registro${n!==1?'s':''} no total` : 'Quem fez o quê e quando, dia a dia';
     }
-    // A gestão de administradores saiu daqui: passou para Configurações da Home.
-    // Sem o elemento na tela, a rotina apenas não faz nada.
-    const wrap=document.getElementById('admin-cards-grid'); if (!wrap) return; wrap.innerHTML='';
-    const admins=State.admins||{};
-    if (!Object.keys(admins).length) { wrap.innerHTML='<p style="color:var(--gray-500);font-size:.82rem">Nenhum administrador cadastrado.</p>'; return; }
-    Object.keys(admins).forEach(user => {
-      const rec = admins[user];
-      const nome = (rec && typeof rec === 'object' ? rec.nome : '') || '';
-      const letter=(nome || user)[0].toUpperCase();
-      const isCurrent = user===State.adminUser;
-      const card=document.createElement('div');
-      card.className=`admin-card${isCurrent?' current-user':''}`;
-      card.innerHTML=`
-        ${isCurrent ? '<div class="current-badge">Você</div>' : ''}
-        <div class="admin-card-avatar">${letter}</div>
-        <div class="admin-card-name">${nome || user}</div>
-        <div class="admin-card-role">@${user}</div>
-        <div class="admin-card-actions">
-          ${!isCurrent ? `<button class="btn-icon-sm" title="Remover" onclick="App.removeAdmin('${user}')">
-            <svg viewBox="0 0 24 24" fill="none"><polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" stroke="currentColor" stroke-width="2"/></svg>
-          </button>` : ''}
-        </div>`;
-      wrap.appendChild(card);
-    });
-  },
-
-  addAdmin() {
-    // Formulário movido para Configurações da Home; aqui só resta o guard.
-    const elUser=document.getElementById('inp-admin-user');
-    const elPass=document.getElementById('inp-admin-pass');
-    if (!elUser || !elPass) return;
-    const nome=document.getElementById('inp-admin-nome')?.value.trim() || '';
-    const user=elUser.value.trim();
-    const pass=elPass.value;
-    if (!user||!pass) { toast('Preencha usuário e senha.','error'); return; }
-    DB.set(`admins/${user}`, { pass, nome }).then(()=>{
-      const n=document.getElementById('inp-admin-nome'); if(n) n.value='';
-      elUser.value='';
-      elPass.value='';
-      toast('✓ Administrador cadastrado!');
-      App._logActivity('Configurações', 'Administrador cadastrado', nome ? `${nome} (${user})` : user);
-    });
-  },
-
-  removeAdmin(user) {
-    if (user===State.adminUser) { toast('Não é possível remover o admin atual.','error'); return; }
-    DB.remove(`admins/${user}`).then(()=>{ toast('Admin removido.'); App._logActivity('Configurações', 'Administrador removido', user); });
   },
 
   // GENERIC
@@ -10020,8 +9972,14 @@ const App = {
     // Firebase Auth (usuarios), e as regras do banco só deixam o administrador
     // ler esse nó: escutar aqui daria "sem permissão" (barra vermelha) para os
     // outros níveis. Por isso o Financeiro não lê nem grava mais esse nó.
-    safeListener('suppliers', v => { State.suppliers=v||{}; if(State.adminUser) App.renderSuppliersAdmin?.(); });
-    safeListener('config',    v => { State.config   =v||{}; App._migrarGestorLegacy?.(); App._syncGestorField?.(); });
+    if (!App._modoUnidade) {
+      safeListener('suppliers', v => { State.suppliers=v||{}; if(State.adminUser) App.renderSuppliersAdmin?.(); });
+      safeListener('config',    v => { State.config   =v||{}; App._migrarGestorLegacy?.(); App._syncGestorField?.(); });
+    }
+    // Área de Solicitações: só os pedidos da própria unidade (o banco não
+    // entrega os das outras), e nada de estoque, compras, logs e metas.
+    if (App._modoUnidade) { App._ouvirPedidosDaUnidade(State.currentUnit); return; }
+
     safeListener('requests',  v => {
       State.requests=v||{};
       // Área do Cliente aberta: a linha do tempo acompanha em tempo real
@@ -10177,15 +10135,24 @@ const App = {
     App._logsDiaIdx = 0;
     App._renderLogsDia();
     const foot = document.getElementById('logs-full-footer');
-    if (foot) foot.style.display = State.adminUser ? 'flex' : 'none';   // apagar só p/ admin
+    if (foot) foot.style.display = App._souAdmin() ? 'flex' : 'none';   // apagar só p/ admin
     document.getElementById('logs-full-modal').classList.remove('hidden');
   },
 
+  // Administrador de verdade (perfil do login), não só "alguém entrou no painel"
+  _souAdmin() {
+    try { const g = window.parent !== window ? window.parent.GT : window.GT; return !!(g && g.sessao && g.sessao.perfil === 'admin'); } catch (e) { return false; }
+  },
+
+  // Apagar os logs: só administrador (as regras do banco também só deixam ele)
+  // e sempre depois de baixar a cópia em CSV, para o histórico não se perder.
   apagarLogs() {
-    if (!State.adminUser) { toast('Apenas administradores podem apagar os logs.', 'error'); return; }
+    if (!App._souAdmin()) { toast('Apenas administradores podem apagar os logs.', 'error'); return; }
     const n = Object.keys(State.activityLog || {}).length;
     if (!n) { toast('Nenhum log para apagar.', 'error'); return; }
-    if (!confirm(`Apagar TODOS os ${n} registro(s) de log? Esta ação não pode ser desfeita.`)) return;
+    if (!confirm(`Apagar TODOS os ${n} registro(s) de log?\n\nAntes de apagar, o sistema baixa uma cópia (arquivo CSV, abre no Excel). Guarde esse arquivo: depois de apagados, os logs não voltam.`)) return;
+    App.baixarLogs();
+    if (!confirm('O arquivo com a cópia dos logs foi baixado? Confira na pasta Downloads.\n\nOK = apagar agora · Cancelar = não apagar')) return;
     DB.remove('activityLog').then(() => {
       toast('Logs apagados.');
       document.getElementById('logs-full-modal').classList.add('hidden');
@@ -10336,10 +10303,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   App.init();
   const boot = () => {
-    App.initListeners();
-    App.seedDefaults();
-    // Veio da "Tela de Unidade" da casca: mesmo com sessão de admin, quem
-    // pediu foi o formulário de solicitação daquela unidade — não o painel.
+    // Veio da escolha de área da casca (Área de Solicitações): mesmo com sessão
+    // de quem também tem o painel, quem pediu foi o formulário daquela unidade.
     // Vai na URL de propósito: um flag salvo poderia sobrar no navegador e
     // prender no formulário quem abre o Financeiro pelo caminho normal.
     let modoUnidade = false;
@@ -10347,6 +10312,9 @@ document.addEventListener('DOMContentLoaded', () => {
       modoUnidade = new URLSearchParams(location.search).get('modo') === 'unidade'
                     && !!State.currentUnit;
     } catch (e) {}
+    App._modoUnidade = modoUnidade;
+    App.initListeners();
+    App.seedDefaults();
     if (State.adminUser && !modoUnidade) {
       App.goTo('screen-admin'); App.renderAdminPanels(); App._restoreAdminTab(); App.resetIdle();
     } else {
@@ -10357,8 +10325,10 @@ document.addEventListener('DOMContentLoaded', () => {
       App.buildRequestPanel?.();
       App.goTo('screen-request');
       App.restoreRequestForm?.();
-      // Área do Cliente: quem está logado (Firebase Auth) e os pedidos dele
+      // Área de Solicitações: quem está logado (Firebase Auth) e os pedidos dele
       App._carregarCliente?.();
+      // "Trocar de área" só para quem também tem a Área do Sistema
+      try { const t = document.getElementById('ac-trocar-area'); if (t) t.hidden = sessionStorage.getItem('tic_duasAreas') !== '1'; } catch (e) {}
     }
   };
   if (window._firebaseReady) boot();

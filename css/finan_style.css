@@ -3934,3 +3934,4 @@ html, body { height: 100%; background: var(--navy-900); color: var(--white); fon
 .pl-pag-btn:disabled { opacity: .4; cursor: default; }
 .pl-pag-gap { color: #8496b3; padding: 0 2px; }
 .pl-pag-info { margin-left: 8px; font-size: .8rem; color: #8496b3; }
+.ac-voltar[hidden] { display: none; }

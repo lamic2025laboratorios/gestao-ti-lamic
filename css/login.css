@@ -69,3 +69,8 @@
   .au-linha{margin:20px 0 26px}
 }
 @media (max-width:420px){.au-2col{grid-template-columns:1fr}.au-tit{font-size:28px}}
+/* reCAPTCHA (a partir do 3º erro de senha): mesma faixa dos campos */
+.au-captcha{margin:0 0 12px;display:grid;gap:8px;justify-items:start}
+.au-captcha[hidden]{display:none}
+.au-captcha p{margin:0;font-size:13px;font-weight:600;color:#7f95bd}
+.au-captcha-alvo{min-height:78px}

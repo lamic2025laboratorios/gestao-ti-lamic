@@ -414,3 +414,9 @@
 #sx .settings-list-box{border-color:var(--line)}
 @media (max-width:640px){.sx-in{padding:16px}}
 .sx-tbl select.sx-sel-falta{border-color:#f0a3a3;background:#fff6f6;color:var(--bad)}
+
+/* Escolha da área (duas opções lado a lado) e aviso de nenhuma área liberada */
+.uni-cards-2 { max-width: 760px; }
+.uni-card[hidden] { display: none; }
+.uni-card:disabled { cursor: not-allowed; opacity: .6; transform: none; }
+.uni-sem-area { max-width: 420px; text-align: center; color: var(--gray-300); font-size: .92rem; line-height: 1.5; }

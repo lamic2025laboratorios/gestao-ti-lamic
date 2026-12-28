@@ -9,7 +9,8 @@
    - Aba sem "editar": abre, mas o módulo não grava nada a partir dela
      (invPodeGravar, chamado pelo inventario.html antes de cada gravação).
      O log (itLogs) continua gravando.
-   No banco (database.rules.json), por enquanto, vale o módulo (ver_inventario).
+   O banco (database.rules.json) confere de novo: ler pede o módulo; gravar
+   pede o "editar" de alguma aba; senhas e Acessos têm permissão própria.
    Carregado DEPOIS do inv_grupos.js, que também troca o showAccessesView.
    ══════════════════════════════════════════════════════════ */
 (function () {
@@ -68,6 +69,8 @@
       if (b) b.classList.toggle('hidden', !pode(a.k, 'ver'));
     });
     if (!pode(atual, 'ver')) window.invAbrirAbaInicial();
+    // Senhas dos guichês: liga ou desliga a leitura de itSenhas (js/inv_senhas.js)
+    if (typeof window.invSenhasAplicar === 'function') window.invSenhasAplicar();
   };
   window.invAbrirAbaInicial = function () {
     var a = primeira();

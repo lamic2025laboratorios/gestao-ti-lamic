@@ -288,6 +288,8 @@ const App = {
     LS.save('adminUser', State.adminUser);
     App._pintarConta(s);
     App.initListeners();
+    // Voltou da Área de Solicitações pelo "Trocar de área": mostra a escolha
+    try { App._voltouDaArea = sessionStorage.getItem('tic_trocarArea') === '1'; sessionStorage.removeItem('tic_trocarArea'); } catch (e) {}
     // Permissão mudou (tabela do nível ou acessos da pessoa): ajusta na hora
     if (GT.aoMudarPermissoes && !App._ouvePerms) { App._ouvePerms = true; GT.aoMudarPermissoes.push(() => App._permissoesMudaram()); }
     GT.montarUsuarios?.();
@@ -296,22 +298,54 @@ const App = {
     App.resetIdle();
   },
 
-  /* ══ TELA DE UNIDADE ══
-     Quem tem o nível "Unidade" não entra no painel de gestão: cai na tela
-     de Solicitar Compra TI. */
-  _ehTelaUnidade() { return !!(GT.sessao && GT.sessao.perfil === 'unidade'); },
+  /* ══ ÁREAS ══
+     Depois do login a pessoa vai para a Área do Sistema (este painel), para a
+     Área de Solicitações (financeiro.html?modo=unidade) ou escolhe entre as
+     duas. Quem libera é o administrador, em Configurações › Permissões (por
+     nível ou por pessoa). A de Solicitações só vale com a unidade definida no
+     cadastro (é para ela que vão os pedidos). */
+  _areas() {
+    const sol = GT.pode('area_solicitacoes'), uni = !!(GT.sessao && GT.sessao.unidade);
+    return { sistema: GT.pode('area_sistema'), solicitacoes: sol, temUnidade: uni, ambas: GT.pode('area_sistema') && sol && uni };
+  },
+  // Está fora do painel (escolha de área ou só Solicitações)?
+  _ehTelaUnidade() { return !!GT.sessao && !document.getElementById('screen-admin')?.classList.contains('active'); },
 
   _entrarNoSistema() {
-    if (App._ehTelaUnidade()) {
-      App.goTo('screen-unidade');
-      App._pintarUnidade();
-      return;
-    }
+    const a = App._areas();
+    App._pintarTrocarArea();
+    if (a.ambas) { App._telaAreas(); return; }
+    if (a.sistema) { App.abrirAreaSistema(); return; }
+    // Só a Área de Solicitações: abre direto (sem unidade, mostra o aviso)
+    if (a.solicitacoes && a.temUnidade && !App._voltouDaArea) { App._telaAreas(); App.abrirAreaCliente(); return; }
+    App._telaAreas();
+  },
+
+  // Tela de escolha: um card por área liberada
+  _telaAreas() {
+    const a = App._areas();
+    App.goTo('screen-unidade');
+    const cs = document.getElementById('uni-card-sistema'), cl = document.getElementById('uni-card-solicitacoes');
+    if (cs) cs.hidden = !a.sistema;
+    if (cl) { cl.hidden = !a.solicitacoes; cl.disabled = a.solicitacoes && !a.temUnidade; }
+    const cards = document.getElementById('uni-cards');
+    if (cards) cards.className = 'uni-cards ' + (a.sistema && a.solicitacoes ? 'uni-cards-2' : 'uni-cards-1');
+    const sem = document.getElementById('uni-sem-area'); if (sem) sem.hidden = a.sistema || a.solicitacoes;
+    App._pintarUnidade();
+  },
+
+  abrirAreaSistema() {
+    if (!GT.pode('area_sistema')) { App._telaAreas(); return; }
     App.goTo('screen-admin');
+    App._ligarListenersSistema();
     App.aplicarPermissoes();
     const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
     if (btn) App.abrirSecao(btn);
   },
+
+  // Menu da conta: "Trocar de área" para quem tem as duas
+  _pintarTrocarArea() { const b = document.getElementById('sb-trocar-area'); if (b) b.hidden = !App._areas().ambas; },
+  trocarArea() { document.getElementById('sb-user-menu')?.classList.add('hidden'); App._voltouDaArea = true; App._telaAreas(); },
 
   // Tela de unidade: mostra no cartão a unidade da pessoa (vem do cadastro)
   _pintarUnidade() {
@@ -320,19 +354,22 @@ const App = {
     el.textContent = id ? ((State.units || {})[id] || 'Unidade') : 'Sem unidade definida — fale com o administrador';
   },
 
-  /* Área do Cliente: a unidade vem do cadastro do usuário (Configurações ›
-     Usuários › nível Unidade), não é mais escolhida aqui. */
+  /* Área de Solicitações (antiga Área do Cliente): a unidade vem do cadastro
+     do usuário (Configurações › Usuários), não é escolhida aqui. */
   abrirAreaCliente() {
+    if (!GT.pode('area_solicitacoes')) { App._telaAreas(); return; }
     const unidade = GT.sessao && GT.sessao.unidade;
     if (!unidade) {
       toast('Seu usuário ainda não tem unidade definida. Fale com o administrador.', 'error');
       return;
     }
+    // Quem tem as duas áreas ganha o botão "Trocar de área" lá dentro
+    try { sessionStorage.setItem('tic_duasAreas', App._areas().ambas ? '1' : '0'); } catch (e) {}
     // A unidade vai no mesmo lugar que o módulo financeiro já lê
     State.currentUnit = unidade;
     LS.save('currentUnit', unidade);
-    App._logActivity?.('Tela de Unidade', 'Abriu a Área do Cliente', (State.units || {})[unidade] || '');
-    App._loadingModulo('Abrindo Área do Cliente...', () => {
+    App._logActivity?.('Tela de Unidade', 'Abriu a Área de Solicitações', (State.units || {})[unidade] || '');
+    App._loadingModulo('Abrindo Área de Solicitações...', () => {
       window.location.href = 'financeiro.html?modo=unidade';
     }, true);
   },
@@ -408,15 +445,30 @@ const App = {
       State.unitSetores = v || {};
       if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') App.renderHomeConfig?.();
     });
+    App._ligarListenersSistema();
+  },
+
+  /* O resto só com a Área do Sistema (e cada um com a permissão do que lê):
+     o banco recusa para quem não pode, e um "sem permissão" no console a cada
+     login não ajuda ninguém. Liga uma vez; se a permissão chegar depois
+     (administrador liberou), liga na hora. */
+  _ligados: {},
+  _ligarListenersSistema() {
+    if (!GT.sessao) return;
+    const liga = (caminho, cb) => {
+      if (App._ligados[caminho]) return;
+      try { App._ligados[caminho] = DB.listen(caminho, cb) || true; }
+      catch (e) { console.error('[listener] ' + caminho, e); }
+    };
+    if (!GT.pode('area_sistema')) return;
     liga('activityLog', v => { State.activityLog = v || {}; });
     // Lista de usuários (usuarios/{uid}) para o perfil
     if (GT.pode('usuarios_ver')) liga('usuarios', v => {
       State.admins = {};
       Object.entries(v || {}).forEach(([uid, u]) => { State.admins[uid] = Object.assign({ uid }, u); });
     });
-
     // Badge de solicitações pendentes no botão Financeiro
-    liga('requests', v => {
+    if (GT.pode('ver_financeiro')) liga('requests', v => {
       const n = Object.values(v || {}).filter(r => r && r.status === 'Solicitado').length;
       const el = document.getElementById('nav-badge-pending');
       if (el) { el.textContent = n; el.style.display = n ? '' : 'none'; }
@@ -635,13 +687,19 @@ const App = {
     const f = App._PERM_MODULO[modulo] || modulo;
     if (!GT.pode(f)) return false;
     const m = (GT.MODULOS || []).find(x => x.perm === f);
-    return !m || m.abas.some(a => GT.pode(a.k + '_ver'));
+    return !m || m.abas.some(a => !a.semAba && GT.pode(a.k + '_ver'));   // semAba (senhas) não é aba do menu
   },
 
   /* O administrador mudou alguma permissão (vale na hora, sem novo login):
      menu do painel, abas de Configurações e abas dos módulos já abertos. */
   _permissoesMudaram() {
-    if (!GT.sessao || App._ehTelaUnidade()) return;
+    if (!GT.sessao) return;
+    App._pintarTrocarArea();
+    // Fora do painel (escolha de área): refaz os cards
+    if (App._ehTelaUnidade()) { App._telaAreas(); return; }
+    // Perdeu a Área do Sistema enquanto estava no painel: vai para o que sobrou
+    if (!GT.pode('area_sistema')) { App._voltouDaArea = true; App._entrarNoSistema(); return; }
+    App._ligarListenersSistema();
     App.aplicarPermissoes();
     const abas = App._cfgAbas();
     document.querySelectorAll('#cfg-tabs button[data-sec]').forEach(b => { b.hidden = !abas.includes(b.dataset.sec); });
