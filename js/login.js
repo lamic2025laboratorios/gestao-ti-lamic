@@ -173,6 +173,8 @@ N.msgErro = e => {
     "auth/configuration-not-found":"O Authentication ainda não foi ativado neste projeto do Firebase (Console › Authentication › Vamos começar › E-mail/senha).",
     "auth/user-disabled":"Esta conta foi desativada.",
     "auth/unauthorized-domain":"Este endereço não está autorizado no Firebase (Authentication > Configurações > Domínios autorizados).",
+    "auth/unauthorized-continue-uri":"Este endereço do sistema não está autorizado no Firebase para o link de senha nova. Use o site oficial ou peça ao TI para autorizar este endereço (Authentication > Configurações > Domínios autorizados).",
+    "auth/invalid-continue-uri":"Abra o sistema pelo site (endereço com https) para pedir a senha nova.",
     "auth/api-key-not-valid":"A apiKey do Firebase não é válida."
   };
   for(const k in T) if(c.includes(k)) return T[k];
@@ -190,13 +192,15 @@ N.entrar = async (email, senha, lembrar) => {
    de criar a senha no link, o botão "Continuar" volta para o sistema com
    ?senha=nova: o login avisa e libera o bloqueio de tentativas deste e-mail. */
 N.endereco = () => location.origin + location.pathname.replace(/[^/]*$/, "");
-/* O texto do e-mail é o modelo do projeto no Firebase (Authentication ›
-   Templates › Redefinição de senha), em português, com a marca LAMIC. Vai sem
-   idioma no pedido para o Firebase usar esse modelo (idioma padrão do projeto:
-   pt-BR); com idioma, ele pode mandar o texto padrão dele no lugar. */
+/* O Firebase não deixa editar o modelo deste e-mail neste projeto (Authentication
+   › Modelos: "As atualizações de modelos de e-mail não estão disponíveis").
+   Por isso o pedido vai com o idioma pt-BR: o Firebase manda a tradução dele em
+   português do texto padrão. %APP_NAME% no e-mail é o "Nome exibido ao público"
+   (Configurações do projeto › Geral). O endereço do "Continuar" precisa estar em
+   Authentication › Configurações › Domínios autorizados (GitHub Pages e Vercel). */
 N.redefinir = async email => {
   const e = String(email).trim(), a = F().auth, idioma = a.languageCode;
-  try { a.languageCode = null; } catch(_){}
+  try { a.languageCode = "pt-BR"; } catch(_){}
   try { return await F().sendPasswordResetEmail(a, e, {url: N.endereco() + "?senha=nova&e=" + encodeURIComponent(e)}); }
   finally { try { a.languageCode = idioma; } catch(_){} }
 };
