@@ -6,9 +6,10 @@
 
    Login: Firebase Authentication, e-mail e senha.
    Banco (Realtime Database):
-     usuarios/{uid}              -> {nome, email, perfil, unidade, criado_em, alterado_em, alterado_por, perfil_antes}
-                                    perfil: "pendente" | "unidade" | "tecnico" | "supervisor" | "admin" | "bloqueado"
-                                    unidade: id da unidade (só para o nível Unidade — é a unidade dos pedidos dela)
+     usuarios/{uid}              -> {nome, email, perfil, unidade, setor, criado_em, alterado_em, alterado_por, perfil_antes}
+                                    perfil: "pendente" | "unidade" (Colaborador) | "tecnico" | "supervisor" | "admin" | "bloqueado"
+                                    unidade: id da unidade da pessoa (é para ela que vão os pedidos dela)
+                                    setor: id do setor da unidade (unitSetores/{unidade}/{setor})
      permissoes/{nível}/{função} -> true/false (o que Técnico e Supervisor podem fazer;
                                     Administrador pode tudo — Configurações › Permissões)
    O sistema só abre depois que a pessoa entra com um nível liberado. Aí este
@@ -21,27 +22,34 @@ const $ = GT.$ = s => document.querySelector(s);
 GT.esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 /* ---------- hierarquia: níveis e funções ---------- */
-GT.NIVEIS = {unidade:"Unidade", tecnico:"Técnico", supervisor:"Supervisor", admin:"Administrador"};
-GT.PERFIL_TXT = {admin:"Administrador", supervisor:"Supervisor", tecnico:"Técnico", unidade:"Unidade", pendente:"Aguardando aprovação", bloqueado:"Bloqueado"};
+// Perfis. O valor gravado no banco continua o mesmo ("unidade" etc.); só o nome
+// na tela mudou: o perfil "unidade" se chama Colaborador (quem pede ao TI).
+GT.NIVEIS = {unidade:"Colaborador", tecnico:"Técnico", supervisor:"Supervisor", admin:"Administrador"};
+GT.PERFIL_TXT = {admin:"Administrador", supervisor:"Supervisor", tecnico:"Técnico", unidade:"Colaborador", pendente:"Aguardando aprovação", bloqueado:"Bloqueado"};
 // Funções que o administrador liga/desliga por nível em Configurações › Permissões. [chave, nome, grupo da tela, explicação]
 GT.FUNCOES = [
   ["ver_financeiro","Ver o Financeiro","Módulos","Abrir o módulo Financeiro (solicitações, compras, estoque, calendário)."],
   ["ver_inventario","Ver o Inventário TI","Módulos","Abrir o Inventário TI."],
-  ["editar_cadastros","Unidades e setores","Configurações","Abrir Configurações › Unidades e cadastrar, renomear ou apagar unidades e setores."],
-  ["usuarios_ver","Ver a lista de usuários","Usuários","Abrir a aba Usuários e ver nome, e-mail, nível e unidade."],
-  ["usuarios_criar","Cadastrar usuário","Usuários","Criar a conta de outra pessoa (nunca de administrador)."],
-  ["usuarios_aprovar","Aprovar e editar usuário","Usuários","Liberar cadastro pendente e mudar nível (Unidade/Técnico/Supervisor) e a unidade de quem é nível Unidade."],
+  ["editar_cadastros","Unidades e setores","Configurações","Abrir Configurações › Gerais › Unidades e Setores e cadastrar, renomear ou apagar unidades e setores."],
+  ["usuarios_ver","Ver a lista de usuários","Usuários","Abrir Configurações › Usuários (Grupos e Gerenciar) e ver nome, e-mail, perfil, unidade e setor."],
+  ["usuarios_criar","Cadastrar usuário","Usuários","Criar a conta de outra pessoa (nunca de administrador). A pessoa recebe no e-mail o link para criar a senha."],
+  ["usuarios_aprovar","Aprovar e editar usuário","Usuários","Liberar cadastro pendente e mudar nome, perfil (Colaborador/Técnico/Supervisor), unidade e setor."],
   ["usuarios_bloquear","Bloquear e desbloquear","Usuários","Tirar ou devolver o acesso sem apagar o cadastro."],
-  ["usuarios_apagar_unidade","Apagar usuário Unidade","Usuários","Remover do sistema quem tem nível Unidade."],
-  ["usuarios_apagar_tecnico","Apagar usuário Técnico","Usuários","Remover do sistema quem tem nível Técnico."],
-  ["usuarios_apagar_supervisor","Apagar usuário Supervisor","Usuários","Remover do sistema quem tem nível Supervisor."],
+  ["usuarios_apagar_unidade","Apagar usuário Colaborador","Usuários","Remover do sistema quem tem o perfil Colaborador."],
+  ["usuarios_apagar_tecnico","Apagar usuário Técnico","Usuários","Remover do sistema quem tem o perfil Técnico."],
+  ["usuarios_apagar_supervisor","Apagar usuário Supervisor","Usuários","Remover do sistema quem tem o perfil Supervisor."],
   ["usuarios_redefinir_senha","Redefinir senha de usuário","Usuários","Enviar para o e-mail da pessoa o link para criar senha nova."]
 ];
-// Só administrador, sempre (não dá para liberar para outro nível)
-GT.FUNCOES_ADMIN = [["Dar ou tirar o nível Administrador","Só um administrador promove ou rebaixa outro administrador."],
+// Só administrador, sempre (não dá para liberar para outro perfil)
+GT.FUNCOES_ADMIN = [["Dar ou tirar o perfil Administrador","Só um administrador promove ou rebaixa outro administrador."],
   ["Editar, bloquear ou apagar um Administrador","Ninguém abaixo mexe na conta de um administrador."],
-  ["Configurar as permissões","Só administrador muda esta tabela."]];
-// Nível Unidade: entra direto na tela "Solicitar Compra TI" (fixo, não depende da tabela)
+  ["Configurar as permissões e as Configurações padrão","Só administrador muda esta tabela e Gerais › Configurações padrão."]];
+/* Gerais › Configurações padrão: "Colaborador entra direto em Solicitações".
+   Fica na tabela do perfil (permissoes/unidade/solicitacoes_direto), que todo
+   mundo lê e só o administrador grava. Não é permissão: não entra na conta do
+   GT.podeComo nem na tabela de Permissões. */
+GT.colaboradorDireto = () => !!((GT.perms || {}).unidade || {}).solicitacoes_direto;
+// Perfil Colaborador ("unidade"): só a Área de Solicitações, até o administrador liberar mais
 GT.PERMS_PADRAO = {
   unidade:{},
   tecnico:{ver_financeiro:true, ver_inventario:true},
@@ -231,18 +239,33 @@ N.definirPerfil = (uid, perfil) => window._update(ref("usuarios/" + uid), {perfi
 // guarda o nível que a pessoa tinha antes do bloqueio, para devolver ao desbloquear
 N.bloquear = (uid, perfilAntes) => window._update(ref("usuarios/" + uid), {perfil:"bloqueado", perfil_antes:perfilAntes, alterado_em:agora(), alterado_por:quem()});
 N.definirUnidade = (uid, unidade) => window._update(ref("usuarios/" + uid), {unidade:unidade || null, alterado_em:agora(), alterado_por:quem()});
-// Cadastrar outra pessoa sem sair da própria conta: usa uma segunda conexão só para criar o login
-N.criarUsuario = async (nome, email, senha, perfil, unidade) => {
-  const f = F();
+// Muda vários campos de uma vez (nome, unidade, setor, perfil…) — Usuários › Editar
+N.salvarUsuario = (uid, campos) => window._update(ref("usuarios/" + uid), Object.assign({}, campos, {alterado_em:agora(), alterado_por:quem()}));
+// Senha que ninguém fica sabendo: só existe para criar a conta; a pessoa cria a dela pelo link do e-mail
+const senhaDescartavel = () => { const b = new Uint8Array(18); crypto.getRandomValues(b); return btoa(String.fromCharCode(...b)).replace(/[^A-Za-z0-9]/g, "") + "Aa1!"; };
+/* Cadastrar outra pessoa sem sair da própria conta: uma segunda conexão só
+   para criar o login. Sem senha provisória (como no sistema de Termos): a
+   conta nasce com uma senha aleatória e a pessoa recebe no e-mail o link para
+   criar a própria. `d` = {nome, email, perfil, unidade, setor, ativo}.
+   Desativado (ativo false) nasce Bloqueado, guardando o perfil escolhido.
+   Devolve {uid, enviado} (enviado: o e-mail com o link saiu). */
+N.criarUsuario = async d => {
+  const f = F(), nome = String(d.nome).trim();
   const sec = f.initializeApp(f.config, "cadastro-" + Date.now());
+  let uid, email;
   try {
     const a2 = f.getAuth(sec);
-    const c = await f.createUserWithEmailAndPassword(a2, String(email).trim(), senha);
+    const c = await f.createUserWithEmailAndPassword(a2, String(d.email).trim(), senhaDescartavel());
     try { await f.updateProfile(c.user, {displayName:nome}); } catch(e){}
-    await window._set(ref("usuarios/" + c.user.uid), {nome:String(nome).trim(), email:c.user.email, perfil, unidade:unidade || null, criado_em:agora(), criado_por:quem()});
+    uid = c.user.uid; email = c.user.email;
+    const reg = {nome, email, perfil: d.ativo === false ? "bloqueado" : d.perfil, unidade:d.unidade || null, setor:d.setor || null, criado_em:agora(), criado_por:quem()};
+    if(d.ativo === false) reg.perfil_antes = d.perfil;
+    await window._set(ref("usuarios/" + uid), reg);
     try { await f.signOut(a2); } catch(e){}
-    return c.user.uid;
   } finally { try { await f.deleteApp(sec); } catch(e){} }
+  let enviado = true;
+  try { await N.redefinir(email); } catch(e){ enviado = false; console.warn("[cadastro] e-mail do link", e); }
+  return {uid, enviado};
 };
 N.removerUsuario = uid => window._remove(ref("usuarios/" + uid));
 
