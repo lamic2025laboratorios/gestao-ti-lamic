@@ -99,6 +99,9 @@ const CAMPOS_LOG = ['ts', 'ator', 'atorTipo', 'unitName', 'modulo', 'acao', 'det
 const CAMPOS_PEDIDO = ['unitId', 'unitName', 'setor', 'groupId', 'groupName', 'urgent', 'obs', 'status', 'createdAt',
   'shippedStatus', 'shippedAt', 'solicitanteUid', 'solicitanteNome', 'solicitanteEmail',
   'num', 'cor', 'nums', 'cores', 'qty', 'modelo', 'batModel', 'reason', 'product', 'seq'];
+// O pedido é desta pessoa: ela fez, ou não tem dono e é da unidade do cadastro dela
+const PED = c => `root.child('requests/' + $id + '/${c}')`;
+const DONO_PEDIDO = `(${PED('solicitanteUid')}.val() === auth.uid || (!${PED('solicitanteUid')}.exists() && ${PED('paraUnidade')}.val() === ${MINHA_UNI}))`;
 const CAMPOS_ITLOG = ['ts', 'user', 'admin', 'equipCode', 'tipo', 'acao', 'detalhe', 'unitId'];
 const CAMPOS_ALERTA = ['ts', 'id', 'tipo', 'nivel', 'txt', 'estado'];
 
@@ -140,20 +143,23 @@ const regras = {
 
     // ---- Financeiro ----
     requests: {
-      // Painel: quem vê o Financeiro. Área de Solicitações: só os pedidos da
-      // própria unidade (consulta por unitId; a lista inteira é recusada)
-      '.read': `${FINR} || (${SOL} && query.orderByChild === 'unitId' && query.equalTo === ${MINHA_UNI})`,
+      // Painel: quem vê o Financeiro. Área de Solicitações: cada pessoa vê só
+      // os pedidos dela (consulta por solicitanteUid) e os sem dono da unidade
+      // do cadastro dela (consulta por paraUnidade: os antigos, do tempo do
+      // login por unidade, e os que o TI lança pela unidade). A lista inteira,
+      // a consulta por unitId e os pedidos dos outros são recusados.
+      '.read': `${FINR} || (${SOL} && query.orderByChild === 'solicitanteUid' && query.equalTo === auth.uid) || (${SOL} && query.orderByChild === 'paraUnidade' && query.equalTo === ${MINHA_UNI})`,
       '.write': FINW,
-      '.indexOn': ['unitId'],
+      '.indexOn': ['unitId', 'solicitanteUid', 'paraUnidade'],
       '$id': {
         // Solicitações: só cria pedido novo, da própria unidade, em nome próprio
         '.write': `${SOL} && !data.exists() && newData.child('unitId').val() === ${MINHA_UNI} && newData.child('status').val() === 'Solicitado' && newData.child('solicitanteUid').val() === auth.uid`,
-        // ...e confirma o recebimento de pedido da própria unidade
+        // ...e confirma o recebimento do próprio pedido (ou de um sem dono da unidade dela)
         // Quem não edita o Financeiro só grava os campos do formulário, com tamanho
         '$campo': { '.validate': `(${FINW}) || (${SO('$campo', CAMPOS_PEDIDO)} && ${TXT(2000)})` },
-        recebidoAt: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()`, '.validate': TXT(100) },
-        recebidoPor: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.isString()`, '.validate': TXT(300) },
-        recebidoPorUid: { '.write': `${SOL} && root.child('requests/' + $id + '/unitId').val() === ${MINHA_UNI} && newData.val() === auth.uid`, '.validate': TXT(128) }
+        recebidoAt: { '.write': `${SOL} && ${DONO_PEDIDO} && newData.isString()`, '.validate': TXT(100) },
+        recebidoPor: { '.write': `${SOL} && ${DONO_PEDIDO} && newData.isString()`, '.validate': TXT(300) },
+        recebidoPorUid: { '.write': `${SOL} && ${DONO_PEDIDO} && newData.val() === auth.uid`, '.validate': TXT(128) }
       }
     },
     meta: { '.read': FINR, '.write': FINW,
