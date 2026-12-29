@@ -74,7 +74,17 @@ const ALVO = "data.child('perfil').val()", NOVO = "newData.child('perfil').val()
 const SELF = `auth != null && auth.uid === $uid && !data.exists() && ${NOVO} === 'pendente' && !newData.child('unidade').exists() && !newData.child('perfil_antes').exists()`;
 const CRIAR = `!data.exists() && ${POD('usuarios_criar')}`;
 const APAGAR = `data.exists() && !newData.exists() && ((${ALVO} === 'unidade' && ${POD('usuarios_apagar_unidade')}) || (${ALVO} === 'tecnico' && ${POD('usuarios_apagar_tecnico')}) || (${ALVO} === 'supervisor' && ${POD('usuarios_apagar_supervisor')}) || ((${ALVO} === 'pendente' || ${ALVO} === 'bloqueado') && ${POD('usuarios_aprovar')}))`;
-const EDITAR = `data.exists() && newData.exists() && (((${NOVO} === 'bloqueado' || ${ALVO} === 'bloqueado') && ${POD('usuarios_bloquear')}) || (${NOVO} !== 'bloqueado' && ${POD('usuarios_aprovar')}))`;
+// Mudar o perfil, a unidade e aprovar cadastro: só o administrador (pedido de 29/12/2026).
+// Os outros, com a permissão, só bloqueiam/desbloqueiam (guardando e devolvendo o
+// perfil de antes) e mudam o setor e o nome de quem já foi aprovado.
+const ANTES = c => `${c}.child('perfil_antes').val()`;
+const MESMA_UNI = "newData.child('unidade').val() === data.child('unidade').val()";
+const MESMO_PERFIL = `${NOVO} === ${ALVO} && ${ANTES('newData')} === ${ANTES('data')}`;
+const BLOQUEIA = `${ALVO} !== 'bloqueado' && ${ALVO} !== 'pendente' && ${NOVO} === 'bloqueado' && ${ANTES('newData')} === ${ALVO}`;
+const DESBLOQUEIA = `${ALVO} === 'bloqueado' && ${NOVO} !== 'bloqueado' && ${NOVO} !== 'pendente' && (${NOVO} === ${ANTES('data')} || (!data.child('perfil_antes').exists() && ${NOVO} === 'unidade'))`;
+const EDITAR = `data.exists() && newData.exists() && ${MESMA_UNI} && ((((${BLOQUEIA}) || (${DESBLOQUEIA})) && ${POD('usuarios_bloquear')}) || (${ALVO} !== 'pendente' && ${MESMO_PERFIL} && ${POD('usuarios_aprovar')}))`;
+// A própria pessoa (já aprovada) muda o nome, o telefone e o "sobre" no Perfil
+const EU_EDITO = "auth != null && auth.uid === $uid && data.parent().child('perfil').isString() && data.parent().child('perfil').val().matches(/^(admin|supervisor|tecnico|unidade)$/)";
 // Conta de outra pessoa: administrador faz tudo; os outros níveis só com a
 // permissão e nunca em administrador (nem dando o nível Administrador)
 const OUTRO = `auth != null && auth.uid !== $uid && (${ADMIN} || (${ALVO} !== 'admin' && ${NOVO} !== 'admin' && (${CRIAR} || ${APAGAR} || ${EDITAR})))`;
@@ -95,14 +105,15 @@ const TXT = n => `((newData.isString() && newData.val().length <= ${n}) || newDa
 // Só os campos que o sistema grava ($v = nome da variável do nó)
 const SO = ($v, campos) => `${$v}.matches(/^(${campos.join('|')})$/)`;
 const REGISTRO = { '.validate': `(${ADM}) || newData.hasChildren()` };
-const CAMPOS_LOG = ['ts', 'ator', 'atorTipo', 'unitName', 'modulo', 'acao', 'detalhe', 'alvo'];
+// atorUid / uid: quem fez (o Perfil › Atividade acha os logs da pessoa por ele; os antigos, pelo nome)
+const CAMPOS_LOG = ['ts', 'ator', 'atorTipo', 'atorUid', 'unitName', 'modulo', 'acao', 'detalhe', 'alvo'];
 const CAMPOS_PEDIDO = ['unitId', 'unitName', 'setor', 'groupId', 'groupName', 'urgent', 'obs', 'status', 'createdAt',
   'shippedStatus', 'shippedAt', 'solicitanteUid', 'solicitanteNome', 'solicitanteEmail',
   'num', 'cor', 'nums', 'cores', 'qty', 'modelo', 'batModel', 'reason', 'product', 'seq'];
 // O pedido é desta pessoa: ela fez, ou não tem dono e é da unidade do cadastro dela
 const PED = c => `root.child('requests/' + $id + '/${c}')`;
 const DONO_PEDIDO = `(${PED('solicitanteUid')}.val() === auth.uid || (!${PED('solicitanteUid')}.exists() && ${PED('paraUnidade')}.val() === ${MINHA_UNI}))`;
-const CAMPOS_ITLOG = ['ts', 'user', 'admin', 'equipCode', 'tipo', 'acao', 'detalhe', 'unitId'];
+const CAMPOS_ITLOG = ['ts', 'user', 'uid', 'admin', 'equipCode', 'tipo', 'acao', 'detalhe', 'unitId'];
 const CAMPOS_ALERTA = ['ts', 'id', 'tipo', 'nivel', 'txt', 'estado'];
 
 const regras = {
@@ -114,6 +125,10 @@ const regras = {
         '.write': `(${SELF}) || (${OUTRO})`,
         '.validate': "newData.hasChild('perfil')",
         perfil: { '.validate': "newData.isString() && newData.val().matches(/^(pendente|unidade|tecnico|supervisor|admin|bloqueado)$/)" },
+        // Perfil da pessoa (Sobre): ela mesma muda o nome, o telefone e o "sobre"
+        nome: { '.write': EU_EDITO, '.validate': `(${ADM}) || (newData.isString() && newData.val().length > 0 && newData.val().length <= 300)` },
+        tel: { '.write': EU_EDITO, '.validate': `(${ADM}) || (newData.isString() && newData.val().length <= 40)` },
+        sobre: { '.write': EU_EDITO, '.validate': `(${ADM}) || (newData.isString() && newData.val().length <= 600)` },
         // Cada campo: texto curto. Quem se cadastra sozinho só grava nome, e-mail e data
         '$campo': { '.validate': `${TXT(300)} && (auth.uid !== $uid || ${SO('$campo', ['nome', 'email', 'criado_em'])})` }
       }

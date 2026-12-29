@@ -3193,13 +3193,18 @@ const App = {
       (pend.length > TOP ? `<div class="mgmt-more" onclick="App.clicarAba(document.querySelector('.nav-item[data-tab=tab-requests]'))">Ver todas (${escHTML(pend.length)}) →</div>` : '');
   },
 
-  // Card "Log de Atividades" — timeline de auditoria multiusuário (Estoque/Configurações/
-  // Calendário/Solicitações), alimentada por App._logActivity() nas ações principais.
+  // Card "Log de Atividades" do Dashboard — só Solicitações (pedidos e envios) e
+  // Estoque (entradas e saídas). Todos os registros, destes e dos outros módulos,
+  // ficam na casca, em Perfil › "Todas as atividades" (js/perfil.js).
+  _LOG_MODULOS_FIN: ['Solicitações', 'Estoque'],
+  _logsDoFinanceiro() {
+    return Object.entries(State.activityLog || {}).filter(([, l]) => l && App._LOG_MODULOS_FIN.includes(l.modulo));
+  },
   _populateActivityYearFilter() {
     const sel = document.getElementById('activity-filter-year'); if (!sel) return;
     const cur = sel.value;
     const years = new Set();
-    Object.values(State.activityLog || {}).forEach(l => { if (l.ts) years.add(l.ts.substring(0, 4)); });
+    App._logsDoFinanceiro().forEach(([, l]) => { if (l.ts) years.add(l.ts.substring(0, 4)); });
     sel.innerHTML = '<option value="">Todos</option>' +
       [...years].sort().reverse().map(y => `<option value="${escHTML(y)}">${escHTML(y)}</option>`).join('');
     if (cur) sel.value = cur;
@@ -3218,7 +3223,7 @@ const App = {
     const activeCount = (fModulo ? 1 : 0) + (fYear ? 1 : 0) + (fSearch ? 1 : 0);
     if (filterBadge) { filterBadge.textContent = activeCount; filterBadge.style.display = activeCount ? '' : 'none'; }
 
-    let logs = Object.entries(State.activityLog || {})
+    let logs = App._logsDoFinanceiro()
       .map(([id, l]) => ({ id, ...l }))
       .sort((a, b) => (b.ts || '').localeCompare(a.ts || ''));
 
@@ -5473,8 +5478,15 @@ const App = {
      "Minhas solicitações" = as que esta conta criou (solicitanteUid) e as sem
      dono da unidade do cadastro (paraUnidade). */
   _clienteFiltroSel: 'todas',
+  // Título da aba do navegador na Área de Solicitações (a página fica sozinha, fora da casca)
+  _tituloCliente(aba) {
+    if (window.top !== window) return;   // dentro da casca, quem cuida do título é ela
+    const nome = aba === 'minhas' ? 'Minhas solicitações' : aba === 'nova' ? 'Nova solicitação' : '';
+    document.title = (nome ? nome + ' · ' : '') + 'Área de Solicitações · Gestão TI';
+  },
   clienteAba(aba, filtro) {
     document.querySelectorAll('.ac-tabs button[data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === aba)));
+    App._tituloCliente(aba);
     const pn = document.getElementById('ac-p-nova'), pm = document.getElementById('ac-p-minhas');
     if (pn) pn.hidden = aba !== 'nova';
     if (pm) pm.hidden = aba !== 'minhas';
@@ -7720,7 +7732,6 @@ const App = {
     App.renderGroupsAdmin();
     App.renderSubgroupsAdmin();
     App.renderSuppliersAdmin();
-    App.renderAdminsCards();
     App.populateGroupSelects();
     App.populateSubgroupFilterSel();
     App.renderCodigosTab();
@@ -8400,18 +8411,6 @@ const App = {
     const items=[].concat((State.subgroups||{})[gid]||[]);
     items.splice(idx,1);
     DB.set(`subgroups/${gid}`,items).then(()=>App.renderSubgroupsAdmin());
-  },
-
-  // Contador de logs no card de Ferramentas (aba Configurações). A antiga
-  // lista de administradores do login antigo (nó admins, com senhas) saiu:
-  // usuários e níveis ficam em Configurações do painel.
-  renderAdminsCards() {
-    const logCountEl = document.getElementById('config-logs-count');
-    if (logCountEl) {
-      const n = Object.keys(State.activityLog || {}).length;
-      // Sem logs, mantém a descrição do card — antes ficava um espaço vazio
-      logCountEl.textContent = n ? `${n} registro${n!==1?'s':''} no total` : 'Quem fez o quê e quando, dia a dia';
-    }
   },
 
   // GENERIC
@@ -10148,9 +10147,12 @@ const App = {
       const isAdmin = !!State.adminUser;
       const unitName = !isAdmin ? (State.units?.[State.currentUnit] || null) : null;
       const ator = isAdmin ? State.adminUser : (unitName || 'Unidade');
+      // quem fez, mesmo se mudar de nome (Perfil › Atividade, na casca)
+      let atorUid = null;
+      try { const g = window.parent !== window ? window.parent.GT : window.GT; atorUid = (g && g.sessao && g.sessao.uid) || null; } catch (e) {}
       await DB.push('activityLog', {
         ts: new Date().toISOString(),
-        ator, atorTipo: isAdmin ? 'admin' : 'unidade', unitName,
+        ator, atorTipo: isAdmin ? 'admin' : 'unidade', unitName, atorUid,
         modulo, acao, detalhe,
         ...(extra || {})   // ex.: { alvo, mudancas: [{campo, de, para}] }
       });
@@ -10199,105 +10201,8 @@ const App = {
     reader.readAsText(file);
   },
 
-  // Baixa todos os logs num arquivo CSV (abre no Excel).
-  baixarLogs() {
-    const logs = Object.values(State.activityLog || {}).sort((a, b) => (a.ts || '').localeCompare(b.ts || ''));
-    if (!logs.length) { toast('Nenhum log para baixar.', 'error'); return; }
-    const esc = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    const linhas = [['Data/Hora', 'Quem', 'Tipo', 'Módulo', 'Ação', 'Detalhe'].join(';')];
-    logs.forEach(l => {
-      const dh = l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '';
-      const quem = l.ator + (l.unitName ? ` (${l.unitName})` : (l.atorTipo === 'admin' ? ' (Admin)' : ''));
-      let det = l.detalhe || '';
-      if (Array.isArray(l.mudancas) && l.mudancas.length) det += ' || ' + l.mudancas.map(m => `${m.campo}: ${m.de} -> ${m.para}`).join(' ; ');
-      linhas.push([dh, quem, l.atorTipo || '', l.modulo || '', l.acao || '', det].map(esc).join(';'));
-    });
-    const csv = '﻿' + linhas.join('\r\n');   // BOM p/ acentos no Excel
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `logs-atividade-${new Date().toISOString().slice(0,10)}.csv`;
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    toast('Logs baixados.');
-  },
-
-  // Modal de logs com NAVEGAÇÃO POR DIA (setas), sem scroll longo.
-  _logsPorDia: {},
-  _logsDias: [],
-  _logsDiaIdx: 0,
-
-  showLogsCompletos() {
-    const porDia = {};
-    Object.entries(State.activityLog || {}).forEach(([id, l]) => {
-      const dia = (l.ts || '').substring(0, 10);
-      (porDia[dia] = porDia[dia] || []).push({ id, ...l });
-    });
-    Object.values(porDia).forEach(arr => arr.sort((a, b) => (b.ts || '').localeCompare(a.ts || '')));
-    App._logsPorDia = porDia;
-    App._logsDias = Object.keys(porDia).sort((a, b) => b.localeCompare(a));   // mais recente primeiro
-    App._logsDiaIdx = 0;
-    App._renderLogsDia();
-    const foot = document.getElementById('logs-full-footer');
-    if (foot) foot.style.display = App._souAdmin() ? 'flex' : 'none';   // apagar só p/ admin
-    document.getElementById('logs-full-modal').classList.remove('hidden');
-  },
-
-  // Administrador de verdade (perfil do login), não só "alguém entrou no painel"
-  _souAdmin() {
-    try { const g = window.parent !== window ? window.parent.GT : window.GT; return !!(g && g.sessao && g.sessao.perfil === 'admin'); } catch (e) { return false; }
-  },
-
-  // Apagar os logs: só administrador (as regras do banco também só deixam ele)
-  // e sempre depois de baixar a cópia em CSV, para o histórico não se perder.
-  apagarLogs() {
-    if (!App._souAdmin()) { toast('Apenas administradores podem apagar os logs.', 'error'); return; }
-    const n = Object.keys(State.activityLog || {}).length;
-    if (!n) { toast('Nenhum log para apagar.', 'error'); return; }
-    if (!confirm(`Apagar TODOS os ${n} registro(s) de log?\n\nAntes de apagar, o sistema baixa uma cópia (arquivo CSV, abre no Excel). Guarde esse arquivo: depois de apagados, os logs não voltam.`)) return;
-    App.baixarLogs();
-    if (!confirm('O arquivo com a cópia dos logs foi baixado? Confira na pasta Downloads.\n\nOK = apagar agora · Cancelar = não apagar')) return;
-    DB.remove('activityLog').then(() => {
-      toast('Logs apagados.');
-      document.getElementById('logs-full-modal').classList.add('hidden');
-    }).catch(() => toast('Erro ao apagar logs.', 'error'));
-  },
-
-  navLogsDia(dir) {
-    const max = App._logsDias.length - 1;
-    App._logsDiaIdx = Math.max(0, Math.min(max, App._logsDiaIdx + dir));
-    App._renderLogsDia();
-  },
-
-  _renderLogsDia() {
-    const body = document.getElementById('logs-full-body'); if (!body) return;
-    const dias = App._logsDias;
-    if (!dias.length) { body.innerHTML = '<div class="mgmt-empty" style="padding:30px">Nenhum registro ainda.</div>'; return; }
-    const idx = App._logsDiaIdx;
-    const dia = dias[idx];
-    const itens = App._logsPorDia[dia] || [];
-    const icones = { 'Estoque': '📦', 'Configurações': '⚙️', 'Calendário': '📅', 'Solicitações': '🧾' };
-    body.innerHTML = `
-      <div class="logs-nav">
-        <button class="logs-nav-btn" ${idx >= dias.length - 1 ? 'disabled' : ''} onclick="App.navLogsDia(1)" title="Dia anterior">‹</button>
-        <div class="logs-nav-dia">${escHTML(App._labelDia(dia))} <span class="log-dia-count">${escHTML(itens.length)}</span></div>
-        <button class="logs-nav-btn" ${idx <= 0 ? 'disabled' : ''} onclick="App.navLogsDia(-1)" title="Dia seguinte">›</button>
-      </div>
-      <div class="logs-nav-pos">${escHTML(idx + 1)} de ${escHTML(dias.length)} dia(s)</div>
-      <div class="logs-dia-lista">
-        ${itens.map(l => {
-          const quem = l.ator + (l.unitName ? ` (${l.unitName})` : (l.atorTipo === 'admin' ? ' (Admin)' : ''));
-          const hora = l.ts && l.ts.length > 10 ? l.ts.substring(11, 16) : '';
-          return `<div class="logf-item logf-click" onclick="App.showActivityDetail('${escJSAttr(l.id)}')" title="Clique para o detalhamento completo">
-            <span class="logf-ico" title="${escHTML(l.modulo || '—')}">${escHTML(icones[l.modulo] || '•')}</span>
-            <div class="logf-body">
-              <div class="logf-title"><strong>${escHTML(quem)}</strong> — ${escHTML(l.acao || '—')}</div>
-              ${l.detalhe ? `<div class="logf-sub">${escHTML(l.detalhe)}</div>` : ''}
-            </div>
-            <span class="logf-hora">${escHTML(hora)}</span>
-          </div>`;
-        }).join('')}
-      </div>`;
-  },
+  // Ver, baixar e apagar o histórico completo de atividades: foi para a casca,
+  // em Perfil › "Todas as atividades" (js/perfil.js), junto com o do Inventário.
 
   _setConnStatus(ok, msg) {
     let bar = document.getElementById('conn-status-bar');
@@ -10430,6 +10335,7 @@ document.addEventListener('DOMContentLoaded', () => {
       App._popularSelectSetor?.('req-setor', State.currentUnit, '');
       App.buildRequestPanel?.();
       App.goTo('screen-request');
+      App._tituloCliente((document.querySelector('.ac-tabs button[aria-selected="true"]') || { dataset: {} }).dataset.ac);
       App.restoreRequestForm?.();
       // Área de Solicitações: quem está logado (Firebase Auth) e os pedidos dele
       App._carregarCliente?.();

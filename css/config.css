@@ -165,7 +165,24 @@ button.uc.fora { background: #FAFBFC; }
 .uc-chip svg { width: 12px; height: 12px; }
 .uc-chip.av { border-color: #F5CF52; background: #FEF6E0; color: #6B3A06; }
 
-/* ---------- Gerenciar: a lista em tabela (planilha) ---------- */
+/* ---------- Status do usuário (como no Termos): verde ativo, amarelo aguardando, vermelho bloqueado ---------- */
+.su { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+.su::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.su.ok { border-color: #BFE6CC; background: #E3F5EC; color: #146C43; }
+.su.pend { border-color: #FCD34D; background: #FEF3C7; color: #92400E; }
+.su.desat { border-color: #F5B5B5; background: #FDE4E4; color: #B42318; }
+
+/* ---------- Gerenciar: lista simples; embaixo do nome, as etiquetas (perfil, unidade, setor, status) ---------- */
+#sx .ul-lista .uc-av { width: 40px; height: 40px; font-size: 14px; }
+#sx button.linha-txt.ul-abre { display: block; margin: -2px -4px; padding: 2px 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#sx button.ul-abre:hover > b { color: var(--tc-blue); text-decoration: underline; }
+#sx button.ul-abre:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: 2px; }
+#sx .linha-txt b small { display: inline; margin: 0; font-size: 12.5px; font-weight: 500; color: #5c6478; }
+#sx .ul-lista .linha-txt > small { overflow-wrap: anywhere; }
+#sx .ul-lista .linha.fora .uc-av { filter: grayscale(1); opacity: .6; }
+#sx .ul-lista .linha.fora .linha-txt b { color: #5c6478; }
+
+/* ---------- Tabelas (Permissões) ---------- */
 #sx .tbw { overflow-x: auto; border: 1px solid var(--tc-line); border-radius: 12px; }
 #sx table.tb { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 #sx table.tb th {
@@ -175,17 +192,6 @@ button.uc.fora { background: #FAFBFC; }
 #sx table.tb td { padding: 11px 12px; border-bottom: 1px solid #EEF2F8; vertical-align: middle; white-space: normal; text-align: left; }
 #sx table.tb tr:last-child td { border-bottom: 0; }
 #sx table.tb tr.fora td { color: #6b7690; }
-#sx .tb-quem { display: flex; align-items: center; gap: 10px; min-width: 220px; }
-#sx .tb-quem .uc-av { width: 38px; height: 38px; font-size: 13.5px; }
-#sx button.tb-abre { display: block; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-#sx button.tb-abre b { display: block; color: #0f1730; font-size: 14px; }
-#sx button.tb-abre small { display: block; color: #5c6478; font-size: 12.5px; overflow-wrap: anywhere; }
-#sx button.tb-abre:hover b { color: var(--tc-blue); text-decoration: underline; }
-#sx .tb-acoes { display: flex; gap: 8px; justify-content: flex-end; }
-#sx .st { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
-#sx .st.ok { background: #DCF5E6; color: #15803D; }
-#sx .st.pend { background: #FFF3CD; color: #8A6100; }
-#sx .st.can { background: #FDE4E4; color: var(--tc-bad); }
 
 /* ---------- Permissões: cartões dos perfis e tabela por perfil ---------- */
 #sx .perfis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
@@ -296,7 +302,7 @@ button.uc.fora { background: #FAFBFC; }
 /* Janela do usuário: perfil, unidade, cadastro, atividade, acessos e ações */
 .gt-jan .ud { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; margin-bottom: 14px; }
 .gt-jan .ud-c { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--tc-line); border-radius: 12px; background: #fff; }
-.gt-jan .ud-c > span { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5c6478; }
+.gt-jan .ud-c > span:not(.uc-nivel) { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5c6478; }
 .gt-jan .ud-c > b { font-size: 14px; color: #0f1730; overflow-wrap: anywhere; }
 .gt-jan .ud-c > small { font-size: 12px; color: #5c6478; overflow-wrap: anywhere; }
 .gt-jan .ud-c > .uc-nivel { align-self: flex-start; }

@@ -1076,11 +1076,10 @@
                 </div>
             </div>
 
-            <!-- ── Dados: Backup e Logs ── -->
+            <!-- ── Dados: Backup (os logs ficam na casca, em Perfil › "Todas as atividades") ── -->
             <div class="cf-view hidden" data-cf-view="dados">
                 <nav class="cf-subtabs" aria-label="Dados">
                     <button type="button" class="cf-subtab" data-cf-dados="backup" aria-current="page" onclick="invIr(['configuracoes','dados','backup']) || trocarAba(this, () => cfDados('backup'))">Backup</button>
-                    <button type="button" class="cf-subtab" data-cf-dados="logs" onclick="invIr(['configuracoes','dados','logs']) || trocarAba(this, () => cfDados('logs'))">Logs</button>
                 </nav>
 
                 <div class="cf-card" data-cf-dados-view="backup">
@@ -1112,49 +1111,6 @@
                         </div></li>
                     </ul>
                     <input type="file" id="import-file" accept=".json" style="display:none;" onchange="importData(this)">
-                </div>
-
-                <div class="cf-card hidden" data-cf-dados-view="logs">
-                    <div class="cf-card-head">
-                        <div>
-                            <h3 class="cf-card-tit">Logs do inventário</h3>
-                            <p class="cf-card-dica">O que foi feito em cada parte do inventário. Veja na tela ou baixe o arquivo.</p>
-                        </div>
-                    </div>
-                    <ul class="cf-list">
-                        <li><div class="cf-row">
-                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span>
-                            <span class="cf-row-txt"><span class="cf-row-tit">Logs do Dashboard</span><span class="cf-row-leg">O que foi adicionado, editado ou retirado nas unidades: guichês, templates e acessos</span></span>
-                            <span class="cf-row-acoes">
-                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'dashboard')" title="Ver logs" aria-label="Ver logs do Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('dashboard')" title="Baixar logs" aria-label="Baixar logs do Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
-                            </span>
-                        </div></li>
-                        <li><div class="cf-row">
-                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
-                            <span class="cf-row-txt"><span class="cf-row-tit">Logs de Equipamentos</span><span class="cf-row-leg">Da seção Equipamentos: cadastro, edição e exclusão dos equipamentos</span></span>
-                            <span class="cf-row-acoes">
-                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'equip')" title="Ver logs" aria-label="Ver logs de Equipamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('equip')" title="Baixar logs" aria-label="Baixar logs de Equipamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
-                            </span>
-                        </div></li>
-                        <li><div class="cf-row">
-                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span>
-                            <span class="cf-row-txt"><span class="cf-row-tit">Logs do Estoque</span><span class="cf-row-leg">Peças, licenças, celulares, ACs, periféricos e a lixeira</span></span>
-                            <span class="cf-row-acoes">
-                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'estoque')" title="Ver logs" aria-label="Ver logs do Estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('estoque')" title="Baixar logs" aria-label="Baixar logs do Estoque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
-                            </span>
-                        </div></li>
-                        <li><div class="cf-row">
-                            <span class="cf-selo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg></span>
-                            <span class="cf-row-txt"><span class="cf-row-tit">Logs de Manutenção</span><span class="cf-row-leg">Templates de PC: peça com problema/consertada, desmontagem e transferência</span></span>
-                            <span class="cf-row-acoes">
-                                <button type="button" class="cf-iconbtn" onclick="abrirLogsEquipamento(null,'manutencao')" title="Ver logs" aria-label="Ver logs de Manutenção"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                                <button type="button" class="cf-iconbtn" onclick="baixarLogsInventario('manutencao')" title="Baixar logs" aria-label="Baixar logs de Manutenção"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg></button>
-                            </span>
-                        </div></li>
-                    </ul>
                 </div>
             </div>
         </section>
@@ -1602,14 +1558,11 @@
     </div>
 </div>
 
-<!-- Modal: Logs / Rastreabilidade do inventário -->
+<!-- Modal: Informações do Template de PC (era também o histórico de logs, que foi para o Perfil da casca) -->
 <div id="logs-modal" class="modal hidden">
     <div class="modal-content jan jan-g" role="dialog" aria-modal="true" aria-labelledby="logs-modal-title">
         <header class="jan-cab">
             <div class="jan-tit"><h2 id="logs-modal-title">Logs do Inventário</h2></div>
-            <div class="jan-topo">
-                <button type="button" class="jan-link" onclick="baixarLogsModalAtual()" title="Baixar este histórico"><i class="ph ph-download-simple"></i> Baixar</button>
-            </div>
             <button type="button" class="jan-x" onclick="document.getElementById('logs-modal').classList.add('hidden')" aria-label="Fechar" title="Fechar"></button>
         </header>
         <div class="jan-corpo">
@@ -2333,7 +2286,7 @@
   };
   var INV_CF_SECOES = ['modelos', 'equipamentos', 'acessos', 'convenios', 'dados'];
   var INV_TIPOS = { impressoras: 'printer', etiquetadoras: 'label', termicas: 'thermal', webcams: 'webcam', leitores: 'bio', 'leitores-cartao': 'card', tvs: 'tv', celulares: 'mobile' };
-  var INV_DADOS = ['backup', 'logs'];
+  var INV_DADOS = ['backup'];   // a sub-aba Logs foi para o Perfil da casca; #…/dados/logs cai no Backup
   var _invRotaPendente = null;   // unidade pedida no endereço antes de o inventário chegar do banco
 
   // A casca (painel logado) que guarda o endereço; null fora dela

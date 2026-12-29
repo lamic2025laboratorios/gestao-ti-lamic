@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestão de TI</title>
+  <title>Gestão TI</title>
   <!-- Logo na aba do navegador e na tela inicial do celular -->
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="img/icon-512.png" />
@@ -634,9 +634,9 @@
               </div>
             </div>
 
-            <!-- Log de Atividades Recentes (auditoria multiusuário) — antes ficava
-                 embaixo, ao lado de Compras Parceladas; agora fica aqui, no lugar
-                 que era do Comparativo Anual. -->
+            <!-- Log de Atividades Recentes: só Solicitações (pedidos e envios) e
+                 Estoque (entradas e saídas). O histórico completo, de todos os
+                 módulos, fica na casca, em Perfil › "Todas as atividades". -->
             <div class="chart-card mgmt-card mgmt-card-log">
               <div class="chart-card-header">
                 <span>Log de Atividades Recentes</span>
@@ -660,8 +660,6 @@
                           <option value="">Todos</option>
                           <option value="Solicitações">Solicitações</option>
                           <option value="Estoque">Estoque</option>
-                          <option value="Configurações">Configurações</option>
-                          <option value="Calendário">Calendário</option>
                         </select>
                       </div>
                       <div class="filter-popover-row">
@@ -2235,64 +2233,6 @@
             </div>
           </div>
 
-          <!-- Logs de Atividade -->
-          <div class="cfg-card">
-            <div class="cfg-card-head">
-              <svg viewBox="0 0 24 24" fill="none"><path d="M3 3v5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.05 13A9 9 0 106 5.3L3 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              <h3>Logs de Atividade</h3>
-            </div>
-            <div class="cfg-card-body">
-              <div class="cfg-action-list">
-                <div class="cfg-action-card">
-                  <div class="cfg-action-ico">
-                    <svg viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="currentColor" stroke-width="2"/><polyline points="14 2 14 8 20 8" stroke="currentColor" stroke-width="2"/><path d="M16 13H8M16 17H8M10 9H8" stroke="currentColor" stroke-width="2"/></svg>
-                  </div>
-                  <div class="cfg-action-info">
-                    <strong>Histórico completo</strong>
-                    <span id="config-logs-count">Quem fez o quê e quando, dia a dia</span>
-                  </div>
-                  <div class="cfg-action-btns">
-                    <button class="cfg-ico-btn" onclick="App.showLogsCompletos()" title="Ver logs">
-                      <svg viewBox="0 0 24 24" fill="none"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/></svg>
-                    </button>
-                    <button class="cfg-ico-btn" onclick="App.baixarLogs()" title="Baixar logs">
-                      <svg viewBox="0 0 24 24" fill="none"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- Modal: Logs completos por dia -->
-        <div id="logs-full-modal" class="modal-overlay hidden">
-          <div class="modal-card form-modal" style="max-width:760px">
-            <div class="form-modal-header">
-              <div class="eqd-header-left">
-                <div class="eqd-header-icon-box">
-                  <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M9 11l3 3L22 4" stroke="currentColor" stroke-width="2"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke="currentColor" stroke-width="2"/></svg>
-                </div>
-                <div class="eqd-header-name">Logs de Atividade — Histórico Completo</div>
-              </div>
-              <div class="eqd-header-right">
-                <button class="eqd-icon-btn" onclick="document.getElementById('logs-full-modal').classList.add('hidden')" title="Fechar">
-                  <svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2"/></svg>
-                </button>
-              </div>
-            </div>
-            <div class="form-modal-stripe"></div>
-            <div class="form-modal-scroll">
-            <div class="modal-body" id="logs-full-body"></div>
-            </div>
-            <div class="modal-footer" id="logs-full-footer" style="display:none">
-              <button class="btn-delete" onclick="App.apagarLogs()">
-                <svg viewBox="0 0 24 24" fill="none" style="width:14px;vertical-align:middle;margin-right:5px"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                Apagar todos os logs
-              </button>
-            </div>
-          </div>
         </div>
 
       </div>

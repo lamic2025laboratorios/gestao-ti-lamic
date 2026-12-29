@@ -59,7 +59,7 @@ const App = {
 
   /* ══ ROTAS — cada tela com o próprio endereço (a parte depois do #) ══
        #areas · #dashboard · #configuracoes/{usuarios|permissoes|unidades}
-       #perfil/{sobre|atividade}/{id}
+       #perfil[/{sobre|atividade}/{id}] (sem id: o próprio perfil)
        #financeiro[/{calendario|solicitacoes|estoque|configuracoes}]
        #inventario[/{acessos|equipamentos|estoque}] · #inventario/unidade/{id}
        #inventario/configuracoes/{modelos/{tipo}|equipamentos|acessos|convenios|dados/{backup|logs}}
@@ -116,10 +116,13 @@ const App = {
       return ['configuracoes', ...App._cfgEscolher(min(p[1]), min(p[2])).split('/')];
     }
     if (tela === 'perfil') {
-      if (!GT.pode('usuarios_ver') || !p[2]) return ['dashboard'];
+      // Sem id, ou o perfil de outra pessoa sem poder ver usuários: o próprio perfil
+      const eu = GT.sessao.uid, aba = min(p[1]) === 'atividade' ? 'atividade' : 'sobre';
+      const alvo = p[2] ? String(p[2]) : eu;
+      if (alvo === eu || !GT.pode('usuarios_ver')) return ['perfil', aba, eu];
       // Lista de usuários já chegou e a pessoa não existe: volta para a lista
-      if (State._adminsChegaram && !(State.admins || {})[p[2]]) return ['configuracoes', 'usuarios', 'grupos'];
-      return ['perfil', min(p[1]) === 'atividade' ? 'atividade' : 'sobre', String(p[2])];
+      if (State._adminsChegaram && !(State.admins || {})[alvo]) return ['configuracoes', 'usuarios', 'grupos'];
+      return ['perfil', aba, alvo];
     }
     // Financeiro e Inventário: o menu da casca decide se abre; o módulo, qual aba
     if (!App._podeVer(tela)) return ['dashboard'];
@@ -269,6 +272,8 @@ const App = {
     document.querySelectorAll('#main-sidebar .nav-item').forEach(b => b.removeAttribute('aria-current'));
     const btn = App._ROTA_TAB[tela] && tela !== 'perfil' ? App._botaoDaTela(tela) : null;
     if (btn) btn.setAttribute('aria-current', 'page');
+    const sbEu = document.getElementById('sb-eu');
+    if (sbEu) { if (tela === 'perfil' && GT.sessao && p[2] === GT.sessao.uid) sbEu.setAttribute('aria-current', 'page'); else sbEu.removeAttribute('aria-current'); }
     const nomes = p.map(x => App._ROTA_NOME[x]).filter(Boolean);
     document.title = nomes.reverse().join(' · ') + ' · Gestão TI';
     const m = (tela === 'financeiro' || tela === 'inventario') ? App._modulo(tela) : null;
@@ -424,6 +429,7 @@ const App = {
       await DB.push('activityLog', {
         ts: new Date().toISOString(),
         ator, atorTipo: isAdmin ? 'admin' : 'unidade', unitName,
+        atorUid: (GT.sessao && GT.sessao.uid) || null,   // quem fez, mesmo se mudar de nome (Perfil › Atividade)
         modulo, acao, detalhe,
         ...(extra || {})
       });
@@ -463,6 +469,7 @@ const App = {
     const escondido = m.classList.toggle('hidden');
     const card = document.querySelector('.sidebar-user');
     if (card) card.classList.toggle('open', !escondido);
+    document.getElementById('sb-mais')?.setAttribute('aria-expanded', String(!escondido));
     if (!escondido && card) {
       const r = card.getBoundingClientRect();
       m.style.left   = r.left + 'px';
@@ -473,6 +480,13 @@ const App = {
   closeUserMenu() {
     document.getElementById('sb-user-menu')?.classList.add('hidden');
     document.querySelector('.sidebar-user')?.classList.remove('open');
+    document.getElementById('sb-mais')?.setAttribute('aria-expanded', 'false');
+  },
+  // A bolinha da conta (menu lateral) abre o próprio perfil, como no sistema de Termos
+  abrirMeuPerfil() {
+    if (!GT.sessao) return;
+    App.closeUserMenu();
+    App.ir(['perfil', 'sobre', GT.sessao.uid]);
   },
 
   /* Tela de carregamento: fica no ar o tempo que a entrada levar, com um
@@ -638,6 +652,17 @@ const App = {
     if (el) el.textContent = (nome.trim()[0] || '?').toUpperCase();
     if (nm) nm.textContent = nome;
     if (rl) rl.textContent = (s && GT.PERFIL_TXT[s.perfil]) || '';
+    const eu = document.getElementById('sb-eu');
+    if (eu) eu.setAttribute('aria-label', 'Meu perfil: ' + nome + (s && GT.PERFIL_TXT[s.perfil] ? ', ' + GT.PERFIL_TXT[s.perfil] : ''));
+  },
+  // O próprio cadastro mudou (login.js ouve usuarios/{uid}): nome novo no menu, nos
+  // próximos registros de atividade e no Perfil aberto
+  _euMudou(p) {
+    const s = GT.sessao; if (!s || !p) return;
+    const nome = s.nome || s.email;
+    if (State.adminUser && nome && State.adminUser !== nome) { State.adminUser = nome; LS.save('adminUser', nome); }
+    App._pintarConta(s);
+    GT.perfil?.repintar();
   },
 
   /* ══ LOGOUT POR INATIVIDADE ══ */
@@ -707,7 +732,7 @@ const App = {
       catch (e) { console.error('[listener] ' + caminho, e); }
     };
     if (!GT.pode('area_sistema')) return;
-    liga('activityLog', v => { State.activityLog = v || {}; });
+    liga('activityLog', v => { State.activityLog = v || {}; GT.perfil?.logsMudaram(); });
     // Lista de usuários (usuarios/{uid}) para o perfil
     if (GT.pode('usuarios_ver')) liga('usuarios', v => {
       State.admins = {};
@@ -716,7 +741,7 @@ const App = {
       App._cfgRepintar();   // Configurações (Grupos, Gerenciar, equipes) acompanha na hora
       // Perfil aberto por link (ou F5) antes da lista chegar: desenha com os
       // dados; se a pessoa não existe, a rota volta para a lista de usuários
-      if (document.getElementById('tab-perfil')?.classList.contains('active')) { App.perfilRender(); App.rota(); }
+      if (document.getElementById('tab-perfil')?.classList.contains('active')) { GT.perfil?.repintar(); App.rota(); }
     });
     // Badge de solicitações pendentes no botão Financeiro
     if (GT.pode('ver_financeiro')) liga('requests', v => {
@@ -899,102 +924,23 @@ const App = {
     try { GT.cfgGerais?.repintar(); } catch (e) { console.error('[configurações] gerais', e); }
   },
 
-  /* ── Página de perfil ── */
-  _perfilLogin: null,
-  _perfilAba: 'sobre',
-
-  // Abre o Perfil com a tela leve (vem do card do usuário em Configurações)
-  // Abre o Perfil (vem do card do usuário em Configurações): pela rota #perfil/sobre/{id}
+  /* ── Página de perfil (desenho em js/perfil.js) ── */
+  // Abre o Perfil de outra pessoa (vem da janela do usuário em Configurações): #perfil/sobre/{id}
   abrirPerfil(login) {
     if (!login) return;
     App.ir(['perfil', 'sobre', login]);
   },
   // Desenho do Perfil (App.rota). `aba`: "sobre" ou "ativ"
   _desenharPerfil(login, aba) {
-    App._perfilLogin = login;
-    App._perfilAba = aba;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
     document.getElementById('tab-perfil').classList.add('active');
     document.querySelector('.admin-layout')?.classList.remove('hide-master-sidebar');
-    document.querySelectorAll('.perfil-nav-item').forEach(b => b.classList.toggle('active', b.dataset.aba === aba));
-    App.perfilRender();
+    try { GT.perfil?.desenhar(login, aba); } catch (e) { console.error('[perfil]', e); }
   },
-
+  // Voltar (perfil de outra pessoa): para a lista de usuários
   perfilVoltar() {
-    App.voltarAoMenu();
-  },
-
-  // Abas do Perfil (Sobre / Atividade): pela rota #perfil/{sobre|atividade}/{id}
-  perfilAba(aba) {
-    if (!App._perfilLogin) return;
-    App.ir(['perfil', aba === 'ativ' ? 'atividade' : 'sobre', App._perfilLogin]);
-  },
-
-  // Junta tudo que o usuário produziu na base (usuarios/{uid} + activityLog)
-  perfilRender() {
-    const uid = App._perfilLogin; if (!uid) return;
-    const e = GT.esc;
-    const dados = (State.admins || {})[uid] || {};
-    const nome = dados.nome || dados.email || '—';
-    const fmtD = v => v ? new Date(v).toLocaleDateString('pt-BR') : '—';
-
-    document.getElementById('perfil-titulo').textContent = nome;
-    document.getElementById('perfil-avatar').textContent = (nome.trim()[0] || '?').toUpperCase();
-    document.getElementById('perfil-nome').textContent = nome;
-    document.getElementById('perfil-user').textContent = dados.email || '';
-    document.getElementById('perfil-stats').innerHTML =
-      '<div><span>Membro desde:</span> <b>' + escHTML(fmtD(dados.criado_em)) + '</b></div>' +
-      '<div><span>Unidade:</span> <b>' + e((dados.unidade && (State.units || {})[dados.unidade]) || '—') + '</b></div>' +
-      '<div><span>Perfil:</span> <b>' + e(App._perfilRotulo(dados)) + '</b></div>';
-
-    const box = document.getElementById('perfil-conteudo');
-    if (App._perfilAba === 'sobre') box.innerHTML = App._perfilHtmlSobre(dados);
-    if (App._perfilAba === 'ativ')  box.innerHTML = App._perfilHtmlAtiv(dados);
-  },
-
-  // Rótulo do perfil de acesso (usuarios/{uid}.perfil)
-  _perfilRotulo(dados) { return GT.PERFIL_TXT[dados.perfil] || dados.perfil || '—'; },
-
-  _perfilHtmlSobre(dados) {
-    const e = GT.esc;
-    const linha = (rot, val) => val
-      ? '<div class="perfil-linha"><span>' + escHTML(rot) + '</span><b>' + e(val) + '</b></div>' : '';
-    return '<h2 class="perfil-h2">Sobre</h2>' +
-      (dados.sobre
-        ? '<p class="perfil-txt">' + e(dados.sobre) + '</p>'
-        : '<p class="perfil-txt vazio">Este usuário ainda não preencheu o perfil.</p>') +
-      '<div class="perfil-dados">' +
-        linha('E-mail', dados.email) +
-        linha('Telefone', dados.tel) +
-        linha('Unidade', dados.unidade && (State.units || {})[dados.unidade]) +
-        linha('Setor', GT.nomeSetor?.(dados.unidade, dados.setor)) +
-        linha('Perfil', App._perfilRotulo(dados)) +
-      '</div>';
-  },
-
-  _perfilHtmlAtiv(dados) {
-    const e = GT.esc;
-    const logs = Object.values(State.activityLog || {})
-      .filter(l => l.ator && l.ator === dados.nome)
-      .sort((a, b) => (b.ts || '').localeCompare(a.ts || ''))
-      .slice(0, 60)
-      .map(l =>
-        '<div class="perfil-ativ">' +
-          '<span class="perfil-ativ-ico acao">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>' +
-          '</span>' +
-          '<span class="perfil-ativ-txt">' +
-            '<strong>' + e(l.acao || '—') + '</strong>' +
-            '<small>' + e(l.modulo || '') + (l.detalhe ? ' · ' + e(l.detalhe) : '') + '</small>' +
-            '<small class="perfil-ativ-data">' + (escHTML(l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '')) + '</small>' +
-          '</span>' +
-        '</div>').join('');
-
-    return '<h2 class="perfil-h2">Atividade</h2>' +
-      '<div class="perfil-ativ-box">' +
-        (logs || '<p class="perfil-txt vazio">Nenhuma ação registrada.</p>') +
-      '</div>';
+    App.ir(GT.pode('usuarios_ver') ? 'configuracoes/usuarios/grupos' : 'dashboard');
   },
 
 };

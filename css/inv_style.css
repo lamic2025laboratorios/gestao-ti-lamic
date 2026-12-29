@@ -76,7 +76,7 @@
   --cf-aviso-texto:   #6B3A06;
   --cf-sombra-painel: 0 8px 24px rgba(15,23,48,.06);
   /* Janelas (pop-ups) e topo das abas — padrão dos sistemas LAMIC */
-  --jan-grad:         linear-gradient(120deg, #0B2A5B 0%, #2033DD 100%);   /* termina no azul-violeta dos botões (--cf-destaque) */
+  --jan-grad:         linear-gradient(120deg, #0B2A5B 0%, #1A4FA8 100%);   /* o mesmo do sistema de Termos (.jan-cab) */
   --jan-veu:          rgba(11,26,58,.45);              /* fundo escurecido */
   --jan-sombra:       0 24px 60px rgba(11,26,58,.35);
   --jan-fonte:        "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -36,7 +36,7 @@
   --cf-aviso-borda:   #F5CF52;
   --cf-aviso-texto:   #6B3A06;
   --cf-sombra-painel: 0 8px 24px rgba(15,23,48,.06);
-  --jan-grad:         linear-gradient(120deg, #0B2A5B 0%, #2033DD 100%);
+  --jan-grad:         linear-gradient(120deg, #0B2A5B 0%, #1A4FA8 100%);   /* o mesmo do sistema de Termos (.jan-cab) */
   --jan-veu:          rgba(11,26,58,.45);
   --jan-sombra:       0 24px 60px rgba(11,26,58,.35);
   --jan-fonte:        "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -114,11 +114,10 @@
 .ac-brand b            { font-family: var(--cf-font-titulo); font-size: 1rem; }
 .ac-hero h1            { font-family: var(--cf-font-titulo); font-size: 1.9rem; letter-spacing: -.01em; }
 .ac-kpi-n              { font-family: var(--cf-font-titulo); font-size: 1.65rem; }
-.perfil-h2             { font-family: var(--cf-font-titulo); font-size: 1.55rem; letter-spacing: -.01em; }
 .uni-card-txt strong   { font-family: var(--cf-font-titulo); font-size: 1.08rem; letter-spacing: 0; }
 
 /* 5) Cartões: brancos, borda fina, cantos de 16px e a sombra do painel */
-.chart-card, .kpi-card, .settings-card, .cfg-card, .perfil-main, .perfil-card {
+.chart-card, .kpi-card, .settings-card, .cfg-card {
   border-color: var(--cf-border); border-radius: 16px; box-shadow: var(--cf-sombra-painel);
 }
 .chart-card:hover, .settings-card:hover { box-shadow: 0 10px 28px rgba(15,23,48,.09); }

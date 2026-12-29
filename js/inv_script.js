@@ -2805,7 +2805,6 @@ function renderUnits() {
                 <div class="unit-card-rodape">
                     <span class="unit-card-num"><strong>${escHTML(count)}</strong> equipamento${count !== 1 ? 's' : ''}</span>
                     <div class="unit-card-acts">
-                        <button class="btn-icon" onclick="abrirLogsUnidade('${escJSAttr(unit.id)}')" title="Histórico desta unidade" aria-label="Histórico desta unidade"><i class="ph ph-clock-counter-clockwise"></i></button>
                         <button class="btn-icon" onclick="editUnit('${escJSAttr(unit.id)}')" title="Editar unidade" aria-label="Editar unidade"><i class="ph ph-pencil-simple"></i></button>
                         <button class="btn-icon btn-delete" onclick="deleteUnit('${escJSAttr(unit.id)}')" title="Excluir unidade" aria-label="Excluir unidade"><i class="ph ph-trash"></i></button>
                     </div>
@@ -5589,7 +5588,7 @@ const CF_SECOES = {
     equipamentos: { titulo: 'Informações dos Equipamentos', sub: 'As categorias da seção Equipamentos, com o prefixo do código.',     dica: 'Categorias e prefixos.' },
     acessos:      { titulo: 'Grupos de Acessos',            sub: 'Os grupos dos Acessos Corporativos e quantos acessos cada um tem.', dica: 'Grupos dos acessos.' },
     convenios:    { titulo: 'Convênios',                    sub: 'Os convênios que os guichês podem atender, com a cor e o que cada um exige.', dica: 'Nome, cor e exigências.' },
-    dados:        { titulo: 'Dados',                        sub: 'Backup, restauração e logs do inventário.',                        dica: 'Backup e logs.' }
+    dados:        { titulo: 'Dados',                        sub: 'Backup e restauração do inventário.',                              dica: 'Backup e restauração.' }
 };
 function cfSecao(nome) {
     const s = CF_SECOES[nome];
@@ -6455,7 +6454,6 @@ function renderEstoqueComps() {
             return `
             <div class="estoque-modelo-card" onclick="${escHTML(clickAction)}" title="${gerado ? 'Clique para ver / editar o Modelo' : 'Clique para anexar um Modelo disponível do estoque'}">
                 <div class="equip-status-dot ${dotClass}"></div>
-                ${gerado ? `<button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(serial)}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>` : ''}
                 ${gerado ? `<button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); deleteCompPreset(${escHTML(idx)})" title="Excluir Modelo"><i class="ph ph-trash"></i></button>` : ''}
                 <div class="estoque-comp-head">
                     <div class="estoque-comp-icon-box"><i class="ph ph-desktop-tower"></i></div>
@@ -7431,9 +7429,13 @@ function _usuarioAtual() {
 // então as chamadas antigas (sem ele) continuam funcionando exatamente igual.
 function registrarLog(equipCode, tipo, acao, detalhe, unitId) {
     const u = _usuarioAtual();
+    // uid de quem fez: o Perfil (na casca) acha a pessoa mesmo se ela mudar de nome
+    let uid = null;
+    try { uid = (window.parent && window.parent.GT && window.parent.GT.sessao && window.parent.GT.sessao.uid) || null; } catch (e) {}
     const log = {
         ts: new Date().toISOString(),
         user: u.nome,
+        uid,
         admin: u.admin,
         equipCode: equipCode || '',
         tipo: tipo || '',
@@ -7453,138 +7455,9 @@ function registrarLog(equipCode, tipo, acao, detalhe, unitId) {
     while (invLogs.length > LOGS_MAX) { invLogs.pop(); _logChaves.pop(); }
 }
 
-/* ── Seção de origem de cada log ─────────────────────────────────────────
-   Os 3 cards de Logs (Dashboard / Equipamentos / Estoque) filtram por aqui.
-   registrarLog() guarda o TIPO do equipamento, não a seção — então a seção é
-   derivada: tipo fixo quando não há dúvida e, nos tipos que aparecem nas duas
-   pontas (PC, celular, AC, periférico), quem decide é a ação envolver ou não
-   um guichê/unidade. Derivar na leitura (em vez de gravar um campo novo) faz
-   valer também pros logs que já existem. */
-const LOG_SECAO_FIXA  = { guiche: 'dashboard', peca: 'estoque', licenca: 'estoque', lixeira: 'estoque', 'equip-analitico': 'equip' };
-const _LOG_RE_UNIDADE = /guich|atribu[ií]|vinculad|desvinculad|movido/i;
-
-function _secaoDoLog(l) {
-    if (l.secao) return l.secao;                    // marcação explícita, se algum dia houver
-    const fixa = LOG_SECAO_FIXA[l.tipo];
-    if (fixa) return fixa;
-    if (_LOG_RE_UNIDADE.test(l.acao || '')) return 'dashboard';   // entrou/saiu de um guichê
-    // Todo o resto é movimento DENTRO do Estoque: Templates de PC, celulares,
-    // Periféricos, celulares, licenças — cada equipamento de lá, como pedido.
-    return 'estoque';
-}
-
-/* ── Logs de Manutenção (4º card) ────────────────────────────────────────
-   Não é uma seção nova pro _secaoDoLog acima — aqueles 3 cards continuam
-   classificando os MESMOS logs em dashboard/equip/estoque exatamente como
-   antes (Estoque continua sendo "qualquer movimento relacionado a estoque,
-   ou seja tudo"). Manutenção é uma 2ª lente, em paralelo: pega só os
-   eventos que mexem na SAÚDE ou POSIÇÃO de um Template de PC já montado —
-   peça com problema/consertada, desmontagem e transferência — reaproveitando
-   o texto da ação já gravada por registrarLog, sem precisar mexer em nenhuma
-   das chamadas existentes (zero risco de desalinhar o parâmetro unitId). */
-const _LOG_MANUT_PREFIXOS = [
-    'Peça trocada', 'Desvinculado (troca de guichê)', 'Movido de guichê',
-    'Template desmontado', 'Hardware desvinculado do guichê',
-    'Template desvinculado do guichê', 'Template religado ao guichê',
-    'Peça removida da montagem', 'Peça descartada',
-    'Peça voltou pro último Template', 'Peça retirada (voltou pro estoque)'
-];
-function _ehLogManutencao(l) {
-    if (l.tipo !== 'pc' && l.tipo !== 'peca') return false;
-    const a = l.acao || '';
-    if (a.startsWith('Status alterado')) return true;   // saúde do Template/peça (Ativo/Manutenção/Inativo, Danificado/Consertado...)
-    return _LOG_MANUT_PREFIXOS.some(pref => a.startsWith(pref));
-}
-function _logsManutencao() {
-    return invLogs.filter(_ehLogManutencao);
-}
-
-const LOG_SECAO_TITULO = { dashboard: 'Logs do Dashboard', equip: 'Logs de Equipamentos', estoque: 'Logs do Estoque', manutencao: 'Logs de Manutenção' };
-
-// Linhas de log de uma seção (sem seção = tudo). Usada pelo modal e pelo download.
-// 'manutencao' não é uma seção do _secaoDoLog (é a 2ª lente, ver acima).
-function _logsDaSecao(secao) {
-    if (secao === 'manutencao') return _logsManutencao();
-    return secao ? invLogs.filter(l => _secaoDoLog(l) === secao) : invLogs;
-}
-
-// Abre o modal de logs — com equipCode mostra só o histórico daquele
-// equipamento; sem código mostra os movimentos da seção pedida (ou todos).
-// Botão relógio do card de unidade no Dashboard
-function abrirLogsUnidade(unitId) {
-    const unit = inventoryData.find(u => u.id === unitId);
-    abrirLogsEquipamento(null, null, unitId, unit ? unit.name : '');
-}
-
-// unitId (3º parâmetro, opcional): histórico "por card" do Dashboard — mostra
-// só as ações amarradas àquela unidade (ver registrarLog/unitId).
-let _logsModalFiltro = null;   // { equipCode, secao, unitId, nome } — o que o botão Baixar do modal usa
-function abrirLogsEquipamento(equipCode, secao, unitId, unitName) {
-    const modal = document.getElementById('logs-modal');
-    if (!modal) return;
-    document.getElementById('logs-modal-title').innerHTML = unitId
-        ? `<i class="ph ph-clock-counter-clockwise"></i> Histórico — ${escHTML(unitName || 'Unidade')}`
-        : equipCode
-        ? `<i class="ph ph-clock-counter-clockwise"></i> Histórico — ${escHTML(equipCode)}`
-        : `<i class="ph ph-clock-counter-clockwise"></i> ${escHTML(LOG_SECAO_TITULO[secao] || 'Logs do Inventário')}`;
-    const linhas = unitId ? invLogs.filter(l => l.unitId === unitId)
-                 : equipCode ? invLogs.filter(l => l.equipCode === equipCode)
-                 : _logsDaSecao(secao);
-    _logsModalFiltro = { equipCode, secao, unitId, nome: unitId ? (unitName || 'unidade') : (equipCode || secao || 'inventario') };
-    const body = document.getElementById('logs-modal-body');
-    if (!linhas.length) {
-        body.innerHTML = '<div class="estoque-empty">Nenhuma modificação registrada ainda.</div>';
-    } else {
-        body.innerHTML = linhas.map(l => `
-            <div class="log-entry">
-                <div class="log-entry-head">
-                    <strong>${escHTML(l.acao)}</strong>
-                    <span class="log-entry-when">${escHTML(new Date(l.ts).toLocaleString('pt-BR'))}</span>
-                </div>
-                ${l.equipCode ? `<div class="log-entry-code">${escHTML(l.equipCode)}</div>` : ''}
-                ${l.detalhe ? `<div class="log-entry-det">${escHTML(l.detalhe)}</div>` : ''}
-                <div class="log-entry-user"><i class="ph ph-user"></i> ${escHTML(l.user)} ${l.admin ? '<span class="log-admin-badge">Administrador</span>' : ''}</div>
-            </div>`).join('');
-    }
-    modal.classList.remove('hidden');
-}
-
-// Baixa os logs do inventário em CSV (mesmo formato usado no Financeiro:
-// separador ';' e BOM, pro Excel abrir com acento correto).
-// Exportador genérico — usado tanto pelos botões de Configurações (baixa a
-// seção inteira) quanto pelo botão dentro do modal de histórico (baixa
-// exatamente o que está sendo mostrado ali: por unidade, por equipamento ou
-// por seção).
-function _exportarLogsCSV(dados, nomeArquivo) {
-    if (!dados.length) { alert('Nenhum log para baixar aqui.'); return; }
-    const esc = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    const linhas = [['Data/Hora', 'Quem', 'Perfil', 'Código', 'Ação', 'Detalhe'].join(';')];
-    dados.slice().sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || ''))).forEach(l => {
-        const dh = l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '';
-        linhas.push([dh, l.user || '', l.admin ? 'Administrador' : 'Usuário',
-                     l.equipCode || '', l.acao || '', l.detalhe || ''].map(esc).join(';'));
-    });
-    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `${nomeArquivo}-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-}
-
-function baixarLogsInventario(secao) {
-    _exportarLogsCSV(_logsDaSecao(secao), `logs-${secao || 'inventario'}`);
-}
-
-// Baixa exatamente o que o modal de histórico está mostrando agora (unidade,
-// equipamento ou seção — o que tiver sido aberto por último).
-function baixarLogsModalAtual() {
-    if (!_logsModalFiltro) return;
-    const { equipCode, secao, unitId, nome } = _logsModalFiltro;
-    const dados = unitId ? invLogs.filter(l => l.unitId === unitId)
-                : equipCode ? invLogs.filter(l => l.equipCode === equipCode)
-                : _logsDaSecao(secao);
-    _exportarLogsCSV(dados, `logs-${nome}`);
-}
+/* Os logs do inventário aparecem na casca, em Perfil › "Todas as atividades"
+   (js/perfil.js), com o filtro por seção (Dashboard, Equipamentos, Estoque e
+   Manutenção). Aqui no Inventário fica só "Alertas e Ações". */
 
 // Depósito de Licenças de Software do estoque — licença nova só entra por
 // aqui (Lista → Entrada de Novo Item); é atrelada a um PC na montagem do
@@ -7998,7 +7871,6 @@ function _renderEquipCard(reg, type, unit, soLeitura = false) {
     return `
     <div class="estoque-modelo-card${soLeitura ? ' card-grafico' : ''}" onclick="${escHTML(clickAction)}" title="${soLeitura ? 'Visualização (somente leitura — editar é pela Lista)' : 'Clique para ver / editar'}">
         <div class="equip-status-dot ${dotClass}"></div>
-        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(serial || '')}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
         ${!soLeitura ? `<button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); ${escHTML(delAction)}" title="Excluir (vai pra lixeira, 30 dias pra restaurar)"><i class="ph ph-trash"></i></button>` : ''}
         <div class="estoque-comp-head">
             <div class="estoque-comp-icon-box"><i class="ph ${escHTML(TIPO_ICON[type])}"></i></div>
@@ -8051,7 +7923,6 @@ function _renderPcPresetCard(p, idx) {
     <div class="estoque-modelo-card card-pc-preset" onclick="openInlineForm('compPreset', ${escHTML(idx)})" title="Editar Template — trocar ou retirar peça">
         <div class="equip-status-dot ${dotClass}"></div>
         <button class="btn-icon estoque-modelo-info" onclick="event.stopPropagation(); abrirInfoTemplate(${escHTML(idx)})" title="Informações (peças, licença, danos)"><i class="ph ph-info"></i></button>
-        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(p.serial || p.name)}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
         <button class="btn-icon btn-delete estoque-modelo-del" onclick="event.stopPropagation(); deleteCompPreset(${escHTML(idx)})" title="Desmontar Template — peças voltam pro Estoque"><i class="ph ph-trash"></i></button>
         <div class="estoque-comp-head">
             <div class="estoque-comp-icon-box"><i class="ph ph-cube"></i></div>
@@ -8282,7 +8153,6 @@ function _renderLicencaCard(l) {
     return `
     <div class="estoque-modelo-card card-grafico" onclick="abrirEntradaLicenca('${escJSAttr(l.id)}', false, true)" title="Visualização (somente leitura — editar é pela Lista)">
         <div class="equip-status-dot ${dotClass}"></div>
-        <button class="btn-icon estoque-modelo-log" onclick="event.stopPropagation(); abrirLogsEquipamento('${escJSAttr(l.serial || '')}')" title="Histórico de modificações"><i class="ph ph-clock-counter-clockwise"></i></button>
         <div class="estoque-comp-head">
             <div class="estoque-comp-icon-box"><i class="ph ph-certificate"></i></div>
             <strong>${escHTML(l.serial || '—')}</strong>
@@ -9523,7 +9393,6 @@ function renderEquipGrid() {
         card.innerHTML = `
             <div class="equip-status-dot ${dotClass}"></div>
             <div class="card-actions">
-                <button class="btn-icon" title="Histórico" onclick="event.stopPropagation();abrirLogsEquipamento('${escJSAttr(e.codigo || e.serie || '')}')"><i class="ph ph-clock-counter-clockwise"></i></button>
                 <button class="btn-icon" title="Editar" onclick="event.stopPropagation();openEquipModal('${escJSAttr(e.id)}')"><i class="ph ph-pencil-simple"></i></button>
                 <button class="btn-icon btn-delete" title="Excluir" onclick="event.stopPropagation();deleteEquip('${escJSAttr(e.id)}')"><i class="ph ph-trash"></i></button>
             </div>
@@ -10319,7 +10188,6 @@ const UV_ABAS = [
 
 const _uvGuicheSel = {};     // unitId → compId do guichê aberto
 let _uvAba = 'geral';
-let _uvLogBusca = '';
 // A faixa do topo tem o botão Dashboard ao lado dos guichês: 'dash' mostra os
 // números da unidade inteira, 'guiche' a ficha do guichê selecionado.
 let _uvModo = 'dash';
@@ -10377,7 +10245,7 @@ function _uvRender() {
     // Barra da unidade, no mesmo desenho da barra lilás das Configurações
     // (.cf-segbar): rótulo + controle segmentado + dica do que está aberto +
     // "Novo guichê". No começo do controle, presos (não rolam com a lista):
-    // Logs e Wi-Fi (só o ícone) e o Dashboard; depois um botão por guichê.
+    // Wi-Fi (só o ícone) e o Dashboard; depois um botão por guichê.
     // Os botões dos guichês e o "Novo guichê" chamam as mesmas funções de antes.
     const visiveis = busca ? comps.filter(c => JSON.stringify(c).toLowerCase().includes(busca)) : comps;
     const navAntes = faixa.querySelector('.uv-seg');
@@ -10386,10 +10254,7 @@ function _uvRender() {
     const tiposDica = { desktop: 'Desktop', notebook: 'Notebook', aio: 'All in One' };
     const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
     let dica;
-    if (modo === 'logs') {
-        const n = _uvLogsDaUnidade(u).length;
-        dica = n ? `${plural(n, 'registro', 'registros')} de atividade.` : 'Nenhuma atividade registrada.';
-    } else if (modo === 'wifi') {
+    if (modo === 'wifi') {
         const n = (u.wifis || []).filter(Boolean).length;
         dica = n ? `${plural(n, 'rede Wi-Fi cadastrada', 'redes Wi-Fi cadastradas')}.` : 'Nenhuma rede Wi-Fi cadastrada.';
     } else if (modo === 'guiche') {
@@ -10405,7 +10270,6 @@ function _uvRender() {
         `<span class="cf-seg-rotulo" id="uv-seg-rotulo">Unidade</span>
         <nav class="uv-seg" aria-labelledby="uv-seg-rotulo">
             <span class="uv-seg-fixos">
-                ${botaoFixo('logs', 'ph-clock-counter-clockwise', 'Logs de atividade da unidade', '_uvAbrirLogs()')}
                 ${botaoFixo('wifi', 'ph-wifi-high', 'Redes Wi-Fi da unidade', '_uvAbrirWifiTela()')}
                 <button type="button" class="uv-chip uv-chip-dash ${modo === 'dash' ? 'active' : ''}"${modo === 'dash' ? ' aria-current="page"' : ''} onclick="_uvAbrirDashboard()" title="Números da unidade inteira">
                     <i class="ph ph-squares-four"></i><span class="uv-chip-nome">Dashboard</span>
@@ -10438,9 +10302,9 @@ function _uvRender() {
 
     // Dashboard = o que é da unidade inteira. Os cards de Convênios aceitos e
     // Dados da unidade saíram do guichê e vivem lá: no guichê fica só o que
-    // é dele. Logs e Wi-Fi da unidade têm tela própria (botões da barra).
+    // é dele. O Wi-Fi da unidade tem tela própria (botão da barra). Os logs
+    // ficam na casca, em Perfil › "Todas as atividades".
     if (modo === 'dash') { area.innerHTML = _uvHtmlDashboard(u); return; }
-    if (modo === 'logs') { area.innerHTML = _uvHtmlLogs(u); return; }
     if (modo === 'wifi') { area.innerHTML = _uvHtmlWifiTela(u); return; }
 
     // Guichê: os dados (abas) ocupam a coluna da esquerda inteira e mostram
@@ -10501,7 +10365,6 @@ function _uvSelecionarGuiche(compId) {
     _uvRender();
 }
 function _uvAbrirDashboard() { _uvModo = 'dash'; _uvRender(); }
-function _uvAbrirLogs()      { _uvModo = 'logs'; _uvRender(); }   // botão de Logs (só o ícone) da barra da unidade
 function _uvAbrirWifiTela()  { _uvModo = 'wifi'; _uvRender(); }   // botão de Wi-Fi (só o ícone) da barra da unidade
 function _uvSelecionarAba(aba) { _uvAba = aba; _uvRender(); }
 
@@ -10540,7 +10403,6 @@ function _uvHtmlCabecalhoGuiche(u, comp) {
                     <button class="uv-menu-item" onclick="editComputer('${id}')"><i class="ph ph-pencil-simple"></i> Editar guichê</button>
                     ${_uvTemHw(comp) ? `<button class="uv-menu-item" onclick="desvincularGuiche('${id}')"><i class="ph ph-arrow-u-up-left"></i> Desvincular equipamentos</button>` : ''}
                     <button class="uv-menu-item" onclick="_uvAbrirSenhaUnidade()"><i class="ph ph-key"></i> Senha de ações da unidade</button>
-                    <button class="uv-menu-item" onclick="abrirLogsUnidade('${_uvJs(u.id)}')"><i class="ph ph-clock-counter-clockwise"></i> Histórico da unidade</button>
                 </div>
             </div>
             <button class="uv-btn" onclick="_uvEmBreve('Abrir chamado')"><i class="ph ph-ticket"></i> Abrir chamado</button>
@@ -12213,309 +12075,6 @@ function _uvRenderHistAlertas(abrir) {
     });
 }
 
-/* ── Logs da unidade ────────────────────────────────────────────
-   Mostra praticamente tudo que acontece dentro dos guichês da unidade.
-
-   O filtro não é só l.unitId === u.id: boa parte dos registrarLog() do
-   sistema não recebe unitId (Template de PC editado, peça trocada, status
-   alterado…), e esses logs tratam justamente de equipamento que está num
-   guichê daqui. Então a unidade é reconhecida por três caminhos, e basta
-   um deles: unitId explícito, o nome da unidade dentro do detalhe (que é
-   como quase todo log de guichê é gravado) ou o código do equipamento
-   bater com o Template de PC de um guichê desta unidade. */
-function _uvLogsDaUnidade(u) {
-    const alvo = `(${u.name})`;
-    const seriais = new Set();
-    (u.computers || []).forEach(c => {
-        const p = _uvTemplateDo(c);
-        if (p && p.serial) seriais.add(p.serial);
-        if (p && p.name) seriais.add(p.name);
-        if (c && c.name) seriais.add(c.name);     // agente/ações usam o hostname
-    });
-    return (invLogs || []).filter(l => l && (
-        l.unitId === u.id ||
-        (l.detalhe && String(l.detalhe).includes(alvo)) ||
-        (l.equipCode && seriais.has(l.equipCode))
-    ));
-}
-
-/* Cada log vira as 3 linhas pedidas:
-     1. o que foi feito                      (negrito)
-     2. em qual guichê (unidade) · complemento
-     3. data e hora · por quem
-   A linha 2 quase sempre já está pronta no detalhe, porque registrarLog()
-   grava "GUICHE01-PC (Un01 - NTO Juazeiro) · usb". Quando o detalhe não
-   traz o guichê, ele é derivado do Template de PC pelo código do
-   equipamento — e, sem isso, sobra o nome da unidade, nunca uma linha vazia. */
-function _uvGuicheDoLog(l, u) {
-    if (!l.equipCode) return '';
-    const direto = (u.computers || []).find(c => c && c.name === l.equipCode);
-    if (direto) return direto.name;
-    const pres = (modelSettings.compPresets || []).find(p => p && (p.serial === l.equipCode || p.name === l.equipCode));
-    if (pres) {
-        const c = (u.computers || []).find(x => x.id === pres.compId);
-        if (c) return c.name;
-    }
-    return '';
-}
-function _uvLogLinhas(l, u) {
-    const detalhe = String(l.detalhe || '').trim();
-    let contexto;
-    /* Dois formatos já trazem a unidade e são usados como estão:
-         "GUICHE01-PC (Un01 - NTO Juazeiro) · usb"   e
-         "Un01 - NTO Juazeiro · usuário fulano"      (ou só o nome da unidade).
-       Sem o segundo caso a linha sairia "Un01 - NTO Juazeiro · Un01 - NTO
-       Juazeiro · usuário fulano", porque o cabeçalho seria somado de novo. */
-    if (detalhe.includes(`(${u.name})`) || detalhe.startsWith(u.name)) {
-        contexto = detalhe;
-    } else {
-        const g = _uvGuicheDoLog(l, u);
-        const cabeca = g ? `${g} (${u.name})` : u.name;
-        contexto = detalhe ? `${cabeca} · ${detalhe}` : cabeca;
-    }
-    return {
-        titulo: l.acao || '',
-        contexto,
-        quando: l.ts ? new Date(l.ts).toLocaleString('pt-BR') : '',
-        quem: l.user || '',
-        acao: /^(Ação|Senha de ações|Erro ao executar|Falha ao enviar ação)/.test(l.acao || '') || l.tipo === 'acao'
-    };
-}
-
-function _uvHtmlLogs(u) {
-    // Tela própria (botão de Logs da barra da unidade): TODOS os logs da
-    // unidade, não só os 30 últimos do card que ficava no guichê e no Dashboard.
-    const q = _uvLogBusca.trim().toLowerCase();
-    const todos = _uvLogsDaUnidade(u);
-    const linhas = todos
-        .map(l => _uvLogLinhas(l, u))
-        .filter(x => !q || `${x.titulo} ${x.contexto} ${x.quem}`.toLowerCase().includes(q));
-    const itens = linhas.length ? linhas.map(x => `
-        <div class="uv-log ${x.acao ? 'uv-log-acao' : ''}">
-            <i class="ph ${x.acao ? 'ph-terminal-window' : 'ph-clock-counter-clockwise'}"></i>
-            <div class="uv-log-txt">
-                <strong>${_uvEsc(x.titulo)}</strong>
-                <small class="uv-log-det">${_uvEsc(x.contexto)}</small>
-            </div>
-            <small class="uv-log-quando">${_uvEsc(x.quando)}${x.quem ? `<span>por ${_uvEsc(x.quem)}</span>` : ''}</small>
-        </div>`).join('') : _uvVazio('ph-list-dashes', q ? 'Nenhum log encontrado.' : 'Nenhuma atividade registrada nesta unidade.');
-    return `<div class="uv-card uv-card-logs uv-logs-tela">
-        <div class="uv-card-title">Logs de atividade <small>${escHTML(todos.length)} ${todos.length === 1 ? 'registro' : 'registros'}</small>
-            <button class="uv-btn uv-btn-sm uv-logs-pdf" onclick="_uvBaixarRelatorioLogs()" title="Baixa um relatório em PDF com os logs desta unidade (se houver busca, só os encontrados)"><i class="ph ph-file-pdf"></i> Baixar relatório</button>
-        </div>
-        <div class="uv-log-busca"><i class="ph ph-magnifying-glass"></i>
-            <input type="text" placeholder="Buscar atividade" value="${_uvEsc(_uvLogBusca)}" oninput="_uvBuscarLog(this.value)"></div>
-        <div class="uv-log-lista" id="uv-log-lista">${itens}</div>
-    </div>`;
-}
-// Busca nos logs sem redesenhar a tela toda (o campo não perde o foco)
-function _uvBuscarLog(v) {
-    _uvLogBusca = v;
-    const u = _uvUnidade(); if (!u) return;
-    const tmp = document.createElement('div');
-    tmp.innerHTML = _uvHtmlLogs(u);
-    const nova = tmp.querySelector('#uv-log-lista');
-    const atual = document.getElementById('uv-log-lista');
-    if (nova && atual) atual.innerHTML = nova.innerHTML;
-}
-
-/* ══ RELATÓRIO DE LOGS EM PDF (botão "Baixar relatório" da tela de Logs) ══
-   Segue o padrão de relatório da LAMIC: faixa azul-marinho só na 1ª página
-   com a logo branca e o título; seções numeradas com linha azul-clara;
-   tabela com cabeçalho azul-marinho (repetido em cada página) e linha que
-   nunca se parte entre duas páginas; rodapé "LAMIC © ano — Documento de uso
-   interno" e "Página X de Y" em todas. Sai o que a tela mostra: todos os
-   logs da unidade, ou só os da busca, se houver uma digitada.
-   O gerador (jsPDF 2.5.1, o mesmo do módulo Financeiro) e a logo só são
-   carregados no primeiro clique — não pesam na abertura do inventário. */
-const UV_PDF_LIB = {
-    src: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-    sri: 'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA=='
-};
-const UV_PDF_COR = { navy: '#081E44', azul: '#3897BB', tinta: '#1A1A1A', cinza: '#6B7280', borda: '#D7DEE3', laranja: '#B6740E', sub: '#AFC7DA' };
-
-function _uvCarregarScript(src, sri) {
-    return new Promise((ok, falha) => {
-        const s = document.createElement('script');
-        s.src = src;
-        if (sri) { s.integrity = sri; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer'; }
-        s.onload = () => ok();
-        s.onerror = () => { s.remove(); falha(new Error('Não carregou: ' + src)); };
-        document.head.appendChild(s);
-    });
-}
-let _uvPdfCarregando = null;
-function _uvPrepararPdf() {
-    if (window.jspdf && window.LAMIC_LOGO_PDF) return Promise.resolve();
-    if (!_uvPdfCarregando) {
-        _uvPdfCarregando = Promise.all([
-            window.jspdf ? null : _uvCarregarScript(UV_PDF_LIB.src, UV_PDF_LIB.sri),
-            window.LAMIC_LOGO_PDF ? null : _uvCarregarScript('js/logo_lamic_pdf.js')
-        ]).catch(e => { _uvPdfCarregando = null; throw e; });
-    }
-    return _uvPdfCarregando;
-}
-
-// As fontes padrão do PDF (Helvetica) só têm os caracteres do Windows
-// ocidental: acento passa, mas símbolo fora disso vira caixinha.
-function _uvPdfTxt(s) {
-    return String(s ?? '')
-        .replace(/[\u2192\u203A]/g, '>').replace(/\u2190/g, '<')
-        .replace(/[^\x00-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g, '')
-        .replace(/\s+/g, ' ').trim();
-}
-
-/* Monta o documento (sem baixar) — separado do clique para dar pra testar. */
-function _uvMontarRelatorioLogs(u, linhas, busca) {
-    const { jsPDF } = window.jspdf;
-    const C = UV_PDF_COR;
-    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-    const M = 42, CW = W - M * 2, FAIXA = 80, BASE = H - 54;
-    const agora = new Date();
-    let y = 0;
-
-    const fonte = (peso, tam, cor) => { doc.setFont('helvetica', peso); doc.setFontSize(tam); doc.setTextColor(cor); };
-    const novaPagina = () => { doc.addPage(); y = M + 4; };
-    const caber = alt => { if (y + alt > BASE) novaPagina(); };
-
-    // 1ª página: faixa azul-marinho de ponta a ponta, logo à esquerda, título à direita
-    doc.setFillColor(C.navy); doc.rect(0, 0, W, FAIXA, 'F');
-    const logo = window.LAMIC_LOGO_PDF, lh = 34, lw = lh * logo.w / logo.h;
-    doc.addImage(logo.data, 'PNG', M, (FAIXA - lh) / 2, lw, lh);
-    const larguraTitulo = W - M - (M + lw + 24);
-    fonte('bold', 13, '#FFFFFF');
-    doc.text('RELATÓRIO DE LOGS DE ATIVIDADE', W - M, 37, { align: 'right', maxWidth: larguraTitulo });
-    fonte('normal', 8.5, C.sub);
-    doc.text(doc.splitTextToSize(_uvPdfTxt(`${u.name} · Inventário de TI`), larguraTitulo)[0], W - M, 52, { align: 'right' });
-    y = FAIXA + 34;
-
-    // Título de seção: nunca fica sozinho no fim da página
-    const secao = txt => {
-        caber(64);
-        fonte('bold', 12, C.navy); doc.text(txt, M, y);
-        doc.setDrawColor(C.azul); doc.setLineWidth(1.2); doc.line(M, y + 6, W - M, y + 6);
-        y += 24;
-    };
-    const info = (rot, val) => {
-        fonte('bold', 9.5, C.navy);
-        const r = `${rot}: `, rw = doc.getTextWidth(r);
-        fonte('normal', 9.5, C.tinta);
-        const ls = doc.splitTextToSize(_uvPdfTxt(val) || '—', CW - rw);
-        caber(ls.length * 13 + 2);
-        fonte('bold', 9.5, C.navy); doc.text(r, M, y);
-        fonte('normal', 9.5, C.tinta); doc.text(ls, M + rw, y, { lineHeightFactor: 1.35 });
-        y += ls.length * 13 + 2;
-    };
-    // Selo: texto colorido com barra fina da mesma cor à esquerda, sem fundo
-    const selo = (txt, cor) => {
-        caber(18);
-        doc.setDrawColor(cor); doc.setLineWidth(2.2); doc.line(M + 1.1, y - 8, M + 1.1, y + 3);
-        fonte('bold', 8.5, cor); doc.text(txt, M + 9, y);
-        y += 18;
-    };
-
-    // 1. Dados do relatório
-    const tss = linhas.map(x => new Date(x.ts).getTime()).filter(n => n > 0);   // aceita número ou texto ISO
-    const dia = ts => new Date(ts).toLocaleDateString('pt-BR');
-    const nAcoes = linhas.filter(x => x.acao).length;
-    secao('1. Dados do relatório');
-    info('Unidade', u.name);
-    info('Gerado em', agora.toLocaleString('pt-BR'));
-    info('Gerado por', _uvUsuarioNome() || 'não identificado');
-    info('Período dos registros', tss.length ? `${dia(Math.min(...tss))} a ${dia(Math.max(...tss))}` : 'sem registros');
-    info('Total de registros', `${linhas.length}${nAcoes ? ` (${nAcoes} ${nAcoes === 1 ? 'ação remota' : 'ações remotas'})` : ''}`);
-    if (busca) info('Busca aplicada', `"${busca}" (só os registros encontrados)`);
-    y += 12;
-
-    // 2. Registros
-    secao('2. Registros');
-    if (!linhas.length) {
-        fonte('normal', 9.5, C.tinta);
-        doc.text(busca ? 'Nenhum registro encontrado para a busca.' : 'Nenhuma atividade registrada nesta unidade.', M, y);
-        y += 16;
-    } else {
-        if (nAcoes) selo('Barra laranja à esquerda da linha: registro de ação remota.', C.laranja);
-        const cols = [
-            { t: 'Data e hora', w: .16 }, { t: 'Atividade', w: .30 },
-            { t: 'Guichê e detalhe', w: .39 }, { t: 'Por', w: .15 }
-        ];
-        let x0 = M; cols.forEach(c => { c.x = x0; c.px = c.w * CW; x0 += c.px; });
-        const LH = 10.5, PAD = 7;
-        const cabecalho = () => {
-            doc.setFillColor(C.navy); doc.rect(M, y, CW, 20, 'F');
-            fonte('bold', 8.5, '#FFFFFF');
-            cols.forEach(c => doc.text(c.t, c.x + 6, y + 13.5));
-            y += 20;
-        };
-        caber(20 + 34);
-        cabecalho();
-        linhas.forEach(x => {
-            const d = x.ts ? new Date(x.ts) : null;
-            fonte('normal', 8.5, C.tinta);
-            const celData = d ? [d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR')] : [x.quando || '—'];
-            const celCtx = doc.splitTextToSize(_uvPdfTxt(x.contexto) || '—', cols[2].px - 12);
-            const celQuem = doc.splitTextToSize(_uvPdfTxt(x.quem) || '—', cols[3].px - 12);
-            fonte('bold', 8.5, C.tinta);
-            const celTit = doc.splitTextToSize(_uvPdfTxt(x.titulo) || '—', cols[1].px - 12);
-            const cel = [celData, celTit, celCtx, celQuem];
-            const alt = Math.max(...cel.map(l => l.length)) * LH + PAD * 2 - 2;
-            // A linha inteira vai junto: se não cabe, pula de página e repete o cabeçalho
-            if (y + alt > BASE) { novaPagina(); cabecalho(); }
-            cel.forEach((ls, i) => {
-                fonte(i === 1 ? 'bold' : 'normal', 8.5, i === 0 || i === 3 ? C.cinza : C.tinta);
-                doc.text(ls, cols[i].x + 6, y + PAD + 6.5, { lineHeightFactor: LH / 8.5 });
-            });
-            if (x.acao) { doc.setDrawColor(C.laranja); doc.setLineWidth(2.4); doc.line(M + 1.2, y + 3, M + 1.2, y + alt - 3); }
-            y += alt;
-            doc.setDrawColor(C.borda); doc.setLineWidth(.5); doc.line(M, y, W - M, y);
-        });
-    }
-
-    // Rodapé em todas as páginas
-    const n = doc.getNumberOfPages();
-    for (let i = 1; i <= n; i++) {
-        doc.setPage(i);
-        doc.setDrawColor(C.borda); doc.setLineWidth(.6); doc.line(M, H - 38, W - M, H - 38);
-        fonte('normal', 7.5, C.cinza);
-        doc.text(`LAMIC © ${agora.getFullYear()} — Documento de uso interno`, M, H - 26);
-        doc.text(`Página ${i} de ${n}`, W - M, H - 26, { align: 'right' });
-    }
-    doc.setProperties({ title: `Relatório de logs de atividade - ${_uvPdfTxt(u.name)}`, author: 'LAMIC', creator: 'Inventário de TI' });
-    return doc;
-}
-
-async function _uvBaixarRelatorioLogs() {
-    const u = _uvUnidade(); if (!u) return;
-    const btn = document.querySelector('#uv-root .uv-logs-pdf');
-    if (btn) btn.disabled = true;
-    try {
-        await _uvPrepararPdf();
-    } catch (e) {
-        if (btn) btn.disabled = false;
-        _uvAviso('<i class="ph ph-warning"></i> Não deu para carregar o gerador de PDF. Confira a internet e tente de novo.', 4000);
-        return;
-    }
-    // Os mesmos registros que a tela mostra (com a busca, se houver), do mais novo pro mais antigo
-    const busca = _uvLogBusca.trim(), q = busca.toLowerCase();
-    const linhas = _uvLogsDaUnidade(u)
-        // ts vem como texto ISO (registrarLog e agente): vira número para ordenar
-        .map(l => ({ ..._uvLogLinhas(l, u), ts: new Date(l.ts || 0).getTime() || 0 }))
-        .filter(x => !q || `${x.titulo} ${x.contexto} ${x.quem}`.toLowerCase().includes(q))
-        .sort((a, b) => b.ts - a.ts);
-    try {
-        const doc = _uvMontarRelatorioLogs(u, linhas, busca);
-        const hoje = new Date().toLocaleDateString('pt-BR').split('/').reverse().join('-');
-        doc.save(`Relatório de logs - ${String(u.name).replace(/[\\/:*?"<>|]+/g, '-')} - ${hoje}.pdf`);
-        _uvAviso('<i class="ph ph-check-circle"></i> Relatório baixado');
-    } catch (e) {
-        console.error(e);
-        _uvAviso('<i class="ph ph-warning"></i> Não deu para gerar o relatório.', 4000);
-    } finally {
-        if (btn) btn.disabled = false;
-    }
-}
-
 /* ══ AÇÕES REMOTAS (agente/lamic-agente.ps1) ══════════════════════
    O sistema grava a ação em itAgenteCmd/<PC>/<id>; o agente confere a cada
    15 s, executa e devolve o resultado no mesmo registro.
@@ -13017,6 +12576,6 @@ setInterval(() => {
     // Entrar na unidade abre no Dashboard; o guichê começa na aba Geral
     const origShow = window.showComputersView;
     if (typeof origShow === 'function') {
-        window.showComputersView = function (unitId) { _uvModo = 'dash'; _uvAba = 'geral'; _uvLogBusca = ''; return origShow.apply(this, arguments); };
+        window.showComputersView = function (unitId) { _uvModo = 'dash'; _uvAba = 'geral'; return origShow.apply(this, arguments); };
     }
 })();

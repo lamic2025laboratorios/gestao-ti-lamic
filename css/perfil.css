@@ -1,0 +1,209 @@
+/* ══════════════════════════════════════════════════════════
+   Perfil (#tab-perfil) no desenho do sistema de Termos
+   (APLICATIVO TERMO/style.css, "Perfil e atividade do usuário"):
+   cartão da pessoa, Sobre / Atividade / Senha à esquerda e o painel
+   "Todas as atividades" à direita. Só visual, preso a #tab-perfil
+   (e à janela de troca de senha); o desenho é de js/perfil.js.
+   ══════════════════════════════════════════════════════════ */
+#tab-perfil {
+  --tc-navy: #0B2A5B; --tc-blue: #2F6FDB; --tc-light: #E8F0FD; --tc-ink: #0f1730;
+  --tc-mut: #5c6478; --tc-line: #e3e6ef; --tc-ac: #2033dd; --tc-ac2: #1828b8; --tc-bad: #B42318;
+  --pp-font: var(--cf-font, Inter, system-ui, sans-serif);
+  --pp-titulo: var(--cf-font-titulo, Sora, Inter, sans-serif);
+  font-family: var(--pp-font);
+}
+
+/* ---------- Topo: voltar (perfil de outra pessoa) e título ---------- */
+#tab-perfil .pp-top { display: flex; align-items: center; gap: 14px; }
+#tab-perfil .pp-top > div { min-width: 0; }
+#tab-perfil .pp-top h2 { overflow-wrap: anywhere; }
+#tab-perfil .pp-volta {
+  flex: none; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0;
+  border: 1px solid var(--tc-line); border-radius: 10px; background: #fff; color: var(--tc-navy); cursor: pointer;
+}
+#tab-perfil .pp-volta[hidden] { display: none; }
+#tab-perfil .pp-volta:hover { background: var(--tc-light); }
+#tab-perfil .pp-volta svg { width: 18px; height: 18px; }
+#tab-perfil .pp-volta:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: 2px; }
+
+/* ---------- Botões (os mesmos de Configurações) ---------- */
+#tab-perfil .tb-b {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 16px; border: 0; border-radius: 9px; background: var(--tc-ac); color: #fff;
+  font: 600 13.5px/1.3 var(--pp-font); cursor: pointer; text-decoration: none;
+}
+#tab-perfil .tb-b:hover { background: var(--tc-ac2); }
+#tab-perfil .tb-b.sec { background: #fff; border: 1px solid #D6DEEB; color: var(--tc-navy); }
+#tab-perfil .tb-b.sec:hover { background: #EEF3FD; }
+#tab-perfil .tb-b.sec.perigo { color: var(--tc-bad); border-color: #F5B5B5; }
+#tab-perfil .tb-b.sec.perigo:hover { background: #FDE4E4; }
+#tab-perfil .tb-b:disabled { opacity: .55; cursor: not-allowed; }
+#tab-perfil .tb-b svg { width: 16px; height: 16px; }
+#tab-perfil .tb-b:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: 2px; }
+#tab-perfil .tc-ic {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px;
+  background: var(--tc-light); color: var(--tc-navy); cursor: pointer;
+}
+#tab-perfil .tc-ic:hover { background: #D9E6FB; }
+#tab-perfil .tc-ic:disabled { opacity: .4; cursor: not-allowed; }
+#tab-perfil .tc-ic svg { width: 16px; height: 16px; }
+#tab-perfil .tc-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--tc-mut); }
+#tab-perfil .vazio { margin: 0; padding: 18px 0; font-size: 13.5px; color: var(--tc-mut); }
+
+/* ---------- Cartão da pessoa ---------- */
+#tab-perfil .pp-wrap { container-type: inline-size; }
+#tab-perfil .pp { max-width: 1040px; }
+#tab-perfil .pp-card {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 22px 24px;
+  border: 1px solid var(--tc-line); border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(15,23,48,.05);
+}
+#tab-perfil .pp-av {
+  flex: none; display: flex; align-items: center; justify-content: center; width: 88px; height: 88px; border-radius: 50%;
+  background: var(--tc-light); color: var(--tc-navy); font: 700 30px/1 var(--pp-titulo);
+}
+#tab-perfil .pp-quem { flex: 1; min-width: 220px; display: flex; flex-direction: column; }
+#tab-perfil .pp-nome { color: var(--tc-blue); font: 700 20px/1.3 var(--pp-titulo); overflow-wrap: anywhere; }
+#tab-perfil .pp-mail { font-size: 13.5px; color: var(--tc-mut); overflow-wrap: anywhere; }
+#tab-perfil .pp-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 12px 0 0; }
+#tab-perfil .pp-stats div { display: flex; align-items: center; gap: 6px; font-size: 13.5px; }
+#tab-perfil .pp-stats dt { color: var(--tc-mut); }
+#tab-perfil .pp-stats dt::after { content: ":"; }
+#tab-perfil .pp-stats dd { margin: 0; font-weight: 600; color: var(--tc-ink); }
+#tab-perfil .pp-acoes { margin-left: auto; }
+
+/* ---------- Sobre / Atividade / Senha ---------- */
+#tab-perfil .pp-meio { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+#tab-perfil .pp-nav { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--tc-line); border-radius: 14px; background: #fff; }
+#tab-perfil .pp-nav button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; padding: 10px 12px;
+  border: 0; border-radius: 10px; background: none; color: #333d52; font: 500 14px/1.3 var(--pp-font); text-align: left; cursor: pointer;
+}
+#tab-perfil .pp-nav button svg { flex: none; width: 17px; height: 17px; }
+#tab-perfil .pp-nav button:hover { background: #F5F7FC; }
+#tab-perfil .pp-nav button[aria-pressed="true"] { background: var(--tc-light); color: var(--tc-navy); font-weight: 600; }
+#tab-perfil .pp-nav button:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: 1px; }
+#tab-perfil .pp-nav .pp-nav-senha { position: relative; margin-top: 9px; }
+#tab-perfil .pp-nav .pp-nav-senha::before { content: ""; position: absolute; left: 6px; right: 6px; top: -6px; border-top: 1px solid #EEF0F5; }
+#tab-perfil .pp-nav .pp-nav-senha[hidden] { display: none; }
+#tab-perfil .pp-box { min-width: 0; padding: 20px 22px; border: 1px solid var(--tc-line); border-radius: 16px; background: #fff; }
+#tab-perfil .pp-h2 { margin: 0 0 6px; color: var(--tc-ink); font: 700 17px/1.3 var(--pp-titulo); }
+#tab-perfil .pp-txt { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--tc-mut); }
+#tab-perfil .pp-dados { margin: 0; }
+#tab-perfil .pp-linha { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-top: 1px solid #EEF0F5; font-size: 14px; }
+#tab-perfil .pp-linha dt { flex: none; color: var(--tc-mut); }
+#tab-perfil .pp-linha dd { min-width: 0; margin: 0; font-weight: 600; color: var(--tc-ink); text-align: right; overflow-wrap: anywhere; white-space: pre-line; }
+#tab-perfil .pp-vazio { font-weight: 400; color: #8a93a8; }
+/* Clicar no dado abre a edição */
+#tab-perfil button.pp-valor {
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; margin: -5px 0; padding: 5px 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--tc-ink); font: inherit; font-weight: 600; text-align: right; white-space: pre-line; cursor: pointer;
+}
+#tab-perfil .pp-valor span { min-width: 0; overflow-wrap: anywhere; }
+#tab-perfil .pp-valor svg { flex: none; width: 14px; height: 14px; color: #8a93a8; opacity: .6; transition: opacity .15s, color .15s; }
+#tab-perfil button.pp-valor:hover { background: #F5F7FC; }
+#tab-perfil .pp-valor:hover svg, #tab-perfil .pp-valor:focus-visible svg { opacity: 1; color: var(--tc-blue); }
+#tab-perfil .pp-valor:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: 1px; }
+#tab-perfil .pp-linha.editando { align-items: center; background: #FBFCFE; }
+#tab-perfil .pp-linha.editando dd { flex: 1; max-width: 440px; text-align: left; font-weight: 400; }
+#tab-perfil .pp-linha.editando :is(input, textarea) {
+  width: 100%; margin: 0; padding: 8px 10px; border: 1px solid #D6DEEB; border-radius: 9px; background: #fff;
+  color: var(--tc-ink); font: 400 14px/1.4 var(--pp-font); box-sizing: border-box;
+}
+#tab-perfil .pp-linha.editando textarea { resize: vertical; min-height: 72px; }
+#tab-perfil .pp-linha.editando :is(input, textarea):focus { outline: 2px solid var(--tc-blue); outline-offset: 0; border-color: transparent; }
+#tab-perfil .pp-l-senha dd { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#tab-perfil .pp-l-senha small { font-size: 12.5px; font-weight: 400; color: var(--tc-mut); }
+#tab-perfil button.pp-senha { padding: 7px 14px; font-size: 13px; }
+#tab-perfil .pp-salvar {
+  position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 14px; padding: 10px 12px 10px 16px; border: 1px solid #F3D9A4; border-radius: 12px; background: #FFF8E8; box-shadow: 0 6px 20px rgba(15,23,48,.08);
+}
+#tab-perfil .pp-salvar[hidden] { display: none; }
+#tab-perfil .pp-salvar > span { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: #8A5A00; }
+#tab-perfil .pp-salvar > span svg { width: 16px; height: 16px; }
+#tab-perfil .pp-salvar-bts { display: flex; gap: 8px; }
+#tab-perfil .pp-err { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--tc-bad); }
+#tab-perfil .pp-err:empty { display: none; }
+/* Atividade: os números */
+#tab-perfil .pp-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#tab-perfil .pp-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
+#tab-perfil .pp-nums div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--tc-line); border-radius: 12px; background: #F5F7FC; }
+#tab-perfil .pp-nums span { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tc-mut); }
+#tab-perfil .pp-nums b { color: var(--tc-ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Painel ao lado: Todas as atividades / Minhas atividades ---------- */
+#tab-perfil .pp.com-geral { display: grid; grid-template-columns: minmax(0, 1040px) minmax(360px, 1fr); gap: 16px; align-items: start; max-width: none; }
+#tab-perfil .pp-esq { min-width: 0; }
+#tab-perfil .pp-geral {
+  position: sticky; top: 16px; display: flex; flex-direction: column; min-width: 0;
+  height: calc(100vh - 140px); height: calc(100dvh - 140px); min-height: 460px; padding-top: 18px;
+  border: 1px solid var(--tc-line); border-radius: 16px; background: #fff; overflow: hidden;
+}
+#tab-perfil .pp-geral > .pp-cab { align-items: flex-start; padding: 0 20px; }
+#tab-perfil .pp-geral .pp-txt { margin: 0; font-size: 13px; }
+#tab-perfil .pp-g-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; padding: 14px 20px 0; }
+#tab-perfil .pp-g-filtros :is(select, input) {
+  width: 100%; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #D6DEEB; border-radius: 9px; background: #fff;
+  color: var(--tc-ink); font: 400 13.5px/1.3 var(--pp-font); box-sizing: border-box;
+}
+#tab-perfil .pp-g-filtros :is(select, input):focus { outline: 2px solid var(--tc-blue); outline-offset: 0; border-color: transparent; }
+#tab-perfil .pp-g-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px; }
+#tab-perfil .pp-g-info small { font-size: 12.5px; color: var(--tc-mut); }
+#tab-perfil .pp-conta { flex: none; padding: 3px 10px; border: 1px solid var(--tc-line); border-radius: 999px; background: #fff; color: #333d52; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#tab-perfil .pp-g-aviso { margin: 0 20px 8px; padding: 8px 10px; border-radius: 9px; background: #FEF6E0; color: #6B3A06; font-size: 12.5px; }
+#tab-perfil .pp-g-lista { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 14px; border-top: 1px solid #EEF0F5; scrollbar-width: thin; }
+#tab-perfil .pp-g-lista:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: -2px; }
+#tab-perfil .pp-dia { position: sticky; top: 0; z-index: 1; margin: 0; padding: 14px 0 8px; background: #fff; font: 700 11.5px/1.3 var(--pp-font); letter-spacing: .06em; text-transform: uppercase; color: var(--tc-mut); }
+#tab-perfil .pp-ativ { margin: 0; padding: 0; list-style: none; }
+#tab-perfil .pp-ativ li { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-top: 1px solid #EEF0F5; }
+#tab-perfil .pp-ativ li > div { flex: 1; min-width: 0; }
+#tab-perfil .pp-ativ b { display: block; color: var(--tc-ink); font-size: 14px; }
+#tab-perfil .pp-ativ small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--tc-mut); overflow-wrap: anywhere; }
+#tab-perfil .pp-ativ time { flex: none; font-size: 12.5px; color: var(--tc-mut); font-variant-numeric: tabular-nums; }
+#tab-perfil .pp-quem-fez { font-weight: 600; color: #333d52; }
+#tab-perfil .pp-ic { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--tc-light); color: var(--tc-navy); }
+#tab-perfil .pp-ic svg { width: 15px; height: 15px; }
+/* Cor do ícone pelo tipo da ação */
+#tab-perfil .pp-ic.t-ok { background: #E3F5EC; color: #146C43; }
+#tab-perfil .pp-ic.t-perigo { background: #FDE4E4; color: #B42318; }
+#tab-perfil .pp-ic.t-alerta { background: #FFF1D6; color: #8A5A00; }
+#tab-perfil .pp-ic.t-azul { background: #E3EEFD; color: #1D5FD1; }
+#tab-perfil .pp-ic.t-neutro { background: #EEF0F5; color: var(--tc-mut); }
+#tab-perfil .pp-mais { display: flex; margin: 14px auto 0; }
+#tab-perfil .pp-g-pe {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  margin: 0; padding: 10px 20px 12px; border-top: 1px solid #EEF0F5; font-size: 12px; color: var(--tc-mut);
+}
+#tab-perfil .pp-g-bts { display: flex; gap: 8px; margin-left: auto; }
+#tab-perfil .pp-g-bts .tb-b { padding: 6px 12px; font-size: 13px; }
+
+/* Estreito (menu aberto em tela menor): o painel desce para baixo do perfil */
+@container (max-width: 1000px) {
+  #tab-perfil .pp.com-geral { grid-template-columns: minmax(0, 1fr); max-width: 1040px; }
+  #tab-perfil .pp-geral { position: static; height: min(640px, 80vh); min-height: 0; }
+}
+@media (max-width: 760px) {
+  #tab-perfil .pp-meio { grid-template-columns: minmax(0, 1fr); }
+  #tab-perfil .pp-nav { flex-direction: row; flex-wrap: wrap; }
+  #tab-perfil .pp-nav button { flex: 1; justify-content: center; }
+  #tab-perfil .pp-nav .pp-nav-senha { flex-basis: 100%; margin-top: 0; }
+  #tab-perfil .pp-nav .pp-nav-senha::before { display: none; }
+  #tab-perfil .pp-card { gap: 14px; padding: 18px; }
+  #tab-perfil .pp-av { width: 68px; height: 68px; font-size: 24px; }
+  #tab-perfil .pp-acoes { margin-left: 0; }
+  #tab-perfil .pp-box { padding: 16px; }
+  #tab-perfil .pp-ativ li { flex-wrap: wrap; }
+  #tab-perfil .pp-ativ time { width: 100%; padding-left: 44px; }
+  #tab-perfil .pp-linha.editando { flex-direction: column; align-items: stretch; gap: 8px; }
+  #tab-perfil .pp-linha.editando dd { max-width: none; }
+  #tab-perfil .pp-g-filtros { grid-template-columns: minmax(0, 1fr); }
+  #tab-perfil .pp-g-filtros :is(select, input) { font-size: 16px; }
+  #tab-perfil .pp-geral > .pp-cab, #tab-perfil .pp-g-filtros, #tab-perfil .pp-g-info, #tab-perfil .pp-g-lista, #tab-perfil .pp-g-pe { padding-left: 14px; padding-right: 14px; }
+}
+
+/* Janela "Alterar minha senha": o link de "Não lembra a senha atual?" */
+.gt-jan .pp-link { padding: 0; border: 0; background: none; color: #2F6FDB; font: 600 13px/1.4 inherit; text-align: left; cursor: pointer; }
+.gt-jan .pp-link:hover { text-decoration: underline; }
+.gt-jan .pp-link:disabled { opacity: .6; cursor: wait; }
+.gt-jan .pp-ts-link { margin: -4px 0 4px; }

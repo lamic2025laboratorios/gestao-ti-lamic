@@ -513,27 +513,45 @@ html, body { height: 100%; background: var(--navy-900); color: var(--white); fon
 .sidebar-exit:hover { color: var(--red); border-color: rgba(217,64,64,.35); background: rgba(217,64,64,.06); }
 .sidebar-exit svg { width: 16px; }
 
-/* ── Card de conta na base da sidebar (clicável → menu) — compacto ── */
+/* ── Card de conta na base da sidebar — compacto. Como no sistema de Termos:
+      a bolinha e o nome (.sb-eu) abrem o próprio perfil; a seta (.sb-mais), o menu ── */
 .sidebar-account { position: relative; margin: 6px 12px 6px; }
 .sidebar-user {
-  display: flex; align-items: center; gap: 8px;
-  padding: 7px 10px;
+  display: flex; align-items: center; gap: 2px;
+  padding: 4px;
   background: linear-gradient(135deg, var(--navy-600), var(--navy-500));
   border: 1px solid var(--border-med);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-xs);
-  cursor: pointer; position: relative;
+  position: relative;
   transition: all .16s var(--ease);
 }
-.sidebar-user:hover { border-color: var(--blue-400); box-shadow: 0 2px 12px var(--blue-glow); }
+.sidebar-user:hover, .sidebar-user:focus-within { border-color: var(--blue-400); box-shadow: 0 2px 12px var(--blue-glow); }
+.sb-eu {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 3px 6px;
+  border: 0; border-radius: 9px; background: transparent; color: #fff; font: inherit; text-align: left; cursor: pointer;
+  transition: background .16s var(--ease);
+}
+.sb-eu:hover { background: rgba(255,255,255,.08); }
+.sb-eu[aria-current="page"] .sad-avatar { box-shadow: 0 0 0 2px var(--navy-600), 0 0 0 4px var(--blue-400); }
+.sb-eu .sad-name, .sb-eu .sad-role { display: block; }
+.sb-mais {
+  flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 32px; padding: 0;
+  border: 0; border-radius: 8px; background: transparent; color: var(--gray-400); cursor: pointer;
+  transition: background .16s var(--ease), color .16s var(--ease);
+}
+.sb-mais:hover { background: rgba(255,255,255,.1); color: #fff; }
+.sb-eu:focus-visible, .sb-mais:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .sidebar-user .sad-avatar { width: 30px; height: 30px; font-size: .82rem; }
 .sidebar-user .sad-name { font-size: .8rem; }
 .sidebar-user .sad-role { font-size: .64rem; }
-.sb-user-caret { width: 13px; height: 13px; margin-left: auto; color: var(--gray-400); flex-shrink: 0; transition: transform .18s var(--ease); }
+.sb-user-caret { width: 13px; height: 13px; color: currentColor; flex-shrink: 0; transition: transform .18s var(--ease); }
 .sidebar-user.open .sb-user-caret { transform: rotate(180deg); }
-.sidebar.sb-collapsed .sb-user-caret { display: none; }
 .sidebar.sb-collapsed .sidebar-account { margin: 6px 7px; }
-.sidebar.sb-collapsed .sidebar-user { justify-content: center; padding: 6px; }
+/* Menu recolhido: a bolinha em cima e a seta do menu embaixo */
+.sidebar.sb-collapsed .sidebar-user { flex-direction: column; justify-content: center; padding: 4px; }
+.sidebar.sb-collapsed .sb-eu { flex: none; justify-content: center; padding: 3px; }
+.sidebar.sb-collapsed .sb-mais { width: 100%; height: 20px; }
 .sidebar.sb-collapsed .sidebar-user .sad-avatar { width: 32px; height: 32px; }
 .sidebar.sb-collapsed .sidebar-user:hover .ni-tip { display: flex; }
 
@@ -3152,7 +3170,9 @@ html, body { height: 100%; background: var(--navy-900); color: var(--white); fon
 .sidebar.sb-collapsed .nav-item { width: calc(100% - 12px); margin: 1px 6px; padding: 9px; justify-content: center; }
 
 /* User-info no badge */
-.sb-user-info { overflow: hidden; white-space: nowrap; flex: 1; }
+.sb-user-info { overflow: hidden; white-space: nowrap; flex: 1; min-width: 0; }
+/* Nome grande termina em reticências ("Felipe Ferreira de S..."), como no sistema de Termos */
+.sb-user-info .sad-name, .sb-user-info .sad-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar.sb-collapsed .sb-user-info { display: none; }
 
 /* Section labels */
