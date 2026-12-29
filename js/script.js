@@ -78,7 +78,8 @@ const App = {
   _ROTA_TAB: { dashboard: 'tab-home-dashboard', configuracoes: 'tab-home-config', financeiro: 'tab-financeiro', inventario: 'tab-inventario', perfil: 'tab-perfil' },
   _ROTA_NOME: {
     areas: 'Escolha de área', dashboard: 'Dashboard', configuracoes: 'Configurações', usuarios: 'Usuários',
-    permissoes: 'Permissões', unidades: 'Unidades', perfil: 'Perfil', sobre: 'Sobre', atividade: 'Atividade',
+    permissoes: 'Permissões', unidades: 'Unidades', gerais: 'Gerais', padrao: 'Configurações padrão', setores: 'Setores',
+    grupos: 'Grupos', gerenciar: 'Gerenciar', perfil: 'Perfil', sobre: 'Sobre', atividade: 'Atividade',
     financeiro: 'Financeiro', calendario: 'Calendário', solicitacoes: 'Solicitações', estoque: 'Estoque',
     inventario: 'Inventário TI', unidade: 'Unidade', acessos: 'Acessos', equipamentos: 'Equipamentos',
     modelos: 'Modelos', convenios: 'Convênios', dados: 'Dados', backup: 'Backup', logs: 'Logs',
@@ -111,14 +112,13 @@ const App = {
     if (!p || !a.sistema || !App._ROTA_TAB[tela]) return App._rotaInicial();
     if (tela === 'dashboard') return ['dashboard'];
     if (tela === 'configuracoes') {
-      const abas = App._cfgAbas(); if (!abas.length) return ['dashboard'];
-      const s = min(p[1]);
-      return ['configuracoes', abas.includes(s) ? s : (abas.includes(App._cfgSecAtual) ? App._cfgSecAtual : abas[0])];
+      if (!App._cfgAbas().length) return ['dashboard'];
+      return ['configuracoes', ...App._cfgEscolher(min(p[1]), min(p[2])).split('/')];
     }
     if (tela === 'perfil') {
       if (!GT.pode('usuarios_ver') || !p[2]) return ['dashboard'];
       // Lista de usuários já chegou e a pessoa não existe: volta para a lista
-      if (State._adminsChegaram && !(State.admins || {})[p[2]]) return ['configuracoes', 'usuarios'];
+      if (State._adminsChegaram && !(State.admins || {})[p[2]]) return ['configuracoes', 'usuarios', 'grupos'];
       return ['perfil', min(p[1]) === 'atividade' ? 'atividade' : 'sobre', String(p[2])];
     }
     // Financeiro e Inventário: o menu da casca decide se abre; o módulo, qual aba
@@ -174,6 +174,7 @@ const App = {
   // Texto da tela leve: o primeiro pedaço do endereço que mudou dá o nome
   _rotulo(p, antes) {
     let i = 0; while (i < p.length && antes[i] === p[i]) i++;
+    if (p[0] === 'configuracoes' && i === 1 && p[2]) i = 2;   // trocou de aba: o nome é o da sub-aba que abre
     if (i >= p.length) return rotuloAbrindo('Dashboard');   // voltou para o início do módulo
     if (p[0] === 'inventario' && p[1] === 'unidade' && i >= 1) {
       let nome = ''; try { nome = App._modulo('inventario')?.nome(p.slice(1)) || ''; } catch (e) {}
@@ -193,7 +194,7 @@ const App = {
       App.aplicarPermissoes();
     }
     if (tela === 'perfil') { App._desenharPerfil(p[2], p[1] === 'atividade' ? 'ativ' : 'sobre'); App._depoisDaRota(p, true); return; }
-    if (tela === 'configuracoes') App._cfgSecAtual = p[1];
+    if (tela === 'configuracoes') { App._cfgSecAtual = p[1] + '/' + p[2]; App._cfgUltima[p[1]] = App._cfgSecAtual; }
     const btn = App._botaoDaTela(tela);
     if (!btn) return;
     if (tela === 'financeiro' || tela === 'inventario') {
@@ -207,16 +208,21 @@ const App = {
     App._depoisDaRota(p, true);
   },
 
-  // Escolha de área; quem só tem a de Solicitações vai direto para ela
+  /* Escolha de área. Vai direto para a de Solicitações quem só tem ela e,
+     com "Automático: tela de Solicitações para o perfil Colaborador" ligado
+     (Configurações › Gerais › Configurações padrão), quem tem o perfil
+     Colaborador mesmo com as duas. "Trocar de área" lá dentro volta para cá. */
   _desenharAreas() {
     const a = App._areas();
     App._telaAreas();
-    if (!a.sistema && a.solicitacoes && a.temUnidade && !App._voltouDaArea) App.abrirAreaCliente({ substituir: true });
+    const colab = GT.sessao && GT.sessao.perfil === 'unidade' && GT.colaboradorDireto && GT.colaboradorDireto();
+    if (a.solicitacoes && a.temUnidade && !App._voltouDaArea && (!a.sistema || colab)) App.abrirAreaCliente({ substituir: true });
   },
 
   // Janelas por cima (pop-ups) não têm endereço: trocar de tela fecha
   _fecharJanelas() {
     App.closeUserMenu?.();
+    GT.fecharJanelas?.();   // janelas de Configurações (js/usuarios.js)
     document.querySelectorAll('.sx-modal:not([hidden])').forEach(m => { m.hidden = true; });
     document.querySelectorAll('.modal-overlay:not(.hidden)').forEach(m => m.classList.add('hidden'));
   },
@@ -677,13 +683,13 @@ const App = {
     };
     liga('units',  v => {
       State.units = v || {};
-      // A aba Usuários mostra a unidade de cada pessoa: atualiza o select
-      if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') GT.listarUsuarios?.();
+      // Configurações mostra a unidade de cada pessoa: redesenha o que está à vista
+      App._cfgRepintar();
       App._pintarUnidade?.();
     });
     liga('unitSetores', v => {
       State.unitSetores = v || {};
-      if (document.querySelector('.tab-panel.active')?.id === 'tab-home-config') App.renderHomeConfig?.();
+      App._cfgRepintar();
     });
     App._ligarListenersSistema();
   },
@@ -707,6 +713,7 @@ const App = {
       State.admins = {};
       Object.entries(v || {}).forEach(([uid, u]) => { State.admins[uid] = Object.assign({ uid }, u); });
       State._adminsChegaram = true;
+      App._cfgRepintar();   // Configurações (Grupos, Gerenciar, equipes) acompanha na hora
       // Perfil aberto por link (ou F5) antes da lista chegar: desenha com os
       // dados; se a pessoa não existe, a rota volta para a lista de usuários
       if (document.getElementById('tab-perfil')?.classList.contains('active')) { App.perfilRender(); App.rota(); }
@@ -756,173 +763,6 @@ const App = {
     });
   },
 
-  /* ══════════════════════════════════════════════════════════
-     CONFIGURAÇÕES DA HOME — unidades e setores
-     (Usuários e Permissões ficam no usuarios.js).
-     ══════════════════════════════════════════════════════════ */
-  _hcUnidadeSel: null,  // unidade aberta na coluna de setores
-  _hcSetorSeedEmAndamento: new Set(),  // trava anti-corrida do seed de "Própria Unidade"
-
-  renderHomeConfig() {
-
-    // ── Unidades
-    const unidades = App._hcUnidades();
-    const boxU = document.getElementById('hc-list-unidades');
-    if (boxU) {
-      boxU.innerHTML = unidades.length ? unidades.map(u => `
-        <div class="settings-list-item ${u.id === App._hcUnidadeSel ? 'hc-sel' : ''}" style="cursor:pointer"
-             onclick="App.hcAbrirUnidade('${escJSAttr(u.id)}')">
-          <span><strong>${escHTML(u.nome)}</strong>
-            <span style="color:var(--ink-400);font-size:.76rem">${escHTML(App._hcSetores(u.id).length)} setor(es)</span>
-          </span>
-          <span style="display:flex;gap:4px">
-            <button class="btn-ico" title="Renomear" onclick="event.stopPropagation();App.hcRenUnidade('${escJSAttr(u.id)}')">${App._svg('pencil')}</button>
-            <button class="btn-ico btn-ico-del" title="Apagar" onclick="event.stopPropagation();App.hcDelUnidade('${escJSAttr(u.id)}')">${App._svg('trash')}</button>
-          </span>
-        </div>`).join('')
-        : '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Nenhuma unidade cadastrada. Adicione abaixo.</div>';
-    }
-
-    // ── Setores da unidade selecionada
-    const boxSet   = document.getElementById('hc-list-setores');
-    const descSet  = document.getElementById('hc-setor-desc');
-    const addRowSet = document.getElementById('hc-add-setor-row');
-    const uSel = unidades.find(x => x.id === App._hcUnidadeSel);
-    if (!uSel) {
-      if (boxSet)  boxSet.innerHTML = '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Selecione uma unidade ao lado.</div>';
-      if (descSet) descSet.textContent = 'Selecione uma unidade ao lado para gerenciar os setores dela.';
-      if (addRowSet) addRowSet.style.display = 'none';
-    } else {
-      if (descSet) descSet.innerHTML = `Setores de <strong>${escHTML(uSel.nome)}</strong>`;
-      if (addRowSet) addRowSet.style.display = 'flex';
-      const setores = App._hcSetores(uSel.id);
-      if (boxSet) {
-        boxSet.innerHTML = setores.length ? setores.map(s => `
-          <div class="settings-list-item">
-            <span><strong>${escHTML(s.nome)}</strong></span>
-            <span style="display:flex;gap:4px">
-              <button class="btn-ico" title="Renomear" onclick="App.hcRenSetor('${escJSAttr(uSel.id)}','${escJSAttr(s.id)}')">${App._svg('pencil')}</button>
-              <button class="btn-ico btn-ico-del" title="Apagar" onclick="App.hcDelSetor('${escJSAttr(uSel.id)}','${escJSAttr(s.id)}')">${App._svg('trash')}</button>
-            </span>
-          </div>`).join('')
-          : '<div style="color:var(--gray-500);font-size:.85rem;padding:8px">Nenhum setor nesta unidade.</div>';
-      }
-    }
-
-  },
-
-  /* ── UNIDADES + SETORES ──────────────────────────────────────
-     Migrado de Financeiro → Configurações (Home). O nó `units` no
-     Firebase continua exatamente igual (id → nome), só a tela de
-     gerenciar mudou de lugar — Financeiro segue lendo `units` normal.
-     Setores vivem num nó novo e independente (`unitSetores/{unitId}/{setorId}`),
-     então nada que já existia foi alterado, só adicionado. Toda unidade
-     ganha um setor padrão "Própria Unidade" (criado na hora do cadastro,
-     ou de forma preguiçosa/travada por _hcSetorSeedEmAndamento pra unidades
-     antigas que ainda não têm nenhum). ── */
-  _hcUnidades() {
-    return Object.entries(State.units || {})
-      .map(([id, nome]) => ({ id, nome }))
-      .sort((a, b) => a.nome.localeCompare(b.nome));
-  },
-
-  _hcSetores(unitId) {
-    const raw = (State.unitSetores || {})[unitId] || {};
-    const lista = Object.entries(raw)
-      .map(([id, nome]) => ({ id, nome }))
-      .sort((a, b) => a.nome.localeCompare(b.nome));
-    // Unidade sem nenhum setor ainda: cria "Própria Unidade" com chave fixa ('padrao'),
-    // não com push (chave aleatória) — um set() na mesma chave nunca duplica, mesmo que
-    // Home (casca) e Financeiro (iframe à parte, com seu próprio guard em memória) tentem
-    // semear o mesmo instante quase junto: os dois só escrevem a mesma chave, sem duplicar.
-    if (!lista.length && unitId && State.units?.[unitId] && !App._hcSetorSeedEmAndamento.has(unitId)) {
-      App._hcSetorSeedEmAndamento.add(unitId);
-      Promise.resolve(DB.set(`unitSetores/${unitId}/padrao`, 'Própria Unidade'))
-        .then(() => App._hcSetorSeedEmAndamento.delete(unitId), () => App._hcSetorSeedEmAndamento.delete(unitId));
-    }
-    return lista;
-  },
-
-  hcAbrirUnidade(id) { App._hcUnidadeSel = id; App.renderHomeConfig(); },
-
-  hcAddUnidade() {
-    const inp = document.getElementById('hc-nova-unidade');
-    const nome = (inp?.value || '').trim();
-    if (!nome) { toast('Informe o nome da unidade.', 'error'); return; }
-    if (App._hcUnidades().some(u => u.nome.toLowerCase() === nome.toLowerCase())) { toast('Já existe uma unidade com esse nome.', 'error'); return; }
-    // Só cria a unidade aqui — o setor "Própria Unidade" nasce sozinho pelo
-    // seed preguiçoso de _hcSetores() no próximo render (evita duas escritas
-    // paralelas de setor criando "Própria Unidade" em duplicidade).
-    DB.push('units', nome).then(() => {
-      if (inp) inp.value = '';
-      toast('✓ Unidade cadastrada.');
-      App._logActivity?.('Home', 'Unidade cadastrada', nome);
-      App.renderHomeConfig();
-    }).catch(() => toast('Erro ao salvar.', 'error'));
-  },
-
-  hcRenUnidade(id) {
-    const u = App._hcUnidades().find(x => x.id === id); if (!u) return;
-    const novo = prompt('Renomear unidade para:', u.nome);
-    if (novo === null) return;
-    const nome = novo.trim();
-    if (!nome || nome === u.nome) return;
-    DB.set(`units/${id}`, nome).then(() => {
-      toast('✓ Unidade renomeada.');
-      App._logActivity?.('Home', 'Unidade renomeada', `${u.nome} → ${nome}`);
-      App.renderHomeConfig();
-    }).catch(() => toast('Erro ao renomear.', 'error'));
-  },
-
-  hcDelUnidade(id) {
-    const u = App._hcUnidades().find(x => x.id === id); if (!u) return;
-    if (!confirm(`Apagar a unidade "${u.nome}"?\nOs setores cadastrados dela também serão removidos.`)) return;
-    Promise.all([DB.remove(`units/${id}`), DB.remove(`unitSetores/${id}`)]).then(() => {
-      if (App._hcUnidadeSel === id) App._hcUnidadeSel = null;
-      toast('Unidade apagada.');
-      App._logActivity?.('Home', 'Unidade apagada', u.nome);
-      App.renderHomeConfig();
-    }).catch(() => toast('Erro ao apagar.', 'error'));
-  },
-
-  hcAddSetor() {
-    const u = App._hcUnidades().find(x => x.id === App._hcUnidadeSel); if (!u) return;
-    const inp = document.getElementById('hc-novo-setor');
-    const nome = (inp?.value || '').trim();
-    if (!nome) { toast('Informe o nome do setor.', 'error'); return; }
-    if (App._hcSetores(u.id).some(s => s.nome.toLowerCase() === nome.toLowerCase())) { toast('Esse setor já existe nessa unidade.', 'error'); return; }
-    DB.push(`unitSetores/${u.id}`, nome).then(() => {
-      if (inp) inp.value = '';
-      toast('✓ Setor cadastrado.');
-      App._logActivity?.('Home', 'Setor cadastrado', `${u.nome} › ${nome}`);
-    }).catch(() => toast('Erro ao salvar.', 'error'));
-  },
-
-  hcRenSetor(unitId, setorId) {
-    const u = App._hcUnidades().find(x => x.id === unitId); if (!u) return;
-    const s = App._hcSetores(unitId).find(x => x.id === setorId); if (!s) return;
-    const novo = prompt('Renomear setor para:', s.nome);
-    if (novo === null) return;
-    const nome = novo.trim();
-    if (!nome || nome === s.nome) return;
-    DB.set(`unitSetores/${unitId}/${setorId}`, nome).then(() => {
-      toast('✓ Setor renomeado.');
-      App._logActivity?.('Home', 'Setor renomeado', `${u.nome}: ${s.nome} → ${nome}`);
-    }).catch(() => toast('Erro ao renomear.', 'error'));
-  },
-
-  hcDelSetor(unitId, setorId) {
-    const u = App._hcUnidades().find(x => x.id === unitId); if (!u) return;
-    const setores = App._hcSetores(unitId);
-    const s = setores.find(x => x.id === setorId); if (!s) return;
-    if (setores.length <= 1) { toast('A unidade precisa ter ao menos um setor.', 'error'); return; }
-    if (!confirm(`Apagar o setor "${s.nome}"?\nSolicitações antigas que usaram esse setor mantêm o nome salvo, só some da lista de opções.`)) return;
-    DB.remove(`unitSetores/${unitId}/${setorId}`).then(() => {
-      toast('Setor apagado.');
-      App._logActivity?.('Home', 'Setor apagado', `${u.nome} › ${s.nome}`);
-    }).catch(() => toast('Erro ao apagar.', 'error'));
-  },
-
   /* ══ PERMISSÕES ══
      Vêm do nível da pessoa (usuarios/{uid}.perfil) e da tabela de
      Configurações › Permissões (permissoes/{nível}/{função}) — GT.pode(),
@@ -949,9 +789,8 @@ const App = {
     if (!GT.pode('area_sistema')) { App._voltouDaArea = true; App._entrarNoSistema(); return; }
     App._ligarListenersSistema();
     App.aplicarPermissoes();
-    const abas = App._cfgAbas();
-    document.querySelectorAll('#cfg-tabs button[data-sec]').forEach(b => { b.hidden = !abas.includes(b.dataset.sec); });
-    if (App._cfgSecAtual && !abas.includes(App._cfgSecAtual) && document.getElementById('tab-home-config')?.classList.contains('active')) App.renderConfigAbas?.();
+    // Configurações aberta: refaz abas e sub-abas (a que sumiu, a rota troca logo abaixo)
+    if (document.getElementById('tab-home-config')?.classList.contains('active') && App._cfgAbas().includes(App._cfgSecAtual)) App.renderConfigAbas?.();
     [['if-financeiro', w => w.App?.aplicarPermissoesAbas?.()], ['if-inventario', w => w.invAplicarPermissoes?.()]].forEach(([id, fn]) => {
       try { const w = document.getElementById(id)?.contentWindow; if (w) fn(w); } catch (e) { console.error('[permissões] ' + id, e); }
     });
@@ -986,33 +825,78 @@ const App = {
     }
   },
 
-  /* ══ CONFIGURAÇÕES — abas (mesmo visual do Supervisão) ══
-     Usuários e Permissões: usuarios.js · Unidades: funções hc* abaixo. */
-  _cfgSecAtual: 'usuarios',
+  /* ══ CONFIGURAÇÕES — abas Gerais e Usuários, cada uma com as suas sub-abas
+     (desenho do sistema de Termos). Endereço #configuracoes/{aba}/{sub-aba}.
+     Gerais: js/cfg_gerais.js · Usuários: js/usuarios.js.
+     Quem vê cada sub-aba:
+       Configurações padrão e Permissões: só administrador
+       Unidades e Setores: editar_cadastros
+       Grupos e Gerenciar: usuarios_ver */
+  _cfgSecAtual: 'usuarios/grupos',
+  _cfgUltima: {},   // última sub-aba aberta de cada aba (o clique na aba volta para ela)
   _cfgAbas() {
-    const a = [];
-    if (GT.pode('usuarios_ver')) a.push('usuarios');
-    if (App._ehAdmin()) a.push('permissoes');
-    if (GT.pode('editar_cadastros')) a.push('unidades');
+    const a = [], adm = App._ehAdmin(), cad = GT.pode('editar_cadastros'), ver = GT.pode('usuarios_ver');
+    if (adm) a.push('gerais/padrao');
+    if (cad) a.push('gerais/unidades', 'gerais/setores');
+    if (ver) a.push('usuarios/grupos', 'usuarios/gerenciar');
+    if (adm) a.push('usuarios/permissoes');
     return a;
   },
+  // Endereços de antes das sub-abas (#configuracoes/permissoes…) continuam valendo
+  _CFG_ANTIGA: { usuarios: 'usuarios/grupos', permissoes: 'usuarios/permissoes', unidades: 'gerais/unidades', setores: 'gerais/setores',
+    padrao: 'gerais/padrao', grupos: 'usuarios/grupos', gerenciar: 'usuarios/gerenciar' },
+  // Sub-aba certa para o endereço pedido (sem permissão ou desconhecida: a mais próxima liberada)
+  _cfgEscolher(aba, sub) {
+    const subs = App._cfgAbas(), ok = k => !!k && subs.includes(k);
+    if (ok(aba + '/' + sub)) return aba + '/' + sub;
+    if (aba === 'gerais' || aba === 'usuarios') {
+      if (ok(App._cfgUltima[aba])) return App._cfgUltima[aba];
+      const daAba = subs.find(k => k.startsWith(aba + '/')); if (daAba) return daAba;
+    } else if (ok(App._CFG_ANTIGA[aba])) return App._CFG_ANTIGA[aba];
+    if (ok(App._cfgSecAtual)) return App._cfgSecAtual;
+    return ok('usuarios/grupos') ? 'usuarios/grupos' : subs[0];
+  },
+  _CFG_TXT: {
+    gerais: ['Gerais', 'Configurações padrão, unidades e setores do Gestão TI.'],
+    usuarios: ['Usuários', 'Quem acessa o sistema e o que cada perfil pode fazer.']
+  },
+  _CFG_DICA: {
+    'gerais/padrao': 'Vale para todo o sistema · só administrador', 'gerais/unidades': 'As unidades e a equipe de cada uma',
+    'gerais/setores': 'Os setores de cada unidade', 'usuarios/grupos': 'Os usuários por perfil',
+    'usuarios/gerenciar': 'Todos os usuários em lista', 'usuarios/permissoes': 'O que cada perfil pode fazer · só administrador'
+  },
   renderConfigAbas() {
-    const abas = App._cfgAbas();
-    document.querySelectorAll('#cfg-tabs button[data-sec]').forEach(b => { b.hidden = !abas.includes(b.dataset.sec); });
-    const sem = document.getElementById('cfg-sem-aba'); if (sem) sem.hidden = abas.length > 0;
-    if (!abas.includes(App._cfgSecAtual)) App._cfgSecAtual = abas[0] || '';
+    const subs = App._cfgAbas();
+    const sem = document.getElementById('cfg-sem-aba'); if (sem) sem.hidden = subs.length > 0;
+    if (!subs.length) return;
+    if (!subs.includes(App._cfgSecAtual)) App._cfgSecAtual = App._cfgEscolher('', '');
     App.cfgSecao(App._cfgSecAtual);
   },
   cfgSecao(sec) {
-    if (sec && !App._cfgAbas().includes(sec)) return;
+    const subs = App._cfgAbas();
+    if (!sec || !subs.includes(sec)) return;
+    const [aba, sub] = sec.split('/');
     App._cfgSecAtual = sec;
-    document.querySelectorAll('#cfg-tabs button[data-sec]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.sec === sec)));
-    ['usuarios', 'permissoes', 'unidades'].forEach(s => {
-      const p = document.getElementById('cfg-sec-' + s); if (p) p.hidden = s !== sec;
+    document.querySelectorAll('#cfg-tabs button[data-aba]').forEach(b => {
+      b.hidden = !subs.some(k => k.startsWith(b.dataset.aba + '/'));
+      b.setAttribute('aria-selected', String(b.dataset.aba === aba));
     });
-    if (sec === 'usuarios') GT.listarUsuarios?.();
-    if (sec === 'permissoes') GT.tabelaPerms?.();
-    if (sec === 'unidades') App.renderHomeConfig?.();
+    document.querySelectorAll('#cfg-subs button[data-sub]').forEach(b => {
+      b.hidden = !subs.includes(b.dataset.sub) || !b.dataset.sub.startsWith(aba + '/');
+      if (b.dataset.sub === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#tab-home-config section[id^="cfg-sec-"]').forEach(x => { x.hidden = x.id !== 'cfg-sec-' + sub; });
+    const txt = App._CFG_TXT[aba] || ['', ''];
+    const t = document.getElementById('sxT'), tp = document.getElementById('sxTp'), d = document.getElementById('cfgDica');
+    if (t) t.textContent = txt[0];
+    if (tp) tp.textContent = txt[1];
+    if (d) d.textContent = App._CFG_DICA[sec] || '';
+    try { (aba === 'gerais' ? GT.cfgGerais : GT.cfgUsuarios)?.desenhar(sec); } catch (e) { console.error('[configurações] ' + sec, e); }
+  },
+  // Dados mudaram (usuários, unidades, setores): cada parte redesenha só o que está à vista
+  _cfgRepintar() {
+    try { GT.cfgUsuarios?.repintar(); } catch (e) { console.error('[configurações] usuários', e); }
+    try { GT.cfgGerais?.repintar(); } catch (e) { console.error('[configurações] gerais', e); }
   },
 
   /* ── Página de perfil ── */
@@ -1062,14 +946,14 @@ const App = {
     document.getElementById('perfil-stats').innerHTML =
       '<div><span>Membro desde:</span> <b>' + escHTML(fmtD(dados.criado_em)) + '</b></div>' +
       '<div><span>Unidade:</span> <b>' + e((dados.unidade && (State.units || {})[dados.unidade]) || '—') + '</b></div>' +
-      '<div><span>Nível:</span> <b>' + e(App._perfilRotulo(dados)) + '</b></div>';
+      '<div><span>Perfil:</span> <b>' + e(App._perfilRotulo(dados)) + '</b></div>';
 
     const box = document.getElementById('perfil-conteudo');
     if (App._perfilAba === 'sobre') box.innerHTML = App._perfilHtmlSobre(dados);
     if (App._perfilAba === 'ativ')  box.innerHTML = App._perfilHtmlAtiv(dados);
   },
 
-  // Rótulo do nível de acesso (usuarios/{uid}.perfil)
+  // Rótulo do perfil de acesso (usuarios/{uid}.perfil)
   _perfilRotulo(dados) { return GT.PERFIL_TXT[dados.perfil] || dados.perfil || '—'; },
 
   _perfilHtmlSobre(dados) {
@@ -1084,7 +968,8 @@ const App = {
         linha('E-mail', dados.email) +
         linha('Telefone', dados.tel) +
         linha('Unidade', dados.unidade && (State.units || {})[dados.unidade]) +
-        linha('Nível', App._perfilRotulo(dados)) +
+        linha('Setor', GT.nomeSetor?.(dados.unidade, dados.setor)) +
+        linha('Perfil', App._perfilRotulo(dados)) +
       '</div>';
   },
 
