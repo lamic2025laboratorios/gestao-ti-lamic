@@ -60,15 +60,35 @@ const App = {
   /* ══ MENU PRINCIPAL ══
      Cada item abre um painel. Os módulos vivem em iframe e só
      carregam de verdade quando abertos pela primeira vez. */
-  /* Abrir um módulo carrega um sistema inteiro dentro do iframe. A tela de
-     carregamento cobre essa montagem — sem ela, aparece o esqueleto do
-     módulo se armando. Só na primeira vez que o botão é clicado a fundo:
-     `_secaoDireto` é o caminho de quem já está com o overlay no ar. */
+
+  /* Clique no menu (index.html): troca de seção com a tela leve
+     (js/carregando.js), como no sistema de Termos. A 1ª abertura do
+     Financeiro ou do Inventário segue com a tela cheia de abrirSecao. */
+  clicarSecao(btn) {
+    if (App._primeiraVezModulo(btn) || !window.telaCarregandoAba) { App.abrirSecao(btn); return; }
+    const painel = document.getElementById(btn?.dataset?.tab || '');
+    // Só é a atual se o painel também estiver na tela (o Perfil não marca o menu)
+    const atual = btn.classList.contains('active') && painel?.classList.contains('active');
+    if (atual) { App._secaoDireto(btn); return; }
+    telaCarregandoAba(rotuloAbrindo(btn.dataset.tip), () => App._secaoDireto(btn));
+  },
+
+  // Módulo cujo iframe ainda não carregou (data-src ainda no lugar)
+  _primeiraVezModulo(btn) {
+    const alvo = btn?.dataset?.tab;
+    if (alvo !== 'tab-financeiro' && alvo !== 'tab-inventario') return false;
+    return !!document.getElementById(alvo)?.querySelector('iframe[data-src]');
+  },
+
+  /* Abrir um módulo pela 1ª vez carrega um sistema inteiro dentro do
+     iframe. A tela cheia cobre essa montagem — sem ela, aparece o esqueleto
+     do módulo se armando. Depois disso o iframe fica vivo e a troca é a
+     leve (clicarSecao). `_secaoDireto` é o caminho de quem já está com o
+     overlay no ar. */
   abrirSecao(btn) {
-    const alvoBtn = btn?.dataset?.tab;
-    const ehModulo = alvoBtn === 'tab-financeiro' || alvoBtn === 'tab-inventario';
-    if (ehModulo && !App._pulaLoadingSecao) {
-      const rotulo = btn.dataset.tip ? 'Abrindo ' + btn.dataset.tip + '...' : 'Abrindo...';
+    if (App._primeiraVezModulo(btn) && !App._pulaLoadingSecao) {
+      const nome = btn.dataset.tip;
+      const rotulo = nome ? (window.rotuloAbrindo ? rotuloAbrindo(nome) : 'Abrindo ' + nome + '...') : 'Abrindo...';
       App._loadingModulo(rotulo, () => {
         App._pulaLoadingSecao = true;
         try { App.abrirSecao(btn); } finally { App._pulaLoadingSecao = false; }
@@ -120,13 +140,16 @@ const App = {
     App.resetIdle();
   },
 
+  // Volta ao Dashboard da casca (dos módulos, do Perfil e no ESC) com a tela leve
   voltarAoMenu() {
-    App._loadingModulo('Voltando ao menu...', () => {
+    const ir = () => {
       const layout = document.querySelector('.admin-layout');
       layout?.classList.remove('hide-master-sidebar');
       const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
       if (btn) App.abrirSecao(btn);
-    });
+    };
+    // Outra troca já no ar: volta direto, sem esperar por ela
+    if (!(window.telaCarregandoAba && telaCarregandoAba(rotuloAbrindo('Dashboard'), ir))) ir();
   },
 
   // Financeiro/Inventário rodam em iframe que só carrega uma vez (a sidebar
@@ -768,15 +791,19 @@ const App = {
   _perfilLogin: null,
   _perfilAba: 'sobre',
 
+  // Abre o Perfil com a tela leve (vem do card do usuário em Configurações)
   abrirPerfil(login) {
     if (!login) return;
-    App._perfilLogin = login;
-    App._perfilAba = 'sobre';
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
-    document.getElementById('tab-perfil').classList.add('active');
-    document.querySelectorAll('.perfil-nav-item').forEach(b => b.classList.toggle('active', b.dataset.aba === 'sobre'));
-    App.perfilRender();
+    const ir = () => {
+      App._perfilLogin = login;
+      App._perfilAba = 'sobre';
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
+      document.getElementById('tab-perfil').classList.add('active');
+      document.querySelectorAll('.perfil-nav-item').forEach(b => b.classList.toggle('active', b.dataset.aba === 'sobre'));
+      App.perfilRender();
+    };
+    if (window.telaCarregandoAba) telaCarregandoAba(rotuloAbrindo('Perfil'), ir); else ir();
   },
 
   perfilVoltar() {

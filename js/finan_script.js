@@ -1539,6 +1539,12 @@ const App = {
   },
 
   /* ══ ADMIN ══════════════════════════════════ */
+  // Clique no menu (e "Ver todas", ESC): troca de aba com a tela leve
+  // (js/carregando.js). Quem chama adminTab direto troca sem tela.
+  clicarAba(btn) {
+    if (!btn || !window.trocarAba) { App.adminTab(btn); return; }
+    trocarAba(btn, () => App.adminTab(btn));
+  },
  adminTab(btn) {
     // Aba sem permissão de ver (Configurações › Permissões do painel): abre a
     // primeira liberada no lugar. Vale também para quem chama direto.
@@ -3128,7 +3134,7 @@ const App = {
         </div>
         <span class="mgmt-item-date">${escHTML(App._fmtDataHora(r.createdAt))}</span>
       </div>`).join('') +
-      (pend.length > TOP ? `<div class="mgmt-more" onclick="App.adminTab(document.querySelector('.nav-item[data-tab=tab-requests]'))">Ver todas (${escHTML(pend.length)}) →</div>` : '');
+      (pend.length > TOP ? `<div class="mgmt-more" onclick="App.clicarAba(document.querySelector('.nav-item[data-tab=tab-requests]'))">Ver todas (${escHTML(pend.length)}) →</div>` : '');
   },
 
   // Card "Log de Atividades" — timeline de auditoria multiusuário (Estoque/Configurações/
@@ -10270,7 +10276,7 @@ const App = {
       const painel = document.querySelector('.tab-panel.active');
       if (painel && painel.id !== 'tab-dashboard') {
         const dashBtn = document.querySelector('.nav-item[data-tab="tab-dashboard"]');
-        if (dashBtn) App.adminTab(dashBtn);
+        if (dashBtn) App.clicarAba(dashBtn);
         return;
       }
 

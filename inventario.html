@@ -981,11 +981,11 @@
             <div class="cf-segbar">
                 <span class="cf-seg-rotulo" id="cf-seg-rotulo">Configurações</span>
                 <nav class="cf-seg" aria-labelledby="cf-seg-rotulo">
-                    <button type="button" class="cf-seg-opt" data-cf-secao="modelos" aria-current="page" onclick="cfSecao('modelos')">Modelos</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="equipamentos" onclick="cfSecao('equipamentos')">Equipamentos</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="acessos" onclick="cfSecao('acessos')">Acessos</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="convenios" onclick="cfSecao('convenios')">Convênios</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="dados" onclick="cfSecao('dados')">Dados</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="modelos" aria-current="page" onclick="trocarAba(this, () => cfSecao('modelos'))">Modelos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="equipamentos" onclick="trocarAba(this, () => cfSecao('equipamentos'))">Equipamentos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="acessos" onclick="trocarAba(this, () => cfSecao('acessos'))">Acessos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="convenios" onclick="trocarAba(this, () => cfSecao('convenios'))">Convênios</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="dados" onclick="trocarAba(this, () => cfSecao('dados'))">Dados</button>
                 </nav>
                 <span class="cf-seg-dica" id="cf-seg-dica">Periféricos, TVs e celulares.</span>
             </div>
@@ -993,14 +993,14 @@
             <!-- ── Modelos e Templates ── -->
             <div class="cf-view" data-cf-view="modelos">
                 <nav class="cf-subtabs" aria-label="Tipos de modelo">
-                    <button type="button" class="cf-subtab cfg-md-tab active" data-mt="printer" aria-current="page" onclick="selectModelType('printer',this)">Impressoras</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="label"   onclick="selectModelType('label',this)">Etiquetadoras</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="thermal" onclick="selectModelType('thermal',this)">Térmicas</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="webcam"  onclick="selectModelType('webcam',this)">Webcams</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="bio"     onclick="selectModelType('bio',this)">Leitores</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="card"    onclick="selectModelType('card',this)">Leitores de Cartão</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="tv"      onclick="selectModelType('tv',this)">TVs</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="mobile"  onclick="selectModelType('mobile',this)">Celulares</button>
+                    <button type="button" class="cf-subtab cfg-md-tab active" data-mt="printer" aria-current="page" onclick="trocarAba(this, () => selectModelType('printer',this))">Impressoras</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="label"   onclick="trocarAba(this, () => selectModelType('label',this))">Etiquetadoras</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="thermal" onclick="trocarAba(this, () => selectModelType('thermal',this))">Térmicas</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="webcam"  onclick="trocarAba(this, () => selectModelType('webcam',this))">Webcams</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="bio"     onclick="trocarAba(this, () => selectModelType('bio',this))">Leitores</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="card"    onclick="trocarAba(this, () => selectModelType('card',this))">Leitores de Cartão</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="tv"      onclick="trocarAba(this, () => selectModelType('tv',this))">TVs</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="mobile"  onclick="trocarAba(this, () => selectModelType('mobile',this))">Celulares</button>
                 </nav>
                 <div id="settings-main-view">
                     <div class="cf-card">
@@ -1079,8 +1079,8 @@
             <!-- ── Dados: Backup e Logs ── -->
             <div class="cf-view hidden" data-cf-view="dados">
                 <nav class="cf-subtabs" aria-label="Dados">
-                    <button type="button" class="cf-subtab" data-cf-dados="backup" aria-current="page" onclick="cfDados('backup')">Backup</button>
-                    <button type="button" class="cf-subtab" data-cf-dados="logs" onclick="cfDados('logs')">Logs</button>
+                    <button type="button" class="cf-subtab" data-cf-dados="backup" aria-current="page" onclick="trocarAba(this, () => cfDados('backup'))">Backup</button>
+                    <button type="button" class="cf-subtab" data-cf-dados="logs" onclick="trocarAba(this, () => cfDados('logs'))">Logs</button>
                 </nav>
 
                 <div class="cf-card" data-cf-dados-view="backup">
@@ -2293,14 +2293,24 @@
     invBackToMenu();
   });
 
-  // Troca de aba do Inventário sempre com a tela de carregamento por cima
-  // (carregando.js). `btn` é o botão da sidebar a marcar como ativo.
+  // Troca de aba do Inventário com a tela leve por cima (carregando.js).
+  // `btn` é o botão da sidebar a marcar como ativo. Clique na tela que já
+  // está aberta troca direto, sem tela.
+  var INV_TELA = { 'btn-nav-units': 'units-view', 'btn-nav-accesses': 'accesses-view', 'btn-nav-equip': 'equip-view', 'btn-nav-estoque': 'estoque-view' };
+  function invTelaAtual(btn) {
+    if (!btn) return false;
+    var cfg = document.getElementById('settings-modal');
+    var cfgAberta = !!cfg && !cfg.classList.contains('hidden');
+    if (btn.id === 'btn-nav-settings') return cfgAberta;
+    var v = document.getElementById(INV_TELA[btn.id]);
+    return !cfgAberta && !!v && v.classList.contains('active');
+  }
   function invAba(btn, abrir, rotulo) {
     var ir = function () {
       abrir();
       if (btn && typeof deativarNavs === 'function') deativarNavs(btn);
     };
-    if (window.telaCarregandoAba) telaCarregandoAba('Abrindo ' + rotulo + '...', ir);
+    if (window.telaCarregandoAba && !invTelaAtual(btn)) telaCarregandoAba(rotuloAbrindo(rotulo), ir);
     else ir();
   }
 
