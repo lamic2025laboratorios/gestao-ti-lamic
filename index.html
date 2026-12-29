@@ -25,6 +25,7 @@
   <!-- Visual padrão LAMIC (o mesmo do Inventário): fica por último de propósito -->
   <link rel="stylesheet" href="css/tema_lamic.css" />
   <link rel="stylesheet" href="css/config.css" />
+  <link rel="stylesheet" href="css/perfil.css" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
   <script>document.documentElement.classList.add("carregando")</script>
   <script type="module">
@@ -33,7 +34,8 @@
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
     import { getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
              sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
-             browserSessionPersistence, updateProfile, RecaptchaVerifier }
+             browserSessionPersistence, updateProfile, RecaptchaVerifier,
+             reauthenticateWithCredential, EmailAuthProvider, updatePassword }
       from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     const firebaseConfig = {
       apiKey: "AIzaSyDH2gCOq5hbKTzaNVgaAZfKs0MvSTI2QkA",
@@ -58,7 +60,8 @@
     window._fb = { config: firebaseConfig, auth, initializeApp, deleteApp, getAuth,
                    onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
                    sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence,
-                   browserSessionPersistence, updateProfile, RecaptchaVerifier };
+                   browserSessionPersistence, updateProfile, RecaptchaVerifier,
+                   reauthenticateWithCredential, EmailAuthProvider, updatePassword };
     window._firebaseReady=true;
     document.dispatchEvent(new Event("firebaseReady"));
   </script>
@@ -240,13 +243,19 @@
             Sair do sistema
           </button>
         </div>
-        <div class="sidebar-user" onclick="App.toggleUserMenu(event)" data-tip="Conta">
-          <div class="sad-avatar" id="sad-avatar-letter">A</div>
-          <div class="sb-user-info">
-            <div class="sad-name" id="sad-name-text">Admin</div>
-            <div class="sad-role">Administrador</div>
-          </div>
-          <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <!-- Como no sistema de Termos: a bolinha e o nome abrem o próprio perfil;
+             a seta ao lado abre o menu da conta (Trocar de área, Sair) -->
+        <div class="sidebar-user" data-tip="Conta">
+          <button type="button" class="sb-eu" id="sb-eu" onclick="App.abrirMeuPerfil()" title="Ver meu perfil" aria-label="Meu perfil">
+            <span class="sad-avatar" id="sad-avatar-letter" aria-hidden="true">A</span>
+            <span class="sb-user-info">
+              <span class="sad-name" id="sad-name-text">Admin</span>
+              <span class="sad-role">Administrador</span>
+            </span>
+          </button>
+          <button type="button" class="sb-mais" id="sb-mais" onclick="App.toggleUserMenu(event)" aria-expanded="false" aria-controls="sb-user-menu" title="Menu da conta" aria-label="Menu da conta">
+            <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
           <span class="ni-tip">Conta</span>
         </div>
       </div>
@@ -265,37 +274,19 @@
         </div>
       </div>
 
-<!-- ===== #tab-perfil ===== -->
+<!-- ===== #tab-perfil — Perfil no desenho do sistema de Termos: cartão da
+           pessoa, Sobre / Atividade / Senha e o painel "Todas as atividades".
+           Endereço #perfil/{sobre|atividade}/{id}; desenho em js/perfil.js ===== -->
       <div id="tab-perfil" class="tab-panel">
         <div class="tab-header dash-topbar">
-          <div style="display:flex;align-items:center;gap:12px">
-            <button class="perfil-voltar" onclick="App.perfilVoltar()" title="Voltar">
-              <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div class="pp-top">
+            <button type="button" class="pp-volta" id="ppVolta" onclick="App.perfilVoltar()" title="Voltar para Usuários" aria-label="Voltar para Usuários" hidden>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <h2 id="perfil-titulo">Perfil</h2>
+            <div><h2 id="ppTit">Perfil</h2><p class="tab-subtitle" id="ppSub">Perfil e atividade do usuário</p></div>
           </div>
         </div>
-        <div class="perfil-layout">
-          <aside class="perfil-side">
-            <div class="perfil-card">
-              <div class="perfil-avatar" id="perfil-avatar">A</div>
-              <div class="perfil-nome" id="perfil-nome">—</div>
-              <div class="perfil-user" id="perfil-user">@—</div>
-              <div class="perfil-stats" id="perfil-stats"></div>
-            </div>
-            <nav class="perfil-nav">
-              <button class="perfil-nav-item active" data-aba="sobre" onclick="App.perfilAba('sobre')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M14 9h4M14 13h4M5 16c.8-1.5 2-2 3-2s2.2.5 3 2"/></svg>
-                Sobre
-              </button>
-              <button class="perfil-nav-item" data-aba="ativ" onclick="App.perfilAba('ativ')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-                Atividade
-              </button>
-            </nav>
-          </aside>
-          <section class="perfil-main" id="perfil-conteudo"></section>
-        </div>
+        <div class="pp-wrap"><div class="pp" id="ppCorpo"><p class="vazio">Carregando…</p></div></div>
       </div>
 
 <!-- ===== #tab-home-config — Configurações no desenho do sistema de Termos:
@@ -373,6 +364,7 @@
 <script src="js/login.js"></script>
 <script src="js/usuarios.js"></script>
 <script src="js/cfg_gerais.js"></script>
+<script src="js/perfil.js"></script>
 <script src="js/script.js"></script>
 </body>
 </html>

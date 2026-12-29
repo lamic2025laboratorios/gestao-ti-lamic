@@ -33,7 +33,7 @@ GT.FUNCOES = [
   ["editar_cadastros","Unidades e setores","Configurações","Abrir Configurações › Gerais › Unidades e Setores e cadastrar, renomear ou apagar unidades e setores."],
   ["usuarios_ver","Ver a lista de usuários","Usuários","Abrir Configurações › Usuários (Grupos e Gerenciar) e ver nome, e-mail, perfil, unidade e setor."],
   ["usuarios_criar","Cadastrar usuário","Usuários","Criar a conta de outra pessoa (nunca de administrador). A pessoa recebe no e-mail o link para criar a senha."],
-  ["usuarios_aprovar","Aprovar e editar usuário","Usuários","Liberar cadastro pendente e mudar nome, perfil (Colaborador/Técnico/Supervisor), unidade e setor."],
+  ["usuarios_aprovar","Editar usuário","Usuários","Mudar o setor (em Configurações) e o nome (no Perfil da pessoa) e recusar cadastro pendente. Perfil, unidade e aprovar: só o Administrador."],
   ["usuarios_bloquear","Bloquear e desbloquear","Usuários","Tirar ou devolver o acesso sem apagar o cadastro."],
   ["usuarios_apagar_unidade","Apagar usuário Colaborador","Usuários","Remover do sistema quem tem o perfil Colaborador."],
   ["usuarios_apagar_tecnico","Apagar usuário Técnico","Usuários","Remover do sistema quem tem o perfil Técnico."],
@@ -43,6 +43,7 @@ GT.FUNCOES = [
 // Só administrador, sempre (não dá para liberar para outro perfil)
 GT.FUNCOES_ADMIN = [["Dar ou tirar o perfil Administrador","Só um administrador promove ou rebaixa outro administrador."],
   ["Editar, bloquear ou apagar um Administrador","Ninguém abaixo mexe na conta de um administrador."],
+  ["Mudar o perfil e a unidade e aprovar cadastro","Só em Configurações › Usuários, pelo administrador. O banco também confere."],
   ["Configurar as permissões e as Configurações padrão","Só administrador muda esta tabela e Gerais › Configurações padrão."]];
 /* Gerais › Configurações padrão: "Colaborador entra direto em Solicitações".
    Fica na tabela do perfil (permissoes/unidade/solicitacoes_direto), que todo
@@ -241,6 +242,18 @@ N.bloquear = (uid, perfilAntes) => window._update(ref("usuarios/" + uid), {perfi
 N.definirUnidade = (uid, unidade) => window._update(ref("usuarios/" + uid), {unidade:unidade || null, alterado_em:agora(), alterado_por:quem()});
 // Muda vários campos de uma vez (nome, unidade, setor, perfil…) — Usuários › Editar
 N.salvarUsuario = (uid, campos) => window._update(ref("usuarios/" + uid), Object.assign({}, campos, {alterado_em:agora(), alterado_por:quem()}));
+// Perfil › Sobre: a própria pessoa grava só nome, telefone e "sobre" (as regras do banco não deixam o resto)
+N.salvarMeuPerfil = (uid, campos) => {
+  const ok = {}; ["nome", "tel", "sobre"].forEach(k => { if(k in campos) ok[k] = campos[k]; });
+  return window._update(ref("usuarios/" + uid), ok);
+};
+// Perfil › Alterar senha: confirma a senha atual e grava a nova (nada disso passa pelo banco)
+N.trocarMinhaSenha = async (atual, nova) => {
+  const u = F().auth.currentUser;
+  if(!u || !u.email) throw new Error("Sua sessão terminou. Entre de novo.");
+  await F().reauthenticateWithCredential(u, F().EmailAuthProvider.credential(u.email, atual));
+  await F().updatePassword(u, nova);
+};
 // Senha que ninguém fica sabendo: só existe para criar a conta; a pessoa cria a dela pelo link do e-mail
 const senhaDescartavel = () => { const b = new Uint8Array(18); crypto.getRandomValues(b); return btoa(String.fromCharCode(...b)).replace(/[^A-Za-z0-9]/g, "") + "Aa1!"; };
 /* Cadastrar outra pessoa sem sair da própria conta: uma segunda conexão só
@@ -370,6 +383,10 @@ function liberar(s){
     const p = snap.val();
     if(!p || !GT.NIVEIS[p.perfil]){ N.sair().finally(() => location.reload()); return; }
     if(p.perfil !== s.perfil) location.reload();
+    // O próprio cadastro inteiro (Perfil › Sobre: telefone, "sobre", setor…) e o nome novo no menu
+    GT.eu = Object.assign({uid:s.uid}, p);
+    if(p.nome && p.nome !== s.nome) s.nome = p.nome;
+    if(window.App && App._euMudou) App._euMudou(GT.eu);
     // Unidade trocada pelo administrador: a próxima solicitação já vai pra unidade nova
     if((p.unidade || "") !== (s.unidade || "")){ s.unidade = p.unidade || ""; if(window.App && App._pintarUnidade) App._pintarUnidade(); }
   }, () => {});
