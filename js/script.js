@@ -57,20 +57,242 @@ const App = {
     alvo.classList.add('active');
   },
 
+  /* ══ ROTAS — cada tela com o próprio endereço (a parte depois do #) ══
+       #areas · #dashboard · #configuracoes/{usuarios|permissoes|unidades}
+       #perfil/{sobre|atividade}/{id}
+       #financeiro[/{calendario|solicitacoes|estoque|configuracoes}]
+       #inventario[/{acessos|equipamentos|estoque}] · #inventario/unidade/{id}
+       #inventario/configuracoes/{modelos/{tipo}|equipamentos|acessos|convenios|dados/{backup|logs}}
+     Uma função só, App.rota, lê o endereço e desenha a tela: roda ao entrar
+     (App._entrarNoSistema) e a cada troca de endereço (hashchange). O menu e
+     o código só trocam o endereço (App.ir): clique, Voltar, Avançar, F5 e
+     link colado seguem o mesmo caminho. Endereço vazio, desconhecido ou sem
+     permissão vira outro com replace (sem passo no histórico).
+     Sem login quem aparece é o login (login.js), seja qual for o endereço.
+     A proteção dos dados é das regras do banco; a rota só decide o que
+     mostrar. No endereço só vão ids que não revelam nada (o código interno
+     da pessoa, o id da unidade) — nunca nome, e-mail ou senha.
+     Financeiro e Inventário (iframes) não têm endereço próprio: o clique
+     neles troca o endereço daqui, e cada um expõe window.GTRota
+     ({norm, abrir, atual, nome, foco}) para a casca abrir a aba certa. */
+  _ROTA_TAB: { dashboard: 'tab-home-dashboard', configuracoes: 'tab-home-config', financeiro: 'tab-financeiro', inventario: 'tab-inventario', perfil: 'tab-perfil' },
+  _ROTA_NOME: {
+    areas: 'Escolha de área', dashboard: 'Dashboard', configuracoes: 'Configurações', usuarios: 'Usuários',
+    permissoes: 'Permissões', unidades: 'Unidades', perfil: 'Perfil', sobre: 'Sobre', atividade: 'Atividade',
+    financeiro: 'Financeiro', calendario: 'Calendário', solicitacoes: 'Solicitações', estoque: 'Estoque',
+    inventario: 'Inventário TI', unidade: 'Unidade', acessos: 'Acessos', equipamentos: 'Equipamentos',
+    modelos: 'Modelos', convenios: 'Convênios', dados: 'Dados', backup: 'Backup', logs: 'Logs',
+    impressoras: 'Impressoras', etiquetadoras: 'Etiquetadoras', termicas: 'Térmicas', webcams: 'Webcams',
+    leitores: 'Leitores', 'leitores-cartao': 'Leitores de Cartão', tvs: 'TVs', celulares: 'Celulares'
+  },
+  _rotaDesenhada: '',   // endereço da tela que está desenhada agora
+  _modPronto: {},       // módulo (iframe) já montado e pronto para abrir uma aba
+  _desenhando: false,   // a casca está abrindo uma aba no módulo (ele não precisa avisar)
+
+  // Partes do endereço atual, já decodificadas; null se o endereço estiver quebrado
+  _partes() {
+    try { return location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); }
+    catch (e) { return null; }
+  },
+  _texto(partes) { return (partes || []).map(x => encodeURIComponent(x)).join('/'); },
+  _trocarEndereco(partes) {
+    history.replaceState(null, '', location.pathname + location.search + '#' + App._texto(partes));
+  },
+
+  // Tela inicial: quem tem as duas áreas escolhe; quem tem só o Sistema vai ao Dashboard
+  _rotaInicial() { const a = App._areas(); return a.sistema && !a.ambas ? ['dashboard'] : ['areas']; },
+
+  // Endereço certo para o que foi pedido: corrige o desconhecido e o sem permissão
+  _normalizar(p) {
+    const a = App._areas();
+    const min = s => String(s == null ? '' : s).toLowerCase();
+    const tela = p && min(p[0]);
+    if (tela === 'areas') return (a.ambas || !a.sistema) ? ['areas'] : ['dashboard'];
+    if (!p || !a.sistema || !App._ROTA_TAB[tela]) return App._rotaInicial();
+    if (tela === 'dashboard') return ['dashboard'];
+    if (tela === 'configuracoes') {
+      const abas = App._cfgAbas(); if (!abas.length) return ['dashboard'];
+      const s = min(p[1]);
+      return ['configuracoes', abas.includes(s) ? s : (abas.includes(App._cfgSecAtual) ? App._cfgSecAtual : abas[0])];
+    }
+    if (tela === 'perfil') {
+      if (!GT.pode('usuarios_ver') || !p[2]) return ['dashboard'];
+      // Lista de usuários já chegou e a pessoa não existe: volta para a lista
+      if (State._adminsChegaram && !(State.admins || {})[p[2]]) return ['configuracoes', 'usuarios'];
+      return ['perfil', min(p[1]) === 'atividade' ? 'atividade' : 'sobre', String(p[2])];
+    }
+    // Financeiro e Inventário: o menu da casca decide se abre; o módulo, qual aba
+    if (!App._podeVer(tela)) return ['dashboard'];
+    const resto = p.slice(1).map((x, i) => (tela === 'inventario' && i === 1 && min(p[1]) === 'unidade') ? String(x) : min(x));
+    const m = App._modulo(tela);
+    let sub = resto;
+    if (m) { try { sub = m.norm(resto) || []; } catch (e) { console.error('[rota] ' + tela, e); sub = []; } }
+    return [tela, ...sub];
+  },
+
+  // Rotas do módulo já pronto (window.GTRota do iframe); null enquanto carrega
+  _modulo(tela) {
+    if (!App._modPronto[tela]) return null;
+    try {
+      const w = document.getElementById(tela === 'financeiro' ? 'if-financeiro' : 'if-inventario')?.contentWindow;
+      return (w && w.GTRota) || null;
+    } catch (e) { return null; }
+  },
+  _botaoDaTela(tela) { return document.querySelector(`.nav-item[data-tab="${App._ROTA_TAB[tela]}"]`); },
+
+  /* Navegar: troca o endereço e deixa App.rota desenhar. A mesma tela de
+     novo (clique no item já aberto) redesenha sem tela de carregamento. */
+  ir(rota) {
+    if (!GT.sessao) return;
+    const p = Array.isArray(rota) ? rota : String(rota).split('/');
+    const txt = App._texto(App._normalizar(p));
+    if (txt === App._texto(App._partes())) { App.rota({ forcar: true }); return; }
+    location.hash = txt;
+  },
+
+  /* A função de rotas. `tela`: veio de uma troca de endereço (mostra a
+     tela leve); `forcar`: redesenha mesmo se a tela já é essa. */
+  rota(opc = {}) {
+    if (!GT.sessao) return;
+    const certa = App._normalizar(App._partes());
+    const txt = App._texto(certa);
+    if (txt !== App._texto(App._partes())) App._trocarEndereco(certa);
+    const antes = App._rotaDesenhada;
+    if (txt === antes && !opc.forcar) return;
+    App._rotaDesenhada = txt;
+    const desenhar = () => App._desenhar(certa);
+    const antesP = antes ? antes.split('/').map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } }) : [];
+    // Tela leve (js/carregando.js) na troca dentro do painel. Não na entrada,
+    // na escolha de área nem na 1ª abertura de um módulo (essa é a cheia).
+    const leve = opc.tela && antes && certa[0] !== 'areas' && antesP[0] !== 'areas'
+      && !App._primeiraVezModulo(App._botaoDaTela(certa[0])) && window.telaCarregandoAba;
+    // Outra troca já no ar (cliques rápidos): desenha direto, a última vence
+    if (leve && telaCarregandoAba(App._rotulo(certa, antesP), desenhar)) return;
+    desenhar();
+  },
+
+  // Texto da tela leve: o primeiro pedaço do endereço que mudou dá o nome
+  _rotulo(p, antes) {
+    let i = 0; while (i < p.length && antes[i] === p[i]) i++;
+    if (i >= p.length) return rotuloAbrindo('Dashboard');   // voltou para o início do módulo
+    if (p[0] === 'inventario' && p[1] === 'unidade' && i >= 1) {
+      let nome = ''; try { nome = App._modulo('inventario')?.nome(p.slice(1)) || ''; } catch (e) {}
+      return nome ? 'Abrindo ' + nome + '...' : rotuloAbrindo('Unidade');
+    }
+    return rotuloAbrindo(App._ROTA_NOME[p[i]] || App._ROTA_NOME[p[0]] || '');
+  },
+
+  _desenhar(p) {
+    const tela = p[0];
+    App._fecharJanelas();
+    if (tela === 'areas') { App._desenharAreas(); App._depoisDaRota(p, true); return; }
+    // Área do Sistema
+    if (!document.getElementById('screen-admin')?.classList.contains('active')) {
+      App.goTo('screen-admin');
+      App._ligarListenersSistema();
+      App.aplicarPermissoes();
+    }
+    if (tela === 'perfil') { App._desenharPerfil(p[2], p[1] === 'atividade' ? 'ativ' : 'sobre'); App._depoisDaRota(p, true); return; }
+    if (tela === 'configuracoes') App._cfgSecAtual = p[1];
+    const btn = App._botaoDaTela(tela);
+    if (!btn) return;
+    if (tela === 'financeiro' || tela === 'inventario') {
+      // 1ª vez: tela cheia enquanto o módulo monta; ele avisa (App._moduloPronto) e aí abre a aba
+      if (App._primeiraVezModulo(btn)) { App.abrirSecao(btn); App._depoisDaRota(p, false); return; }
+      App._secaoDireto(btn, { rota: true });
+      App._abrirNoModulo(tela, p.slice(1));
+      return;
+    }
+    App._secaoDireto(btn, { rota: true });
+    App._depoisDaRota(p, true);
+  },
+
+  // Escolha de área; quem só tem a de Solicitações vai direto para ela
+  _desenharAreas() {
+    const a = App._areas();
+    App._telaAreas();
+    if (!a.sistema && a.solicitacoes && a.temUnidade && !App._voltouDaArea) App.abrirAreaCliente({ substituir: true });
+  },
+
+  // Janelas por cima (pop-ups) não têm endereço: trocar de tela fecha
+  _fecharJanelas() {
+    App.closeUserMenu?.();
+    document.querySelectorAll('.sx-modal:not([hidden])').forEach(m => { m.hidden = true; });
+    document.querySelectorAll('.modal-overlay:not(.hidden)').forEach(m => m.classList.add('hidden'));
+  },
+
+  _abrirNoModulo(tela, sub) {
+    const m = App._modulo(tela);
+    if (!m) return;   // ainda montando: App._moduloPronto abre
+    App._desenhando = true;
+    try { m.abrir(sub); } catch (e) { console.error('[rota] ' + tela, e); }
+    finally { App._desenhando = false; }
+    App._acertarModulo(tela, true);
+  },
+  // O endereço segue o que o módulo mostra (aba sem permissão, unidade que não existe…)
+  _acertarModulo(tela, foco) {
+    const m = App._modulo(tela); if (!m) return;
+    const p = App._partes(); if (!p || p[0] !== tela) return;
+    let real = p;
+    try { real = [tela, ...(m.atual() || [])]; } catch (e) {}
+    if (App._texto(real) !== App._texto(p)) App._trocarEndereco(real);
+    App._rotaDesenhada = App._texto(real);
+    App._depoisDaRota(real, foco);
+  },
+  // Chamado pelo módulo quando termina de montar (1ª abertura)
+  _moduloPronto(tela) {
+    App._modPronto[tela] = true;
+    const p = App._partes();
+    if (!p || p[0] !== tela || !document.getElementById(App._ROTA_TAB[tela])?.classList.contains('active')) return;
+    const certa = App._normalizar(p);
+    if (App._texto(certa) !== App._texto(p)) App._trocarEndereco(certa);
+    App._rotaDesenhada = App._texto(certa);
+    App._abrirNoModulo(tela, certa.slice(1));
+  },
+  // Chamado pelo módulo quando ele mesmo troca de aba (permissão mudou, unidade apagada…)
+  _moduloMudou(tela) {
+    if (App._desenhando) return;
+    App._acertarModulo(tela, false);
+  },
+
+  /* Depois de cada troca: item atual marcado no menu (aria-current), título
+     da aba do navegador (sem nome de pessoa: fica no histórico) e, com
+     `foco`, página no topo e foco no título da tela nova. */
+  _depoisDaRota(p, foco) {
+    const tela = p[0];
+    document.querySelectorAll('#main-sidebar .nav-item').forEach(b => b.removeAttribute('aria-current'));
+    const btn = App._ROTA_TAB[tela] && tela !== 'perfil' ? App._botaoDaTela(tela) : null;
+    if (btn) btn.setAttribute('aria-current', 'page');
+    const nomes = p.map(x => App._ROTA_NOME[x]).filter(Boolean);
+    document.title = nomes.reverse().join(' · ') + ' · Gestão TI';
+    const m = (tela === 'financeiro' || tela === 'inventario') ? App._modulo(tela) : null;
+    if (m) { try { m.marcar && m.marcar(); } catch (e) {} }
+    if (!foco) return;
+    if (m) { try { m.foco(); } catch (e) {} return; }
+    window.scrollTo(0, 0);
+    document.querySelectorAll('.admin-main, .tab-panel.active').forEach(el => { el.scrollTop = 0; });
+    const titulo = tela === 'areas' ? document.querySelector('#screen-unidade .unit-login-tagline')
+      : document.querySelector('.tab-panel.active .tab-header h2');
+    App._focarTitulo(titulo);
+  },
+  // Foco no título (sem rolar e sem contorno: o título não é um botão)
+  _focarTitulo(el) {
+    if (!el) return;
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    el.style.outline = 'none';
+    try { el.focus({ preventScroll: true }); } catch (e) {}
+  },
+
   /* ══ MENU PRINCIPAL ══
      Cada item abre um painel. Os módulos vivem em iframe e só
      carregam de verdade quando abertos pela primeira vez. */
 
-  /* Clique no menu (index.html): troca de seção com a tela leve
-     (js/carregando.js), como no sistema de Termos. A 1ª abertura do
-     Financeiro ou do Inventário segue com a tela cheia de abrirSecao. */
+  /* Clique no menu (index.html): troca o endereço; App.rota desenha com a
+     tela leve (js/carregando.js). A 1ª abertura do Financeiro ou do
+     Inventário segue com a tela cheia de abrirSecao. */
   clicarSecao(btn) {
-    if (App._primeiraVezModulo(btn) || !window.telaCarregandoAba) { App.abrirSecao(btn); return; }
-    const painel = document.getElementById(btn?.dataset?.tab || '');
-    // Só é a atual se o painel também estiver na tela (o Perfil não marca o menu)
-    const atual = btn.classList.contains('active') && painel?.classList.contains('active');
-    if (atual) { App._secaoDireto(btn); return; }
-    telaCarregandoAba(rotuloAbrindo(btn.dataset.tip), () => App._secaoDireto(btn));
+    const tela = Object.keys(App._ROTA_TAB).find(k => App._ROTA_TAB[k] === btn?.dataset?.tab);
+    if (tela) App.ir(tela);
   },
 
   // Módulo cujo iframe ainda não carregou (data-src ainda no lugar)
@@ -98,7 +320,8 @@ const App = {
     App._secaoDireto(btn);
   },
 
-  _secaoDireto(btn) {
+  // `opc.rota`: quem chama é App.rota, que depois abre a aba certa no módulo
+  _secaoDireto(btn, opc = {}) {
     // Sem permissão não abre, nem chamado direto (o botão já some do menu)
     if (btn?.dataset?.perm && !App._podeVer(btn.dataset.perm)) return;
     if (btn?.dataset?.tab === 'tab-home-config' && !App._cfgAbas().length) return;
@@ -118,10 +341,11 @@ const App = {
     const iframe = painel?.querySelector('iframe[data-src]');
     if (iframe) {
       iframe.src = iframe.dataset.src; iframe.removeAttribute('data-src');
-    } else {
+    } else if (!opc.rota) {
       // Já tinha carregado antes: a sidebar só troca visibilidade, o iframe
       // continua vivo com o que a pessoa deixou aberto lá dentro. Força o
       // módulo a reabrir sempre no Dashboard dele, mesmo saindo há pouco.
+      // (Pela rota, quem escolhe a aba é o endereço: #financeiro abre o Dashboard.)
       const iframeVivo = painel?.querySelector('iframe');
       if (iframeVivo) App._forcarDashboardModulo(alvo, iframeVivo);
     }
@@ -140,17 +364,8 @@ const App = {
     App.resetIdle();
   },
 
-  // Volta ao Dashboard da casca (dos módulos, do Perfil e no ESC) com a tela leve
-  voltarAoMenu() {
-    const ir = () => {
-      const layout = document.querySelector('.admin-layout');
-      layout?.classList.remove('hide-master-sidebar');
-      const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
-      if (btn) App.abrirSecao(btn);
-    };
-    // Outra troca já no ar: volta direto, sem esperar por ela
-    if (!(window.telaCarregandoAba && telaCarregandoAba(rotuloAbrindo('Dashboard'), ir))) ir();
-  },
+  // Volta ao Dashboard da casca (dos módulos, do Perfil e no ESC): pela rota, com a tela leve
+  voltarAoMenu() { App.ir('dashboard'); },
 
   // Financeiro/Inventário rodam em iframe que só carrega uma vez (a sidebar
   // só troca visibilidade depois disso). Sem isso, reabrir o módulo mostra
@@ -334,14 +549,14 @@ const App = {
   // Está fora do painel (escolha de área ou só Solicitações)?
   _ehTelaUnidade() { return !!GT.sessao && !document.getElementById('screen-admin')?.classList.contains('active'); },
 
+  // Depois do login (ou ao perder a Área do Sistema): a rota decide a tela.
+  // Endereço vazio vai para a inicial (App._rotaInicial): quem tem as duas
+  // áreas escolhe; quem tem só o Sistema vai ao Dashboard; quem tem só a de
+  // Solicitações vai direto para ela. Link colado (ou F5) abre a tela dele.
   _entrarNoSistema() {
-    const a = App._areas();
     App._pintarTrocarArea();
-    if (a.ambas) { App._telaAreas(); return; }
-    if (a.sistema) { App.abrirAreaSistema(); return; }
-    // Só a Área de Solicitações: abre direto (sem unidade, mostra o aviso)
-    if (a.solicitacoes && a.temUnidade && !App._voltouDaArea) { App._telaAreas(); App.abrirAreaCliente(); return; }
-    App._telaAreas();
+    App._rotaDesenhada = '';
+    App.rota();
   },
 
   // Tela de escolha: um card por área liberada
@@ -357,18 +572,15 @@ const App = {
     App._pintarUnidade();
   },
 
+  // Card "Área do Sistema" da escolha de área: vai ao Dashboard pela rota
   abrirAreaSistema() {
     if (!GT.pode('area_sistema')) { App._telaAreas(); return; }
-    App.goTo('screen-admin');
-    App._ligarListenersSistema();
-    App.aplicarPermissoes();
-    const btn = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
-    if (btn) App.abrirSecao(btn);
+    App.ir('dashboard');
   },
 
   // Menu da conta: "Trocar de área" para quem tem as duas
   _pintarTrocarArea() { const b = document.getElementById('sb-trocar-area'); if (b) b.hidden = !App._areas().ambas; },
-  trocarArea() { document.getElementById('sb-user-menu')?.classList.add('hidden'); App._voltouDaArea = true; App._telaAreas(); },
+  trocarArea() { document.getElementById('sb-user-menu')?.classList.add('hidden'); App._voltouDaArea = true; App.ir('areas'); },
 
   // Tela de unidade: mostra no cartão a unidade da pessoa (vem do cadastro)
   _pintarUnidade() {
@@ -379,7 +591,9 @@ const App = {
 
   /* Área de Solicitações (antiga Área do Cliente): a unidade vem do cadastro
      do usuário (Configurações › Usuários), não é escolhida aqui. */
-  abrirAreaCliente() {
+  // `opc.substituir`: entrada direta (sem escolha) — a página nova toma o lugar
+  // desta no histórico, senão o Voltar traria de volta para cá e ela abriria de novo
+  abrirAreaCliente(opc = {}) {
     if (!GT.pode('area_solicitacoes')) { App._telaAreas(); return; }
     const unidade = GT.sessao && GT.sessao.unidade;
     if (!unidade) {
@@ -393,12 +607,15 @@ const App = {
     LS.save('currentUnit', unidade);
     App._logActivity?.('Tela de Unidade', 'Abriu a Área de Solicitações', (State.units || {})[unidade] || '');
     App._loadingModulo('Abrindo Área de Solicitações...', () => {
-      window.location.href = 'financeiro.html?modo=unidade';
+      if (opc.substituir) location.replace('financeiro.html?modo=unidade');
+      else window.location.href = 'financeiro.html?modo=unidade';
     }, true);
   },
 
   // Sair encerra a sessão no Firebase Auth (vale para os módulos também) e recarrega
   adminLogout() {
+    // Limpa o endereço (#tela): Voltar depois de sair cai no login, sem dado nenhum
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     App._loadingModulo('Saindo...', async () => {
       LS.del('adminUser');
       LS.del('secao');
@@ -489,6 +706,10 @@ const App = {
     if (GT.pode('usuarios_ver')) liga('usuarios', v => {
       State.admins = {};
       Object.entries(v || {}).forEach(([uid, u]) => { State.admins[uid] = Object.assign({ uid }, u); });
+      State._adminsChegaram = true;
+      // Perfil aberto por link (ou F5) antes da lista chegar: desenha com os
+      // dados; se a pessoa não existe, a rota volta para a lista de usuários
+      if (document.getElementById('tab-perfil')?.classList.contains('active')) { App.perfilRender(); App.rota(); }
     });
     // Badge de solicitações pendentes no botão Financeiro
     if (GT.pode('ver_financeiro')) liga('requests', v => {
@@ -504,6 +725,9 @@ const App = {
     // App.aoEntrar quando a pessoa entra com um nível liberado.
     const unidade = LS.load('currentUnit');
     if (unidade) State.currentUnit = unidade;
+
+    // Troca de endereço (clique no menu, Voltar, Avançar, link): a rota desenha
+    window.addEventListener('hashchange', () => App.rota({ tela: true }));
 
     // Clique fora fecha o menu da conta
     document.addEventListener('click', e => {
@@ -731,6 +955,8 @@ const App = {
     [['if-financeiro', w => w.App?.aplicarPermissoesAbas?.()], ['if-inventario', w => w.invAplicarPermissoes?.()]].forEach(([id, fn]) => {
       try { const w = document.getElementById(id)?.contentWindow; if (w) fn(w); } catch (e) { console.error('[permissões] ' + id, e); }
     });
+    // A tela aberta ficou sem permissão: a rota leva para uma liberada (replace)
+    App.rota();
   },
 
   /* Esconde do menu o que o usuário logado não pode ver. O botão marcado com
@@ -751,8 +977,10 @@ const App = {
       cfgBtn.classList.toggle('hidden', !podeCfg);
       if (!podeCfg && cfgBtn.classList.contains('active')) escondeuAtiva = true;
     }
-    // Estava numa aba que acabou de sumir: volta pro Dashboard
-    if (escondeuAtiva) {
+    // Estava numa aba que acabou de sumir: volta pro Dashboard. Pela rota
+    // (App.rota em _permissoesMudaram) o endereço já vai junto; aqui só
+    // quando a tela foi aberta direto, sem rota.
+    if (escondeuAtiva && !App._rotaDesenhada) {
       const dash = document.querySelector('.nav-item[data-tab="tab-home-dashboard"]');
       if (dash) App.abrirSecao(dash);
     }
@@ -792,29 +1020,31 @@ const App = {
   _perfilAba: 'sobre',
 
   // Abre o Perfil com a tela leve (vem do card do usuário em Configurações)
+  // Abre o Perfil (vem do card do usuário em Configurações): pela rota #perfil/sobre/{id}
   abrirPerfil(login) {
     if (!login) return;
-    const ir = () => {
-      App._perfilLogin = login;
-      App._perfilAba = 'sobre';
-      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
-      document.getElementById('tab-perfil').classList.add('active');
-      document.querySelectorAll('.perfil-nav-item').forEach(b => b.classList.toggle('active', b.dataset.aba === 'sobre'));
-      App.perfilRender();
-    };
-    if (window.telaCarregandoAba) telaCarregandoAba(rotuloAbrindo('Perfil'), ir); else ir();
+    App.ir(['perfil', 'sobre', login]);
+  },
+  // Desenho do Perfil (App.rota). `aba`: "sobre" ou "ativ"
+  _desenharPerfil(login, aba) {
+    App._perfilLogin = login;
+    App._perfilAba = aba;
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
+    document.getElementById('tab-perfil').classList.add('active');
+    document.querySelector('.admin-layout')?.classList.remove('hide-master-sidebar');
+    document.querySelectorAll('.perfil-nav-item').forEach(b => b.classList.toggle('active', b.dataset.aba === aba));
+    App.perfilRender();
   },
 
   perfilVoltar() {
     App.voltarAoMenu();
   },
 
-  perfilAba(aba, btn) {
-    App._perfilAba = aba;
-    document.querySelectorAll('.perfil-nav-item').forEach(b => b.classList.remove('active'));
-    btn?.classList.add('active');
-    App.perfilRender();
+  // Abas do Perfil (Sobre / Atividade): pela rota #perfil/{sobre|atividade}/{id}
+  perfilAba(aba) {
+    if (!App._perfilLogin) return;
+    App.ir(['perfil', aba === 'ativ' ? 'atividade' : 'sobre', App._perfilLogin]);
   },
 
   // Junta tudo que o usuário produziu na base (usuarios/{uid} + activityLog)

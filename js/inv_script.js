@@ -279,6 +279,7 @@ function iniciarConexaoFirebase() {
   // Escuta Unidades e Computadores
   DB.listen('itInventory', data => {
     inventoryData = parseArray(data);
+    window._invInventarioChegou = true;
     // Convênio que algum guichê usa mas que não está no cadastro: o inventário
     // pode chegar DEPOIS de itConvenios, então a varredura roda aqui também.
     if (typeof semearConvenios === 'function') semearConvenios();
@@ -287,6 +288,8 @@ function iniciarConexaoFirebase() {
     if (currentUnitId !== null) {
       renderComputers();
     }
+    // Unidade pedida no endereço (#inventario/unidade/{id}) antes de o inventário chegar
+    if (typeof window.invRotaPendenteAplicar === 'function') window.invRotaPendenteAplicar();
     // Reconstrói Templates sumidos assim que o inventário chega (ver comentário
     // da função). Guardado por modelSettings já carregado.
     if (typeof recuperarTemplatesDosGuiches === 'function' && modelSettings && Object.keys(modelSettings).length
@@ -2770,6 +2773,7 @@ function renderUnits() {
         card.className = 'unit-card';
         card.onclick = (e) => {
             if (e.target.closest('button')) return;
+            if (window.invIr && invIr(['unidade', String(unit.id)])) return;   // dentro do painel: pela rota
             const abrir = () => showComputersView(unit.id);
             if (window.telaCarregandoAba) telaCarregandoAba('Abrindo ' + unit.name + '...', abrir); else abrir();
         };
@@ -3357,6 +3361,7 @@ document.addEventListener('keydown', (e) => {
     if (settings && !settings.classList.contains('hidden')) {
         consumir();
         const fechar = () => settings.classList.add('hidden');
+        if (window.invIr && invIr(invRotaVista())) return;   // dentro do painel: volta pela rota para a tela de baixo
         if (window.telaCarregandoAba) telaCarregandoAba('Fechando Configurações...', fechar); else fechar();
         return;
     }
@@ -3369,6 +3374,7 @@ document.addEventListener('keydown', (e) => {
     // qualquer tela da sidebar do Inventário.
     consumir();
     const voltar = () => { if (typeof showUnitsView === 'function') showUnitsView(); };
+    if (window.invIr && invIr([])) return;   // dentro do painel: pela rota
     if (window.telaCarregandoAba) telaCarregandoAba(rotuloAbrindo('Dashboard'), voltar); else voltar();
 });
 /* ── Nomes copiados: renomear leva o nome novo junto ──────────────────

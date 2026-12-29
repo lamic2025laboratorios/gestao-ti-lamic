@@ -1539,11 +1539,65 @@ const App = {
   },
 
   /* ══ ADMIN ══════════════════════════════════ */
-  // Clique no menu (e "Ver todas", ESC): troca de aba com a tela leve
-  // (js/carregando.js). Quem chama adminTab direto troca sem tela.
+  /* Clique no menu (e "Ver todas", ESC). Dentro do painel (index.html) a aba
+     tem endereço: #financeiro/calendario — o clique troca o endereço da casca
+     e ela desenha (com a tela leve). Aberto fora do painel, troca aqui com a
+     tela leve (js/carregando.js). Quem chama adminTab direto troca sem tela. */
   clicarAba(btn) {
+    const casca = App._casca();
+    if (btn && casca) { casca.ir(['financeiro', ...App._rotaDaAba(btn.dataset.tab)]); return; }
     if (!btn || !window.trocarAba) { App.adminTab(btn); return; }
     trocarAba(btn, () => App.adminTab(btn));
+  },
+
+  /* ── Rotas (a casca guarda o endereço; ver App.rota em js/script.js) ──
+     Endereço → aba: #financeiro (Dashboard), #financeiro/calendario,
+     /solicitacoes, /estoque, /configuracoes. */
+  ROTA_ABA: { '': 'tab-dashboard', calendario: 'tab-calendar', solicitacoes: 'tab-requests', estoque: 'tab-estoque', configuracoes: 'tab-settings' },
+  _rotaDaAba(tab) {
+    const k = Object.keys(App.ROTA_ABA).find(x => App.ROTA_ABA[x] === tab);
+    return k ? [k] : [];
+  },
+  // A casca (painel logado) que guarda o endereço; null fora dela
+  _casca() {
+    try { const w = window.parent; return w && w !== window && w.GT && w.GT.sessao && w.App && typeof w.App.ir === 'function' ? w.App : null; }
+    catch (e) { return null; }
+  },
+  // Trocou de aba sozinho (permissão mudou, atalho do Dashboard): o endereço da casca acompanha
+  _avisarCasca() { const c = App._casca(); if (c && c._moduloMudou) { try { c._moduloMudou('financeiro'); } catch (e) {} } },
+  // Aba pedida no endereço → a que pode abrir (sem permissão, vai para a primeira liberada)
+  _rotaNorm(sub) {
+    let tab = App.ROTA_ABA[(sub && sub[0]) || ''] || 'tab-dashboard';
+    if (!App._podeAba(tab, 'ver')) tab = App._primeiraAba() || 'tab-dashboard';
+    return App._rotaDaAba(tab).filter(Boolean);
+  },
+  _rotaAbrir(sub) {
+    const tab = App.ROTA_ABA[(App._rotaNorm(sub)[0]) || ''];
+    // Janelas por cima não têm endereço: trocar de aba fecha a que estiver aberta
+    if (!document.getElementById(tab)?.classList.contains('active'))
+      document.querySelectorAll('.modal-overlay:not(.hidden)').forEach(m => m.classList.add('hidden'));
+    const btn = document.querySelector(`.nav-item[data-tab="${tab}"]`);
+    if (btn) App.adminTab(btn);
+  },
+  _rotaAtual() {
+    const ativa = document.querySelector('#screen-admin .tab-panel.active');
+    return ativa ? App._rotaDaAba(ativa.id).filter(Boolean) : [];
+  },
+  // Item atual do menu marcado (aria-current)
+  _rotaMarcar() {
+    const ativa = document.querySelector('#screen-admin .tab-panel.active');
+    document.querySelectorAll('#screen-admin .nav-item[data-tab]').forEach(b =>
+      ativa && b.dataset.tab === ativa.id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  },
+  // Página no topo e foco no título da aba nova
+  _rotaFoco() {
+    window.scrollTo(0, 0);
+    document.querySelectorAll('.admin-main, #screen-admin .tab-panel.active').forEach(el => { el.scrollTop = 0; });
+    const t = document.querySelector('#screen-admin .tab-panel.active .tab-header h2');
+    if (!t) return;
+    if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+    t.style.outline = 'none';
+    try { t.focus({ preventScroll: true }); } catch (e) {}
   },
  adminTab(btn) {
     // Aba sem permissão de ver (Configurações › Permissões do painel): abre a
@@ -1584,6 +1638,7 @@ const App = {
     if (btn.dataset.tab === 'tab-settings')  App.renderSettings();
     if (btn.dataset.tab === 'tab-calendar')  App.renderCalendar();
     if (btn.dataset.tab === 'tab-estoque')   App.renderEstoque();
+    App._avisarCasca();
   },
 
   // As cinco abas deste módulo
@@ -10323,6 +10378,9 @@ document.addEventListener('DOMContentLoaded', () => {
     App.seedDefaults();
     if (State.adminUser && !modoUnidade) {
       App.goTo('screen-admin'); App.renderAdminPanels(); App._restoreAdminTab(); App.resetIdle();
+      // Dentro do painel: avisa que montou, e a casca abre a aba do endereço (#financeiro/...)
+      const casca = App._casca();
+      if (casca && casca._moduloPronto) { try { casca._moduloPronto('financeiro'); } catch (e) { console.error('[rota]', e); } }
     } else {
       // Unidade escolhida na casca: monta e abre o formulário direto
       const nome = document.getElementById('topbar-unit-name');
@@ -10340,6 +10398,15 @@ document.addEventListener('DOMContentLoaded', () => {
   if (window._firebaseReady) boot();
   else document.addEventListener('firebaseReady', boot);
 });
+// Rotas: o que a casca (js/script.js, App.rota) chama para abrir a aba do endereço
+window.GTRota = {
+  norm:   sub => App._rotaNorm(sub),
+  abrir:  sub => App._rotaAbrir(sub),
+  atual:  () => App._rotaAtual(),
+  marcar: () => App._rotaMarcar(),
+  foco:   () => App._rotaFoco(),
+  nome:   () => ''
+};
 // Cola esta linha na última linha do teu script.js para dar permissão ao iframe
 
 // Substitua a última linha do script.js por este ouvinte de mensagens seguro:
