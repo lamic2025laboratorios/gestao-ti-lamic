@@ -98,8 +98,40 @@ const App = {
     catch (e) { return null; }
   },
   _texto(partes) { return (partes || []).map(x => encodeURIComponent(x)).join('/'); },
+  // Corrige o endereço sem criar página nova no histórico (mantém a marca de App._contarHistorico)
   _trocarEndereco(partes) {
-    history.replaceState(null, '', location.pathname + location.search + '#' + App._texto(partes));
+    history.replaceState(history.state, '', location.pathname + location.search + '#' + App._texto(partes));
+  },
+
+  /* Quantas páginas do sistema há antes desta no histórico (App._gtN), para o
+     ESC saber se tem "página anterior". Cada página do histórico leva a marca
+     {gtD, gtN}: gtD é desta carga da página (F5 começa de novo do zero; as
+     páginas de antes do F5 ficam como primeira tela, e o ESC não recarrega
+     nada); gtN é a posição. Página nova (clique no menu, App.ir) = anterior + 1;
+     Voltar/Avançar do navegador = a marca que a página já tem. */
+  _docId: Math.random().toString(36).slice(2),
+  _gtN: null,
+  _contarHistorico() {
+    const st = history.state && typeof history.state === 'object' ? history.state : {};
+    if (st.gtD === App._docId && typeof st.gtN === 'number') { App._gtN = st.gtN; return; }
+    App._gtN = (st.gtD == null && App._gtN != null) ? App._gtN + 1 : 0;
+    try { history.replaceState(Object.assign({}, st, { gtD: App._docId, gtN: App._gtN }), ''); } catch (e) {}
+  },
+
+  /* ESC sem pop-up (casca, Financeiro e Inventário): volta para a página
+     anterior do sistema. Sem página anterior (entrou direto por um endereço
+     ou deu F5), sobe um nível: aba do módulo › início do módulo › tela
+     inicial. Na tela inicial não faz nada: o ESC nunca sai do site. */
+  escVoltar() {
+    if (!GT.sessao) return;
+    if (App._gtN > 0) { history.back(); return; }
+    const atual = App._normalizar(App._partes()), txt = App._texto(atual);
+    const inicial = App._normalizar(App._rotaInicial());
+    let alvo = (atual[0] === 'financeiro' || atual[0] === 'inventario') && atual.length > 1 ? App._normalizar([atual[0]]) : inicial;
+    if (App._texto(alvo) === txt) alvo = inicial;
+    if (App._texto(alvo) === txt) return;   // já na tela inicial
+    App._trocarEndereco(alvo);
+    App.rota({ tela: true });
   },
 
   // Tela inicial: quem tem as duas áreas escolhe; quem tem só o Sistema vai ao Dashboard
@@ -159,6 +191,7 @@ const App = {
      tela leve); `forcar`: redesenha mesmo se a tela já é essa. */
   rota(opc = {}) {
     if (!GT.sessao) return;
+    App._contarHistorico();
     const certa = App._normalizar(App._partes());
     const txt = App._texto(certa);
     if (txt !== App._texto(App._partes())) App._trocarEndereco(certa);
@@ -767,8 +800,9 @@ const App = {
       if (!e.target.closest('.sidebar-account')) App.closeUserMenu();
     });
 
-    // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da guia atual (volta pro Dashboard);
-    // passo 3, sem pop-up nem guia aberta, garante que está no Dashboard (menu principal)
+    // ESC em ordem, um por toque: menu da conta › lista aberta › pop-up (o aberto por último,
+    // js/usuarios.js) › edição do Perfil › o que está aberto no módulo (Financeiro/Inventário)
+    // › página anterior (App.escVoltar). Mudou algum campo? js/esc.js pergunta antes de fechar.
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
 
@@ -780,12 +814,30 @@ const App = {
       const popoverAberto = document.querySelector('.open');
       if (popoverAberto) { document.querySelectorAll('.open').forEach(el => el.classList.remove('open')); return; }
 
-      const antes = document.querySelector('.tab-panel.active')?.id;
       // Pop-up aberto (ou que acabou de fechar com este ESC, js/usuarios.js): o ESC é só dele
       if (e.defaultPrevented || document.querySelector('.modal-overlay:not(.hidden), .sx-modal:not([hidden])')) return;
+      if (!GT.sessao) return;
+      const tela = (App._partes() || [])[0];
 
-      // Sem pop-up nem guia aberta: volta para o Dashboard
-      if (antes && antes !== 'tab-home-dashboard') App.voltarAoMenu();
+      // Editando o Perfil: fecha a edição (mudou algo? pergunta Salvar/Cancelar)
+      if (tela === 'perfil' && GT.perfil && GT.perfil.editando && GT.perfil.editando()) { e.preventDefault(); GT.perfil.esc(); return; }
+
+      // Financeiro ou Inventário na tela: o ESC é dele (fecha o pop-up dele; sem pop-up, ele chama App.escVoltar)
+      if ((tela === 'financeiro' || tela === 'inventario') && App._modPronto[tela]) {
+        try {
+          const w = document.getElementById(tela === 'financeiro' ? 'if-financeiro' : 'if-inventario')?.contentWindow, d = w && w.document;
+          if (d && d.body) {
+            e.preventDefault();
+            const alvo = d.activeElement && d.activeElement !== d.documentElement ? d.activeElement : d.body;
+            alvo.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+            return;
+          }
+        } catch (err) { console.error('[esc]', err); }
+      }
+
+      // Sem nada aberto: página anterior
+      e.preventDefault();
+      App.escVoltar();
     });
   },
 

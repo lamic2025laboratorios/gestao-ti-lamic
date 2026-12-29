@@ -70,6 +70,18 @@
 </head>
 <body>
 
+<!-- Tela de carregamento (azul cheia): já nasce no ar e fica até o login ou o sistema
+     aparecer. Fica no começo do body para ser a primeira coisa desenhada. -->
+<div id="login-loading" class="login-loading mod">
+  <div class="login-loading-box">
+    <div class="login-loading-selo">
+      <div class="login-spinner"></div>
+      <img class="login-loading-logo" src="img/icon-512.png" alt="LAMIC" width="96" height="96" onerror="this.style.display='none'" />
+    </div>
+    <div class="login-loading-txt" id="login-loading-txt">Carregando...</div>
+  </div>
+</div>
+
 <!-- ══ LOGIN E CADASTRO (mesmo layout do Supervisão — login.css / login.js) ══ -->
 <div id="auth" class="au">
   <div class="au-card">
@@ -347,20 +359,11 @@
 </div>
 
 
-<!-- Tela de carregamento do login: fica no ar enquanto os dados chegam -->
-<div id="login-loading" class="login-loading hidden">
-  <div class="login-loading-box">
-    <div class="login-loading-selo">
-      <div class="login-spinner"></div>
-      <img class="login-loading-logo" src="img/icon-512.png" alt="LAMIC" width="96" height="96" onerror="this.style.display='none'" />
-    </div>
-    <div class="login-loading-txt" id="login-loading-txt">Entrando...</div>
-  </div>
-</div>
 
 <div id="toast" class="toast hidden"></div>
 <script src="js/seguro.js"></script>
 <script src="js/carregando.js"></script>
+<script src="js/esc.js"></script>
 <script src="js/login.js"></script>
 <script src="js/usuarios.js"></script>
 <script src="js/cfg_gerais.js"></script>

@@ -405,12 +405,26 @@ function espera(perfil, email){
     ? `O acesso de <b>${GT.esc(email)}</b> está bloqueado. Fale com o administrador do sistema.`
     : `A conta <b>${GT.esc(email)}</b> foi criada e está <b>aguardando aprovação</b> do administrador. Assim que ele liberar, é só entrar de novo.`;
 }
-function mostrarAuth(){ document.documentElement.classList.add("sem-sessao"); document.documentElement.classList.remove("carregando"); $("#auth").hidden = false; fecharCarregando(0); }
+/* O login aparece no mesmo instante em que a tela azul sai (pedido de 29/12). Até lá a
+   classe "carregando" o esconde (login.css). O mínimo (contado desde que a página começou
+   a abrir) evita que a tela azul vire só um piscão; o foco vai para o 1º campo depois,
+   porque escondido o campo não recebe foco. */
+const LOGIN_MIN_MS = 1000;
+function mostrarAuth(){
+  const h = document.documentElement;
+  h.classList.add("sem-sessao"); $("#auth").hidden = false;
+  setTimeout(() => {
+    h.classList.remove("carregando"); fecharCarregando(0);
+    const f = document.querySelector("#auth [data-tela]:not([hidden]) input");
+    if(f && !$("#auth").contains(document.activeElement)) f.focus();
+  }, Math.max(0, LOGIN_MIN_MS - performance.now()));
+}
 
 async function iniciar(){
   await domPronto();
   carregando("Carregando...");   // até saber se já existe sessão salva
-  await fbPronto();
+  // Se o Firebase não chegar (internet caiu, bloqueio), em 30 s o login aparece com o aviso abaixo
+  await Promise.race([fbPronto(), new Promise(r => setTimeout(r, 30000))]);
   const lembrar = $("#auLembrar");
   try { lembrar.checked = localStorage.getItem("tic_lembrar") !== "0"; } catch(e){}
   document.querySelectorAll("#auth [data-ir]").forEach(a => a.onclick = e => { e.preventDefault(); tela(a.dataset.ir); });

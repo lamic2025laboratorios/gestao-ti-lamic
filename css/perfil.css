@@ -118,14 +118,27 @@
 #tab-perfil button.pp-valor:hover { background: #F5F7FC; }
 #tab-perfil .pp-valor:hover svg, #tab-perfil .pp-valor:focus-visible svg { opacity: 1; color: var(--tc-blue); }
 #tab-perfil .pp-valor:focus-visible { outline: 2px solid var(--tc-blue); outline-offset: 1px; }
-#tab-perfil .pp-linha.editando { align-items: center; background: #FBFCFE; }
-#tab-perfil .pp-linha.editando dd { flex: 1; max-width: 440px; text-align: left; font-weight: 400; }
+/* Em edição, igual ao TERMO (pedido de 29/12): todos os campos com a mesma largura à direita
+   (até 380 px, qualquer que seja o tamanho do nome do dado ao lado), 40 px de altura, letra de
+   14,5 px, a mesma borda e o mesmo foco; as listas com a seta desenhada, igual em todos os navegadores */
+#tab-perfil .pp-linha.editando { align-items: flex-start; background: #FBFCFE; }
+#tab-perfil .pp-linha.editando dt { padding-top: 10px; }
+#tab-perfil .pp-linha.editando dd { flex: none; width: min(380px, calc(100% - 170px)); min-width: 0; text-align: left; font-weight: 400; }
 #tab-perfil .pp-linha.editando :is(input, textarea, select) {
-  display: block; width: 100%; margin: 0; padding: 11px 12px; border: 1px solid #D6DEEB; border-radius: 10px; background: #fff;
-  color: #1B2433; font: 500 16px/1.45 var(--pp-font); box-sizing: border-box;
+  display: block; width: 100%; margin: 0; padding: 8px 12px; border: 1px solid #D3DAE6; border-radius: 10px; background-color: #fff;
+  color: #1B2433; font: 500 14.5px/1.4 var(--pp-font); box-sizing: border-box;
+  box-shadow: 0 1px 2px rgba(15,23,48,.05); transition: border-color .15s, box-shadow .15s;
 }
-#tab-perfil .pp-linha.editando textarea { resize: vertical; min-height: 84px; }
-#tab-perfil .pp-linha.editando :is(input, textarea, select):focus { outline: 2px solid var(--tc-blue); border-color: var(--tc-blue); }
+#tab-perfil .pp-linha.editando :is(input, select) { height: 40px; }
+#tab-perfil .pp-linha.editando :is(input, textarea, select):hover { border-color: #AEB9CE; }
+#tab-perfil .pp-linha.editando :is(input, textarea, select):focus { outline: 2px solid transparent; border-color: var(--tc-blue); box-shadow: 0 0 0 3px rgba(47,111,219,.16); }
+#tab-perfil .pp-linha.editando select {
+  -webkit-appearance: none; appearance: none; padding-right: 38px; cursor: pointer; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235C6B82' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 16px;
+}
+@media (forced-colors: active) { #tab-perfil .pp-linha.editando select { -webkit-appearance: auto; appearance: auto; background-image: none; padding-right: 12px; } }
+#tab-perfil .pp-linha.editando textarea { min-height: 92px; padding-top: 9px; padding-bottom: 9px; line-height: 1.45; resize: vertical; }
 #tab-perfil .pp-l-senha dd { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 #tab-perfil .pp-l-senha small { font-size: 12.5px; font-weight: 400; color: var(--tc-mut); }
 #tab-perfil button.pp-senha { padding: 7px 14px; font-size: 13px; }
@@ -212,7 +225,9 @@
   #tab-perfil .pp-ativ li { flex-wrap: wrap; }
   #tab-perfil .pp-ativ time { width: 100%; padding-left: 44px; }
   #tab-perfil .pp-linha.editando { flex-direction: column; align-items: stretch; gap: 8px; }
-  #tab-perfil .pp-linha.editando dd { max-width: none; }
+  #tab-perfil .pp-linha.editando dt { padding-top: 0; }
+  #tab-perfil .pp-linha.editando dd { width: auto; max-width: none; }
+  #tab-perfil .pp-linha.editando :is(input, textarea, select) { font-size: 16px; }   /* abaixo disso o iPhone dá zoom ao tocar no campo */
   #tab-perfil .pp-g-filtros { grid-template-columns: minmax(0, 1fr); }
   #tab-perfil .pp-g-filtros :is(select, input) { font-size: 16px; }
   #tab-perfil .pp-geral > .pp-cab, #tab-perfil .pp-g-filtros, #tab-perfil .pp-g-info, #tab-perfil .pp-g-lista, #tab-perfil .pp-g-pe { padding-left: 14px; padding-right: 14px; }

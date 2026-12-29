@@ -359,3 +359,25 @@ button.uc.fora { background: #FAFBFC; }
   #sx input[type=checkbox].tg::before, .gt-jan input[type=checkbox].tg::before { transition: none; }
   button.uc:hover { transform: none; }
 }
+
+/* ══════════ Igual ao sistema de Termos, medido lado a lado (29/12/2026) ══════════
+   compara_dom.js e compara_moldura.js: o mesmo HTML aberto com o CSS de lá. Aqui só
+   o que diferia; o resto já batia. */
+/* Altura das linhas de texto: 1,45, como no TERMO */
+#sx { line-height: 1.45; }
+#sx .sx-head h2 { line-height: 1.45; }
+#cfg-tabs button, #cfg-subs button { line-height: 1.45; }
+/* Topo da página (título "Configurações" e o texto embaixo), igual ao do Perfil */
+#tab-home-config .tab-header h2 { line-height: 1.25; letter-spacing: normal; }
+#tab-home-config .tab-subtitle { margin-top: 4px; font-size: 13.5px; line-height: 1.45; color: #4a5468; }
+/* Título do grupo (ADMINISTRADORES 1): a regra geral "#sx h3" zerava o espaço até os
+   cartões e trocava a letra (pedido de 29/12) */
+#sx .ug-t { margin: 0 0 10px; gap: 8px; font: 700 12px/1.45 var(--cf-font, Inter, system-ui, sans-serif); letter-spacing: .08em; color: var(--tc-navy); }
+/* Busca e filtro: letra e espaço de baixo do TERMO */
+#sx .tc-filtros { margin-bottom: 10px; }
+#sx .tc-filtros input, #sx .tc-filtros select { font-size: 14.5px; }
+/* Cartão do usuário: altura de linha do TERMO */
+button.uc { line-height: 1.45; }
+/* Pílula do perfil na caixa "Perfil" da janela do usuário: maiúsculas, como no TERMO
+   (pedido de 29/12). A do Administrador continua branca no azul. */
+.gt-jan .ud-c > .uc-nivel { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }

@@ -10,8 +10,10 @@
      usuário" muda o nome dos outros. No perfil de outra pessoa, o
      Administrador troca também o Perfil, e o Status (Ativo / Bloqueado)
      quem pode bloquear em Configurações (pedido de 29/12), com as mesmas
-     travas da janela do usuário. E-mail, unidade e setor mudam só em
-     Configurações › Usuários (as regras do banco conferem);
+     travas da janela do usuário. A unidade (só o Administrador) e o setor
+     (Administrador e quem tem "Editar usuário") também mudam aqui (pedido
+     de 29/12), com as contas do formulário de Configurações. O e-mail não
+     muda (as regras do banco conferem);
    - à direita, "Todas as atividades" (administrador) ou "Minhas
      atividades": os registros do Gestão TI e do Financeiro (activityLog,
      que a casca já ouve) e do Inventário (itLogs, lido uma vez quando o
@@ -189,6 +191,8 @@ const podeEditar = (u, c) => {
   if(c === "nome") return !!a.nome;
   if(c === "perfil") return !!a.nivel;                              // só o Administrador
   if(c === "status") return !!a.bloquear && u.perfil !== "pendente"; // quem pode bloquear
+  if(c === "unidade") return !!a.unidade;                          // só o Administrador
+  if(c === "setor") return !!(a.unidade || a.setor);               // como no formulário de Configurações
   return false;
 };
 const txtPerfil = p => p === "pendente" ? "Aguardando aprovação" : GT.PERFIL_TXT[p] || p || "—";
@@ -233,7 +237,7 @@ function caixaSobre(u){
   const txt = eu()
     ? "Clique no seu nome, no telefone ou no “Sobre” para editar e depois em “Salvar alterações”. E-mail, unidade, setor, perfil e status só o administrador muda, em Configurações › Usuários."
     : CAMPOS.some(([c]) => podeEditar(u, c))
-      ? "Clique num dado para editar e depois em “Salvar alterações”. Unidade, setor e acessos mudam no botão “Acessos e ações”."
+      ? "Clique num dado para editar e depois em “Salvar alterações”." + (podeEditar(u, "unidade") ? " Os acessos mudam no botão “Acessos e ações”." : " Unidade e acessos: só o Administrador muda.")
       : "Dados de acesso da pessoa. Quem muda é o administrador, em Configurações › Usuários.";
   const senha = podeSenha(u) ? `<button type="button" class="tb-b sec pp-senha" data-senha>${IC.chave} ${eu() ? "Alterar senha" : "Redefinir senha"}</button>
       <small>${eu() ? "Informe a senha atual e a nova." : "Envia para o e-mail da pessoa o link para criar uma senha nova (vale 1 hora)."}</small>` : "—";
@@ -366,6 +370,8 @@ function montar(){
   };
   el.onchange = e => {
     const id = e.target.id;
+    // trocou a unidade: os setores da lista passam a ser os da unidade nova
+    if(id === "ppE-unidade"){ const s = $("#ppE-setor"); if(s){ const v = s.value; s.innerHTML = GT.opcoesSetor(e.target.value, v); } return; }
     if(id === "ppGQuem") S.gQuem = e.target.value; else if(id === "ppGEv") S.gEv = e.target.value; else return;
     S.gMostrar = PAGINA; S.foco = id; pintarGeral(true);
   };
@@ -376,7 +382,7 @@ function montar(){
   el.onkeydown = e => {
     if(S.aba !== "sobre" || !S.abertos.size || !e.target.closest("#ppBox")) return;
     if(e.key === "Enter" && e.target.matches("input")){ e.preventDefault(); salvar(); }
-    else if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fecharEdicao(); }
+    else if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); escEdicao(); }
   };
 }
 function trocarAba(a){
@@ -392,6 +398,9 @@ function editor(c, u){
     const ops = [...new Set([...(pend ? ["pendente"] : []), ...(GT.niveisQuePosso ? GT.niveisQuePosso() : []), atual])];
     return `<select id="ppE-perfil" aria-label="Perfil">${ops.map(v => `<option value="${esc(v)}"${v === atual ? " selected" : ""}>${esc(txtPerfil(v))}</option>`).join("")}</select>`;
   }
+  // Setor: os da unidade escolhida (a que está sendo editada, se estiver aberta)
+  if(c === "unidade") return `<select id="ppE-unidade" aria-label="Unidade">${GT.opcoesUnidade(u.unidade || "")}</select>`;
+  if(c === "setor"){ const e = $("#ppE-unidade"); return `<select id="ppE-setor" aria-label="Setor">${GT.opcoesSetor(e ? e.value : u.unidade || "", u.setor || "")}</select>`; }
   if(c === "status") return `<select id="ppE-status" aria-label="Status"><option value="ativo"${u.perfil !== "bloqueado" ? " selected" : ""}>Ativo</option><option value="bloqueado"${u.perfil === "bloqueado" ? " selected" : ""}>Bloqueado</option></select>`;
   if(c === "nome") return `<input id="ppE-nome" maxlength="80" autocomplete="off" aria-label="Nome" value="${esc(u.nome || "")}">`;
   if(c === "tel") return `<input id="ppE-tel" type="tel" maxlength="30" autocomplete="off" inputmode="tel" aria-label="Telefone" placeholder="Ex.: (11) 98765-4321" value="${esc(u.tel || "")}">`;
@@ -406,6 +415,11 @@ function abrirEdicao(c){
   const f = dd.querySelector("input, textarea, select"); if(f){ f.focus(); if(f.select && f.tagName !== "SELECT") f.select(); }
 }
 function fecharEdicao(){ S.abertos.clear(); pintarBox(true); }
+// Esc na edição: mudou algum dado? js/esc.js pergunta Salvar/Cancelar; senão só fecha
+function escEdicao(){
+  const box = $("#ppBox");
+  if(window.GTEsc && box) GTEsc.fechar(box, fecharEdicao, $("#ppOk")); else fecharEdicao();
+}
 function coletar(u){
   const muda = {}, partes = [];
   if(S.abertos.has("nome")){
@@ -439,6 +453,23 @@ function coletar(u){
     else if(a.nivel && perf !== u.perfil){ conta.perfil = perf; partesConta.push(`perfil: ${txtPerfil(u.perfil)} → ${txtPerfil(perf)}`); }
     if(a.nivel && perf !== (pend ? "pendente" : base) && perf !== "pendente") novoPerfil = perf;
   }
+  // Unidade e setor: a mesma conta de Configurações › Editar usuário. O setor é da unidade:
+  // trocou a unidade e o setor de antes não existe na nova, ele sai. Os pedidos já feitos
+  // continuam na unidade em que foram pedidos; só os novos vão para a unidade nova.
+  if(S.abertos.has("unidade") || S.abertos.has("setor")){
+    const a = acoesDe(u);
+    const un = S.abertos.has("unidade") && a.unidade ? $("#ppE-unidade").value : (u.unidade || "");
+    let setor = S.abertos.has("setor") ? $("#ppE-setor").value : (u.setor || "");
+    if(setor && !GT.nomeSetor(un, setor)) setor = "";
+    if(a.unidade && un !== (u.unidade || "")){
+      // quem faz pedidos (Área de Solicitações) precisa de unidade
+      const fim = conta.perfil === "bloqueado" ? conta.perfil_antes : conta.perfil || (u.perfil === "pendente" ? "pendente" : perfilBase(u));
+      if(!un && fim !== "admin" && fim !== "pendente" && GT.podeComo(fim, GT.acessosPessoa ? GT.acessosPessoa(u.uid) : {}, "area_solicitacoes"))
+        throw "Escolha a unidade: é para ela que vão os pedidos da Área de Solicitações.";
+      conta.unidade = un || null; partesConta.push("unidade: " + (GT.nomeUnidade(un) || "—"));
+    }
+    if((a.unidade || a.setor) && setor !== (u.setor || "")){ conta.setor = setor || null; partesConta.push("setor: " + (GT.nomeSetor(un, setor) || "—")); }
+  }
   return { muda, partes, conta, partesConta, novoPerfil };
 }
 async function salvar(){
@@ -467,8 +498,9 @@ async function salvar(){
     // a lista e o cadastro próprio chegam pelos ouvintes; até lá, a tela mostra o novo
     if(eu() && GT.eu) Object.keys(r.muda).forEach(k => { if(r.muda[k] == null) delete GT.eu[k]; else GT.eu[k] = r.muda[k]; });
     else if(window.State && State.admins && State.admins[u.uid]) Object.assign(State.admins[u.uid], grava);
-    const fim = r.conta.perfil && r.conta.perfil !== "bloqueado" && r.conta.perfil !== "admin" && !u.unidade && GT.podeComo && GT.podeComo(r.conta.perfil, {}, "area_solicitacoes")
-      ? " Escolha também a unidade, em “Acessos e ações”: sem ela a pessoa não faz pedidos." : "";
+    const unFim = "unidade" in r.conta ? r.conta.unidade : u.unidade;
+    const fim = r.conta.perfil && r.conta.perfil !== "bloqueado" && r.conta.perfil !== "admin" && !unFim && GT.podeComo && GT.podeComo(r.conta.perfil, {}, "area_solicitacoes")
+      ? " Escolha também a unidade: sem ela a pessoa não faz pedidos." : "";
     aviso(eu() ? "Seu perfil foi atualizado." : `Usuário ${nome} atualizado.${fim}`);
     S.abertos.clear(); repintar();
   } catch(e){ err("Não foi possível salvar: " + N().msgErro(e)); if(b && b.isConnected) b.disabled = false; }
@@ -596,5 +628,5 @@ function logsMudaram(){
   if(!aberto() || pendLogs) return;
   pendLogs = setTimeout(() => { pendLogs = 0; if(!aberto()) return; pintarGeral(); if(S.aba === "ativ") pintarBox(); }, 150);
 }
-GT.perfil = { desenhar, repintar, logsMudaram, editando: () => S.abertos.size > 0, trocarMinhaSenha };
+GT.perfil = { desenhar, repintar, logsMudaram, editando: () => S.abertos.size > 0, esc: () => escEdicao(), trocarMinhaSenha };
 })();
