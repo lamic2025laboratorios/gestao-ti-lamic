@@ -2,6 +2,8 @@
    mesmo tamanho e desenho. Mudou só o texto da marca (no index.html). */
 .carregando body{background:#071226}
 .sem-sessao body{background:#071226;overflow:hidden}
+/* Com o login à mostra, a barra do menu (fixa, na mesma camada) não aparece por cima dele */
+.sem-sessao #main-sidebar{visibility:hidden}
 .au{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px 16px;overflow:auto;
   background:radial-gradient(1200px 700px at 0% 0%,rgba(37,99,214,.22),transparent 60%),
              radial-gradient(900px 600px at 100% 100%,rgba(56,151,187,.10),transparent 60%),#071226;

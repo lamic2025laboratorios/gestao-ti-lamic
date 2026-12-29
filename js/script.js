@@ -76,6 +76,8 @@ const App = {
      neles troca o endereço daqui, e cada um expõe window.GTRota
      ({norm, abrir, atual, nome, foco}) para a casca abrir a aba certa. */
   _ROTA_TAB: { dashboard: 'tab-home-dashboard', configuracoes: 'tab-home-config', financeiro: 'tab-financeiro', inventario: 'tab-inventario', perfil: 'tab-perfil' },
+  TITULO: 'Gestão TI - LAMIC',   // título da aba do navegador: o mesmo em todas as telas
+  // Nome de cada parte do endereço: vai no "Abrindo …" da tela de carregamento
   _ROTA_NOME: {
     areas: 'Escolha de área', dashboard: 'Dashboard', configuracoes: 'Configurações', usuarios: 'Usuários',
     permissoes: 'Permissões', unidades: 'Unidades', gerais: 'Gerais', padrao: 'Configurações padrão', setores: 'Setores',
@@ -265,8 +267,8 @@ const App = {
   },
 
   /* Depois de cada troca: item atual marcado no menu (aria-current), título
-     da aba do navegador (sem nome de pessoa: fica no histórico) e, com
-     `foco`, página no topo e foco no título da tela nova. */
+     da aba do navegador (fixo, "Gestão TI - LAMIC", em todas as telas: pedido
+     de 29/12) e, com `foco`, página no topo e foco no título da tela nova. */
   _depoisDaRota(p, foco) {
     const tela = p[0];
     document.querySelectorAll('#main-sidebar .nav-item').forEach(b => b.removeAttribute('aria-current'));
@@ -274,8 +276,7 @@ const App = {
     if (btn) btn.setAttribute('aria-current', 'page');
     const sbEu = document.getElementById('sb-eu');
     if (sbEu) { if (tela === 'perfil' && GT.sessao && p[2] === GT.sessao.uid) sbEu.setAttribute('aria-current', 'page'); else sbEu.removeAttribute('aria-current'); }
-    const nomes = p.map(x => App._ROTA_NOME[x]).filter(Boolean);
-    document.title = nomes.reverse().join(' · ') + ' · Gestão TI';
+    document.title = App.TITULO;
     const m = (tela === 'financeiro' || tela === 'inventario') ? App._modulo(tela) : null;
     if (m) { try { m.marcar && m.marcar(); } catch (e) {} }
     if (!foco) return;
