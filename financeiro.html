@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestão TI</title>
+  <title>Gestão TI - LAMIC</title>
   <!-- Logo na aba do navegador e na tela inicial do celular -->
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="img/icon-512.png" />
@@ -299,13 +299,19 @@
             Sair do sistema
           </button>
         </div>
-        <div class="sidebar-user" onclick="App.toggleUserMenu(event)" data-tip="Conta">
-          <div class="sad-avatar" id="sad-avatar-letter">A</div>
-          <div class="sb-user-info">
-            <div class="sad-name" id="sad-name-text">Admin</div>
-            <div class="sad-role">Administrador</div>
-          </div>
-          <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <!-- Como no menu principal (e no sistema de Termos): a bolinha e o nome abrem
+             o próprio Perfil, na casca; a seta ao lado abre o menu da conta -->
+        <div class="sidebar-user" data-tip="Conta">
+          <button type="button" class="sb-eu" id="sb-eu" onclick="App.abrirPerfilCasca()" title="Ver meu perfil" aria-label="Meu perfil">
+            <span class="sad-avatar" id="sad-avatar-letter" aria-hidden="true">A</span>
+            <span class="sb-user-info">
+              <span class="sad-name" id="sad-name-text">Admin</span>
+              <span class="sad-role">Administrador</span>
+            </span>
+          </button>
+          <button type="button" class="sb-mais" id="sb-mais" onclick="App.toggleUserMenu(event)" aria-expanded="false" aria-controls="sb-user-menu" title="Menu da conta" aria-label="Menu da conta">
+            <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
           <span class="ni-tip">Conta</span>
         </div>
       </div>

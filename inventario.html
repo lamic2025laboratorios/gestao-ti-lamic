@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inventário TI</title>
+    <title>Gestão TI - LAMIC</title>
     <!-- Logo na aba do navegador e na tela inicial do celular -->
     <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
     <link rel="icon" type="image/png" sizes="512x512" href="img/icon-512.png">
@@ -88,7 +88,8 @@
         </button>
     </nav>
 
-    <!-- Card de conta na base: abre o menu (voltar ao menu principal / sair) -->
+    <!-- Card de conta na base, como no menu principal (e no sistema de Termos): a bolinha
+         e o nome abrem o próprio Perfil, na casca; a seta abre o menu (voltar / sair) -->
     <div class="sidebar-account">
         <div class="sb-user-menu hidden" id="sb-user-menu" role="menu" aria-label="Conta">
             <button type="button" class="sb-user-menu-item" role="menuitem" onclick="invBackToMenu()">
@@ -101,14 +102,18 @@
             </button>
         </div>
         <!-- spans (e não divs) porque ficam dentro de um <button>; os ids são lidos por sincronizarUsuarioLogado() -->
-        <button type="button" class="sidebar-user" id="sb-user-btn" onclick="toggleInvUserMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-controls="sb-user-menu">
-            <span class="sad-avatar" id="inv-sad-avatar"><i class="ph ph-hard-drives" style="font-size:1.05rem;color:#fff" aria-hidden="true"></i></span>
-            <span class="sb-user-info">
-                <span class="sad-name" id="inv-sad-name">Inventário TI</span>
-                <span class="sad-role" id="inv-sad-role">Painel de Controle</span>
-            </span>
-            <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <div class="sidebar-user">
+            <button type="button" class="sb-eu" id="sb-eu" onclick="invAbrirPerfil()" title="Ver meu perfil">
+                <span class="sad-avatar" id="inv-sad-avatar" aria-hidden="true"><i class="ph ph-hard-drives" style="font-size:1.05rem;color:#fff" aria-hidden="true"></i></span>
+                <span class="sb-user-info">
+                    <span class="sad-name" id="inv-sad-name">Inventário TI</span>
+                    <span class="sad-role" id="inv-sad-role">Painel de Controle</span>
+                </span>
+            </button>
+            <button type="button" class="sb-mais" id="sb-user-btn" onclick="toggleInvUserMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-controls="sb-user-menu" title="Menu da conta" aria-label="Menu da conta">
+                <svg class="sb-user-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+        </div>
     </div>
 </aside>
 
@@ -2115,18 +2120,28 @@
     }
   }
 
-  // Menu da conta: position:fixed, 8px acima do card (escapa do overflow da barra)
+  // Menu da conta: position:fixed, 8px acima do card (escapa do overflow da barra).
+  // A seta (#sb-user-btn) abre; o card inteiro (.sidebar-user) fica marcado como aberto.
+  function _sbCard() { return document.querySelector('#main-sidebar .sidebar-user'); }
   function toggleInvUserMenu(ev) {
     if (ev) ev.stopPropagation();
     var m = document.getElementById('sb-user-menu'); if (!m) return;
     var hidden = m.classList.toggle('hidden');
-    var card = document.getElementById('sb-user-btn');
-    if (card) { card.classList.toggle('open', !hidden); card.setAttribute('aria-expanded', String(!hidden)); }
+    var card = _sbCard(), seta = document.getElementById('sb-user-btn');
+    if (card) card.classList.toggle('open', !hidden);
+    if (seta) seta.setAttribute('aria-expanded', String(!hidden));
     _sbTipEsconder();
     if (!hidden) _sbPosicionarMenu();
   }
+  // A bolinha da conta abre o próprio Perfil na casca (index.html), como no menu principal.
+  // Aberto sozinho (fora da casca) não há Perfil: fica o menu da conta.
+  function invAbrirPerfil() {
+    closeInvUserMenu();
+    try { var c = window.parent !== window && window.parent.App; if (c && typeof c.abrirMeuPerfil === 'function') { c.abrirMeuPerfil(); return; } } catch (_) {}
+    toggleInvUserMenu();
+  }
   function _sbPosicionarMenu() {
-    var m = document.getElementById('sb-user-menu'), card = document.getElementById('sb-user-btn');
+    var m = document.getElementById('sb-user-menu'), card = _sbCard();
     if (!m || !card || m.classList.contains('hidden')) return;
     var r = card.getBoundingClientRect();
     m.style.left = r.left + 'px';
@@ -2135,8 +2150,9 @@
   }
   function closeInvUserMenu() {
     var m = document.getElementById('sb-user-menu'); if (m) m.classList.add('hidden');
-    var c = document.getElementById('sb-user-btn');
-    if (c) { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); }
+    var card = _sbCard(), seta = document.getElementById('sb-user-btn');
+    if (card) card.classList.remove('open');
+    if (seta) seta.setAttribute('aria-expanded', 'false');
   }
   document.addEventListener('click', function (e) { if (!e.target.closest('.sidebar-account')) closeInvUserMenu(); });
   window.addEventListener('resize', _sbPosicionarMenu);

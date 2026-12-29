@@ -170,6 +170,7 @@ function acoes(u){
 GT.acoesUsuario = acoes;   // Gerais › Unidades (vincular) usa
 // Perfis que a pessoa logada pode dar
 const niveisQuePosso = () => souAdmin() ? ["admin", "supervisor", "tecnico", "unidade"] : ["supervisor", "tecnico", "unidade"];
+GT.niveisQuePosso = niveisQuePosso;
 
 /* ══════════ Cartões e grupos (Grupos e a equipe da unidade) ══════════ */
 const GRUPOS = [["pendente", "Aguardando aprovação", false], ["admin", "Administradores", true], ["supervisor", "Supervisores", true],
@@ -394,7 +395,7 @@ let janU = null;   // {uid, j}: janela do usuário aberta
 function abrirUsuario(uid){
   const u = acha(uid); if(!u) return;
   if(janU) janU.j.fechar();
-  const j = GT.janela({ classe: "jan-u" });
+  const j = GT.janela({ classe: "jan-u jan-usr" });
   janU = { uid, j };
   j.aoFechar(() => { if(janU && janU.j === j) janU = null; });
   j.corpo.addEventListener("change", mudouNaJanela);
@@ -413,7 +414,8 @@ function pintarUsuario(){
   const j = janU.j, a = acoes(u), eu = !!a.eu, at = `data-uid="${esc(u.uid)}"`;
   const foco = document.activeElement && j.corpo.contains(document.activeElement) ? (document.activeElement.dataset.campo || document.activeElement.dataset.ac) : "";
   j.titulo(u.nome + (eu ? " (você)" : "")); j.avatar(iniciais(u.nome));
-  j.subtitulo(`${u.email} · ${perfilTxt(u.perfil)}`);
+  // e-mail · perfil · status, como no sistema de Termos (bloqueado mostra o perfil de antes)
+  j.subtitulo(u.perfil === "pendente" ? `${u.email} · Aguardando aprovação` : `${u.email} · ${perfilTxt(perfilBase(u))} · ${u.perfil === "bloqueado" ? "Bloqueado" : "Ativo"}`);
   const ops = [...new Set([...(u.perfil === "pendente" ? ["pendente"] : []), ...(u.perfil === "bloqueado" ? ["bloqueado"] : []), ...niveisQuePosso(), u.perfil])];
   const perf = a.nivel ? `<select ${at} data-campo="perfil" aria-label="Perfil de ${esc(u.nome)}">${ops.map(v => `<option value="${esc(v)}"${v === u.perfil ? " selected" : ""}${v === "bloqueado" ? " disabled" : ""}>${esc(perfilTxt(v))}</option>`).join("")}</select>`
     : `<span class="uc-nivel ${esc(u.perfil)}">${esc(perfilTxt(u.perfil))}</span>`;
@@ -424,13 +426,14 @@ function pintarUsuario(){
   j.corpo.innerHTML = `<div class="ud">
       <div class="ud-c"><span>Perfil</span>${perf}</div>
       <div class="ud-c"><span>Unidade</span>${un}${st ? `<small>Setor: ${esc(st)}</small>` : ""}</div>
+      <div class="ud-c"><span>Status</span><b>${pilulaStatus(u)}</b></div>
       <div class="ud-c"><span>Cadastro</span><b>${esc(fmtData(u.criado_em))}</b></div>
       <div class="ud-c"><span>Atividade</span><button type="button" class="ud-link" ${at} data-ac="perfil">Ver perfil e atividade</button></div></div>
     <section class="ud-sec"><div class="ud-sec-cab"><h3>Acessos</h3>${a.editar ? `<button type="button" class="tb-b sec" ${at} data-ac="editar">${ICO.lapis} Editar acessos</button>` : ""}</div>
       ${acessosHtml(u)}
       ${u.perfil === "admin" || !GT.NIVEIS[u.perfil] ? "" : `<p class="ua-nota">As permissões vêm do perfil ${esc(perfilTxt(u.perfil))} e valem para todos com esse perfil${souAdmin() ? ': mude em <button type="button" data-ac="permissoes">Permissões</button>. O que vale só para esta pessoa fica em “Editar acessos”.' : ". As escolhas só desta pessoa o administrador vê."}</p>`}</section>
     <div class="ud-pe"><span class="ud-ok" role="status"></span><div class="ud-bts">
-      ${a.senha ? `<button type="button" class="tb-b sec" ${at} data-ac="senha" title="${eu ? "Manda para o seu e-mail o link para criar uma senha nova" : "Manda para o e-mail da pessoa o link para criar uma senha nova (vale 1 hora)"}">${ICO.chave} ${eu ? "Trocar minha senha" : "Redefinir senha"}</button>` : ""}
+      ${a.senha ? `<button type="button" class="tb-b sec" ${at} data-ac="senha" title="${eu ? "Troque a sua senha informando a senha atual" : "Manda para o e-mail da pessoa o link para criar uma senha nova (vale 1 hora)"}">${ICO.chave} ${eu ? "Alterar senha" : "Redefinir senha"}</button>` : ""}
       ${a.bloquear ? (u.perfil === "bloqueado" ? `<button type="button" class="tb-b sec" ${at} data-ac="desbloquear">${ICO.desbloq} Desbloquear</button>` : `<button type="button" class="tb-b sec bloq" ${at} data-ac="bloquear">${ICO.bloq} Bloquear</button>`) : ""}
       ${a.apagar ? `<button type="button" class="tb-b sec perigo" ${at} data-ac="apagar">${ICO.lixo} Apagar</button>` : ""}
       ${!a.senha && !a.bloquear && !a.apagar ? '<span class="tc-hint">Nenhuma ação liberada para você neste usuário.</span>' : ""}</div></div>`;
@@ -478,6 +481,7 @@ function clicouNaJanela(e){
   const u = janU && acha(janU.uid); if(!u) return;
   const ac = b.dataset.ac;
   if(ac === "perfil"){ janU.j.fechar(); window.App && App.abrirPerfil && App.abrirPerfil(u.uid); }
+  else if(ac === "senha" && GT.sessao.uid === u.uid && GT.perfil && GT.perfil.trocarMinhaSenha){ janU.j.fechar(); GT.perfil.trocarMinhaSenha(); }
   else if(ac === "permissoes"){ janU.j.fechar(); window.App && App.ir && App.ir("configuracoes/usuarios/permissoes"); }
   else if(ac === "editar"){ janU.j.fechar(); formUsuario(u); }
   else acaoUsuario(ac, u);
@@ -520,11 +524,6 @@ function opcoesSetor(un, sel){
   if(!un) return '<option value="">— escolha a unidade antes —</option>';
   return `<option value="">— sem setor —</option>${l.map(x => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.nome)}</option>`).join("")}`;
 }
-function dicaPerfil(p){
-  if(p === "admin") return DESC_PERFIL.admin;
-  if(p === "pendente") return "Aguardando aprovação: escolha um perfil para liberar o acesso.";
-  return (DESC_PERFIL[p] || "") + " O que cada perfil pode fazer fica em Usuários › Permissões.";
-}
 const selAcesso = (n, pessoa, f, aria) => {
   const v = pessoa[f] || "", doPerfil = GT.permNivel(n, f) ? "Liberado" : "Bloqueado";
   return `<select data-func="${esc(f)}" aria-label="${esc(aria)}"><option value=""${!v ? " selected" : ""}>Seguir o perfil (${doPerfil})</option><option value="liberar"${v === "liberar" ? " selected" : ""}>Liberar</option><option value="bloquear"${v === "bloquear" ? " selected" : ""}>Bloquear</option></select>`;
@@ -557,13 +556,11 @@ async function formUsuario(u){
       <div class="grid2"><label>Unidade <select id="fuUn"${a.unidade ? "" : " disabled"}>${opcoesUnidade(novo ? "" : u.unidade)}</select></label>
         <label>Setor <select id="fuSetor"${a.unidade || a.setor ? "" : " disabled"}>${opcoesSetor(novo ? "" : u.unidade, novo ? "" : u.setor)}</select></label></div>
       <label>Perfil <select id="fuPerf"${a.nivel ? "" : " disabled"}>${ops.map(v => `<option value="${esc(v)}"${v === (pend ? "pendente" : base) ? " selected" : ""}>${esc(perfilTxt(v))}</option>`).join("")}</select></label>
-      <p class="tc-hint" id="fuPerfDica"></p>
       ${!novo && !a.nivel ? '<small class="campo-dica">Perfil e unidade: só o Administrador muda.</small>' : ""}
       ${pend ? "" : GT.linhaChave("Usuário ativo", "Desativado, a pessoa não consegue entrar no sistema até ser ativada de novo.", GT.tgl('id="fuAtivo"', ativoIni, "Usuário ativo", !a.bloquear))}`)}
     ${GT.secaoJanela(ICO.telas, "Telas que pode acessar", `<div class="ar-tela" id="fuAreas"></div>
-      <p class="tc-hint" style="margin:10px 0 0">${podeAreas ? "Clique para dar ou tirar o acesso. Verde: com acesso. Vermelho: sem acesso. Quem tem as duas escolhe ao entrar; com uma só, entra direto nela." : "Só o administrador muda as telas de uma pessoa. Aqui aparece o que o perfil escolhido dá."}</p>`)}
-    ${a.acessos && !novo ? GT.secaoJanela(ICO.escudo, "Abas e funções só desta pessoa", `<details class="pa"><summary>Ver e mudar as abas e funções só desta pessoa</summary>${tabelaPessoa(base, pessoa)}</details>
-      <p class="tc-hint" style="margin:10px 0 0">"Seguir o perfil" usa o que está em Permissões. Uma aba só abre com o módulo liberado, e "editar" só vale com o "ver".</p>`) : ""}
+      ${podeAreas ? "" : '<p class="tc-hint" style="margin:10px 0 0">Só o administrador muda as telas de uma pessoa. Aqui aparece o que o perfil escolhido dá.</p>'}`)}
+    ${a.acessos && !novo ? GT.secaoJanela(ICO.escudo, "Abas e funções só desta pessoa", `<details class="pa"><summary>Ver e mudar as abas e funções só desta pessoa</summary>${tabelaPessoa(base, pessoa)}</details>`) : ""}
     <div class="jan-err" id="fuErr" role="alert"></div>
     <div class="jan-acoes"><button type="button" class="tb-b sec" data-volta>Cancelar</button><button type="button" class="tb-b" id="fuOk">${novo ? "Cadastrar usuário" : pend ? "Aprovar e salvar" : "Salvar alterações"}</button></div></div>`;
   const q = s => j.corpo.querySelector(s);
@@ -577,7 +574,6 @@ async function formUsuario(u){
     const p = perfAtual(), trava = !podeAreas || p === "admin" || p === "pendente";
     GT.AREAS.forEach(([k]) => { if(!tocada[k] || trava) areaSel[k] = valeArea(p, k); });
     q("#fuAreas").innerHTML = GT.AREAS.map(([k, nome]) => `<button type="button" class="ar-op" data-area="${esc(k)}" aria-pressed="${areaSel[k]}"${trava ? " disabled" : ""}><span>${esc(nome)}</span><small>${areaSel[k] ? "Com acesso" : "Sem acesso"}</small></button>`).join("");
-    q("#fuPerfDica").textContent = dicaPerfil(p);
   };
   pintarAreas();
   q("#fuPerf").addEventListener("change", pintarAreas);
@@ -639,7 +635,7 @@ async function formUsuario(u){
     }
   };
 }
-// Mesmas travas da janela, com o aviso no formulário
+// Mesmas travas da janela, com o aviso no formulário (e no Perfil da pessoa, js/perfil.js)
 async function podeTrocarPerfilForm(u, novo, err){
   const antes = perfilBase(u);
   if((novo === "admin" || antes === "admin") && !souAdmin()){ err("Só um administrador dá ou tira o perfil Administrador."); return false; }
@@ -648,6 +644,7 @@ async function podeTrocarPerfilForm(u, novo, err){
   if(antes === "admin" && novo !== "admin") return GT.confirmar({ titulo: "Tirar o perfil Administrador", sub: `${u.nome} · ${u.email}`, botao: "Tirar o perfil", perigo: false, icone: ICO.user, texto: `${u.nome} passa a ter só o que o perfil ${perfilTxt(novo)} permite em Permissões.` });
   return true;
 }
+GT.podeTrocarPerfil = podeTrocarPerfilForm;
 
 /* ══════════ Entrada: a casca chama ao abrir cada sub-aba ══════════ */
 const DESENHO = { "usuarios/grupos": desenharGrupos, "usuarios/gerenciar": desenharGerenciar, "usuarios/permissoes": desenharPermissoes };

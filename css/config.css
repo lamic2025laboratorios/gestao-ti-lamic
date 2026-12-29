@@ -104,6 +104,8 @@
 #sx button.tc-link:hover { text-decoration: underline; }
 #sx .linha-vazia { padding: 14px; color: #5c6478; font-size: 13px; }
 .gt-jan .jan-form .linha { margin: 4px 0 12px; border: 1px solid var(--tc-line); border-radius: 12px; }
+.gt-jan .jan-sec-c .linha:last-child { margin-bottom: 0; }
+.gt-jan .linha-txt small { line-height: 1.45; }
 #sx .un-cod {
   flex: none; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px;
   border-radius: 11px; background: #EEF0FD; color: var(--tc-ac); font-size: 14px; font-weight: 700;
@@ -227,10 +229,16 @@ button.uc.fora { background: #FAFBFC; }
   display: flex; flex-direction: column; width: 100%; max-width: 680px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
   overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 24px 60px rgba(11,26,58,.35);
   font-family: var(--cf-font, Inter, system-ui, -apple-system, "Segoe UI", sans-serif); color: var(--tc-ink); text-align: left;
+  font-size: 16px; line-height: 1.45;   /* a base do sistema de Termos (lá é a do corpo da página) */
 }
 .gt-jan.jan-p { max-width: 470px; }
 .gt-jan.jan-m { max-width: 640px; }
 .gt-jan.jan-u { max-width: 820px; }
+.gt-jan.jan-u.jan-usr { max-width: 900px; }
+/* Botões das janelas como os do sistema de Termos: cantos de 10px e o principal azul-marinho */
+.gt-jan .tb-b { border-radius: 10px; line-height: 1.45; }
+.gt-jan .tb-b:not(.sec):not(.perigo-f) { background: var(--tc-navy); }
+.gt-jan .tb-b:not(.sec):not(.perigo-f):hover { background: #123A78; }
 .gt-jan .jan-cab {
   flex: none; display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 22px;
   background: var(--jan-grad, linear-gradient(120deg, #0B2A5B 0%, #1A4FA8 100%)); color: #fff;
@@ -301,13 +309,17 @@ button.uc.fora { background: #FAFBFC; }
 
 /* Janela do usuário: perfil, unidade, cadastro, atividade, acessos e ações */
 .gt-jan .ud { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; margin-bottom: 14px; }
+/* Os 5 quadros lado a lado (Perfil, Unidade, Status, Cadastro, Atividade), como no sistema de Termos;
+   em tela estreita voltam a quebrar em linhas */
+.gt-jan.jan-usr .ud { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.75fr) minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(0, 1.3fr); }
+@media (max-width: 820px) { .gt-jan.jan-usr .ud { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); } }
 .gt-jan .ud-c { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--tc-line); border-radius: 12px; background: #fff; }
 .gt-jan .ud-c > span:not(.uc-nivel) { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5c6478; }
 .gt-jan .ud-c > b { font-size: 14px; color: #0f1730; overflow-wrap: anywhere; }
 .gt-jan .ud-c > small { font-size: 12px; color: #5c6478; overflow-wrap: anywhere; }
 .gt-jan .ud-c > .uc-nivel { align-self: flex-start; }
-.gt-jan .ud-c select { width: 100%; margin: 0; padding: 6px 8px; border-radius: 8px; font-size: 13.5px; }
-.gt-jan button.ud-link { padding: 0; border: 0; background: none; font: 600 13.5px var(--cf-font, Inter, sans-serif); color: var(--tc-blue); text-align: left; cursor: pointer; }
+.gt-jan .ud-c select { width: 100%; margin: 5px 0 0; padding: 6px 8px; border-radius: 8px; font-size: 13.5px; }
+.gt-jan button.ud-link { padding: 0; border: 0; background: none; font: 600 13.5px/1.45 var(--cf-font, Inter, sans-serif); color: var(--tc-blue); text-align: left; cursor: pointer; }
 .gt-jan button.ud-link:hover { text-decoration: underline; }
 .gt-jan .ud-sec { padding: 14px 16px; border: 1px solid var(--tc-line); border-radius: 12px; background: #fff; }
 .gt-jan .ud-sec-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }

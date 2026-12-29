@@ -486,7 +486,10 @@ async function iniciar(){
 
   N.observar(async user => {
     if(!user){
-      if(GT.sessao) location.reload();
+      // Saiu (ou a sessão acabou) com o sistema aberto: a página recarrega com o
+      // "Saindo..." ainda na tela. Sem o return, o login aparecia antes da recarga,
+      // com a barra azul do menu por cima (pedido de 29/12).
+      if(GT.sessao){ location.reload(); return; }
       mostrarAuth(); tela("entrar");
       if(voltouSenhaNova !== null){
         if(voltouSenhaNova) $("#auEmail").value = voltouSenhaNova;

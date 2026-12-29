@@ -275,6 +275,7 @@ const App = {
     const hidden = m.classList.toggle('hidden');
     const card = document.querySelector('.sidebar-user');
     if (card) card.classList.toggle('open', !hidden);
+    document.getElementById('sb-mais')?.setAttribute('aria-expanded', String(!hidden));
     if (!hidden && card) {
       // posiciona acima do card, alinhado à esquerda (fixed = não sofre clip da sidebar)
       const r = card.getBoundingClientRect();
@@ -286,6 +287,14 @@ const App = {
   closeUserMenu() {
     const m = document.getElementById('sb-user-menu'); if (m) m.classList.add('hidden');
     const card = document.querySelector('.sidebar-user'); if (card) card.classList.remove('open');
+    document.getElementById('sb-mais')?.setAttribute('aria-expanded', 'false');
+  },
+  // A bolinha da conta abre o próprio Perfil na casca (index.html), como no menu principal.
+  // Aberto sozinho (fora da casca) não há Perfil: fica o menu da conta.
+  abrirPerfilCasca() {
+    App.closeUserMenu();
+    try { const c = window.parent !== window && window.parent.App; if (c && typeof c.abrirMeuPerfil === 'function') { c.abrirMeuPerfil(); return; } } catch (e) {}
+    App.toggleUserMenu();
   },
 
   /* ── REQUEST PANEL ────────────────────────── */
@@ -1729,6 +1738,11 @@ const App = {
     const nm = document.getElementById('sad-name-text');
     if (el) el.textContent = letter;
     if (nm) nm.textContent = user;
+    // o perfil de quem entrou (Administrador, Técnico…), o mesmo do card do menu principal
+    const g = App._gtPai(), rl = document.querySelector('.sidebar-user .sad-role'), eu = document.getElementById('sb-eu');
+    const nivel = g && g.PERFIL_TXT ? g.PERFIL_TXT[g.sessao.perfil] || '' : '';
+    if (rl && nivel) rl.textContent = nivel;
+    if (eu) eu.setAttribute('aria-label', 'Meu perfil: ' + (user || 'usuário') + (nivel ? ', ' + nivel : ''));
     App.updatePendingBadge();
     App.renderDashboard();
     // Populate dash filters
@@ -5478,11 +5492,11 @@ const App = {
      "Minhas solicitações" = as que esta conta criou (solicitanteUid) e as sem
      dono da unidade do cadastro (paraUnidade). */
   _clienteFiltroSel: 'todas',
-  // Título da aba do navegador na Área de Solicitações (a página fica sozinha, fora da casca)
-  _tituloCliente(aba) {
+  // Título da aba do navegador na Área de Solicitações (a página fica sozinha, fora da casca):
+  // fixo, "Gestão TI - LAMIC", como em todas as telas (pedido de 29/12)
+  _tituloCliente() {
     if (window.top !== window) return;   // dentro da casca, quem cuida do título é ela
-    const nome = aba === 'minhas' ? 'Minhas solicitações' : aba === 'nova' ? 'Nova solicitação' : '';
-    document.title = (nome ? nome + ' · ' : '') + 'Área de Solicitações · Gestão TI';
+    document.title = 'Gestão TI - LAMIC';
   },
   clienteAba(aba, filtro) {
     document.querySelectorAll('.ac-tabs button[data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === aba)));

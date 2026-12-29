@@ -7,8 +7,11 @@
      pessoa, Redefinir senha, para quem pode);
    - Sobre: clicar no dado abre a edição e "Salvar alterações" grava. A
      própria pessoa muda o nome, o telefone e o "Sobre"; quem tem "Editar
-     usuário" muda o nome dos outros. E-mail, unidade, setor e perfil
-     mudam só em Configurações › Usuários (as regras do banco conferem);
+     usuário" muda o nome dos outros. No perfil de outra pessoa, o
+     Administrador troca também o Perfil, e o Status (Ativo / Bloqueado)
+     quem pode bloquear em Configurações (pedido de 29/12), com as mesmas
+     travas da janela do usuário. E-mail, unidade e setor mudam só em
+     Configurações › Usuários (as regras do banco conferem);
    - à direita, "Todas as atividades" (administrador) ou "Minhas
      atividades": os registros do Gestão TI e do Financeiro (activityLog,
      que a casca já ouve) e do Inventário (itLogs, lido uma vez quando o
@@ -180,7 +183,15 @@ function pessoa(){
 const perfilBase = u => u.perfil === "bloqueado" ? (GT.NIVEIS[u.perfil_antes] ? u.perfil_antes : "unidade") : u.perfil;
 const acoesDe = u => eu() ? { senha: true } : (GT.acoesUsuario ? GT.acoesUsuario(u) : {});
 const CAMPOS = [["nome", "Nome"], ["email", "E-mail"], ["tel", "Telefone"], ["sobre", "Sobre"], ["unidade", "Unidade"], ["setor", "Setor"], ["perfil", "Perfil"], ["status", "Status"]];
-const podeEditar = (u, c) => eu() ? c === "nome" || c === "tel" || c === "sobre" : c === "nome" && !!acoesDe(u).nome;
+const podeEditar = (u, c) => {
+  if(eu()) return c === "nome" || c === "tel" || c === "sobre";
+  const a = acoesDe(u);
+  if(c === "nome") return !!a.nome;
+  if(c === "perfil") return !!a.nivel;                              // só o Administrador
+  if(c === "status") return !!a.bloquear && u.perfil !== "pendente"; // quem pode bloquear
+  return false;
+};
+const txtPerfil = p => p === "pendente" ? "Aguardando aprovação" : GT.PERFIL_TXT[p] || p || "—";
 const podeSenha = u => eu() || !!acoesDe(u).senha;
 function valor(u, c){
   if(c === "nome") return u.nome || "—";
@@ -190,6 +201,7 @@ function valor(u, c){
   if(c === "unidade") return (GT.nomeUnidade && GT.nomeUnidade(u.unidade)) || (u.unidade ? "(unidade apagada)" : "—");
   if(c === "setor") return (GT.nomeSetor && GT.nomeSetor(u.unidade, u.setor)) || "—";
   if(c === "perfil") return u.perfil === "pendente" ? "Aguardando aprovação" : GT.PERFIL_TXT[perfilBase(u)] || u.perfil || "—";
+  if(c === "status") return u.perfil === "pendente" ? "Aguardando" : u.perfil === "bloqueado" ? "Bloqueado" : "Ativo";   // na tela vai a pílula
   return "";
 }
 
@@ -202,12 +214,12 @@ function topo(u){
 }
 function pintarCard(u){
   const c = $("#ppCard"); if(!c) return;
-  const acoes = !eu() && GT.pode("usuarios_ver") && GT.abrirUsuario;
-  c.innerHTML = `<span class="pp-av" aria-hidden="true">${esc(GT.iniciais ? GT.iniciais(u.nome || u.email || "?") : (u.nome || "?")[0])}</span>
+  const acoes = GT.pode("usuarios_ver") && GT.abrirUsuario && ((window.State && State.admins) || {})[S.uid];
+  c.innerHTML = `<span class="pp-av ${esc(u.perfil === "bloqueado" ? "bloqueado" : u.perfil || "")}" aria-hidden="true">${esc(GT.iniciais ? GT.iniciais(u.nome || u.email || "?") : (u.nome || "?")[0])}</span>
     <div class="pp-quem"><b class="pp-nome">${esc(u.nome || "—")}</b><span class="pp-mail">${esc(u.email || "")}</span>
       <dl class="pp-stats"><div><dt>Membro desde</dt><dd>${esc(soData(Date.parse(u.criado_em) || 0))}</dd></div><div><dt>Unidade</dt><dd>${esc(valor(u, "unidade"))}</dd></div>
         <div><dt>Perfil</dt><dd>${esc(valor(u, "perfil"))}</dd></div><div><dt>Status</dt><dd>${GT.pilulaStatus ? GT.pilulaStatus(u) : ""}</dd></div></dl></div>
-    ${acoes ? `<button type="button" class="tb-b sec pp-acoes" id="ppAcoes">${IC.user} Acessos e ações</button>` : ""}`;
+    ${acoes ? `<button type="button" class="pp-acoes" id="ppAcoes">${IC.user} Acessos e ações</button>` : ""}`;
   const s = $("#ppSenha"); if(s) s.hidden = !podeSenha(u);
 }
 function linha(u, c, rot){
@@ -219,9 +231,9 @@ function linha(u, c, rot){
 }
 function caixaSobre(u){
   const txt = eu()
-    ? "Clique no seu nome, no telefone ou no “Sobre” para editar e depois em “Salvar alterações”. E-mail, unidade, setor e perfil só o administrador muda, em Configurações › Usuários."
-    : podeEditar(u, "nome")
-      ? "Clique no nome para editar e depois em “Salvar alterações”. Unidade, setor, perfil e acessos mudam em Configurações › Usuários (botão “Acessos e ações”)."
+    ? "Clique no seu nome, no telefone ou no “Sobre” para editar e depois em “Salvar alterações”. E-mail, unidade, setor, perfil e status só o administrador muda, em Configurações › Usuários."
+    : CAMPOS.some(([c]) => podeEditar(u, c))
+      ? "Clique num dado para editar e depois em “Salvar alterações”. Unidade, setor e acessos mudam no botão “Acessos e ações”."
       : "Dados de acesso da pessoa. Quem muda é o administrador, em Configurações › Usuários.";
   const senha = podeSenha(u) ? `<button type="button" class="tb-b sec pp-senha" data-senha>${IC.chave} ${eu() ? "Alterar senha" : "Redefinir senha"}</button>
       <small>${eu() ? "Informe a senha atual e a nova." : "Envia para o e-mail da pessoa o link para criar uma senha nova (vale 1 hora)."}</small>` : "—";
@@ -375,6 +387,12 @@ function trocarAba(a){
 
 /* ══════════ Sobre: editar e salvar ══════════ */
 function editor(c, u){
+  if(c === "perfil"){
+    const pend = u.perfil === "pendente", atual = pend ? "pendente" : perfilBase(u);
+    const ops = [...new Set([...(pend ? ["pendente"] : []), ...(GT.niveisQuePosso ? GT.niveisQuePosso() : []), atual])];
+    return `<select id="ppE-perfil" aria-label="Perfil">${ops.map(v => `<option value="${esc(v)}"${v === atual ? " selected" : ""}>${esc(txtPerfil(v))}</option>`).join("")}</select>`;
+  }
+  if(c === "status") return `<select id="ppE-status" aria-label="Status"><option value="ativo"${u.perfil !== "bloqueado" ? " selected" : ""}>Ativo</option><option value="bloqueado"${u.perfil === "bloqueado" ? " selected" : ""}>Bloqueado</option></select>`;
   if(c === "nome") return `<input id="ppE-nome" maxlength="80" autocomplete="off" aria-label="Nome" value="${esc(u.nome || "")}">`;
   if(c === "tel") return `<input id="ppE-tel" type="tel" maxlength="30" autocomplete="off" inputmode="tel" aria-label="Telefone" placeholder="Ex.: (11) 98765-4321" value="${esc(u.tel || "")}">`;
   return `<textarea id="ppE-sobre" maxlength="500" rows="3" aria-label="Sobre" placeholder="Ex.: o que você faz no TI, horários, como falar com você">${esc(u.sobre || "")}</textarea>`;
@@ -385,7 +403,7 @@ function abrirEdicao(c){
   S.abertos.add(c);
   const dd = $("dd", l); dd.innerHTML = editor(c, u); l.classList.add("editando");
   $("#ppSalvar").hidden = false;
-  const f = dd.querySelector("input, textarea"); if(f){ f.focus(); if(f.select) f.select(); }
+  const f = dd.querySelector("input, textarea, select"); if(f){ f.focus(); if(f.select && f.tagName !== "SELECT") f.select(); }
 }
 function fecharEdicao(){ S.abertos.clear(); pintarBox(true); }
 function coletar(u){
@@ -404,26 +422,54 @@ function coletar(u){
     const v = $("#ppE-sobre").value.trim().slice(0, 500);
     if(v !== (u.sobre || "")){ muda.sobre = v || null; partes.push(v ? "“Sobre” alterado" : "“Sobre” apagado"); }
   }
-  return { muda, partes };
+  // Perfil e Status: a mesma conta de Configurações › Editar usuário (js/usuarios.js).
+  // Bloqueado guarda o perfil de antes (perfil_antes) para devolver ao desbloquear.
+  const conta = {}, partesConta = [];
+  let novoPerfil = "";
+  if(S.abertos.has("perfil") || S.abertos.has("status")){
+    const a = acoesDe(u), pend = u.perfil === "pendente", base = perfilBase(u);
+    const perf = S.abertos.has("perfil") ? $("#ppE-perfil").value : (pend ? "pendente" : base);
+    const ativo = S.abertos.has("status") ? $("#ppE-status").value === "ativo" : u.perfil !== "bloqueado";
+    if(pend){ if(perf !== "pendente" && a.nivel){ conta.perfil = perf; partesConta.push("aprovado como " + txtPerfil(perf)); } }
+    else if(!ativo && a.bloquear){
+      if(u.perfil !== "bloqueado"){ conta.perfil = "bloqueado"; conta.perfil_antes = a.nivel ? perf : base; partesConta.push("bloqueado" + (a.nivel && perf !== base ? " · perfil: " + txtPerfil(perf) : "")); }
+      else if(a.nivel && perf !== base){ conta.perfil_antes = perf; partesConta.push("perfil: " + txtPerfil(base) + " → " + txtPerfil(perf) + " (continua bloqueado)"); }
+    }
+    else if(ativo && u.perfil === "bloqueado" && a.bloquear){ conta.perfil = a.nivel ? perf : base; partesConta.push("desbloqueado como " + txtPerfil(conta.perfil)); }
+    else if(a.nivel && perf !== u.perfil){ conta.perfil = perf; partesConta.push(`perfil: ${txtPerfil(u.perfil)} → ${txtPerfil(perf)}`); }
+    if(a.nivel && perf !== (pend ? "pendente" : base) && perf !== "pendente") novoPerfil = perf;
+  }
+  return { muda, partes, conta, partesConta, novoPerfil };
 }
 async function salvar(){
   const u = pessoa(); if(!u) return;
   const err = m => { const e = $("#ppErr"); if(e) e.textContent = m; };
   let r; try { r = coletar(u); } catch(m){ return err(String(m)); }
   err("");
-  if(!r.partes.length){ fecharEdicao(); return aviso("Nada foi alterado."); }
+  if(!r.partes.length && !r.partesConta.length){ fecharEdicao(); return aviso("Nada foi alterado."); }
+  // Dar ou tirar o perfil Administrador: as travas e a confirmação de Configurações
+  if(r.novoPerfil && GT.podeTrocarPerfil && !(await GT.podeTrocarPerfil(u, r.novoPerfil, err))) return;
+  if(r.conta.perfil === "bloqueado" && !(await GT.confirmar({ titulo: "Bloquear usuário", sub: `${u.nome} · ${u.email}`, botao: "Bloquear e salvar", icone: GT.ICO ? GT.ICO.bloq : IC.alerta,
+    texto: "A pessoa perde o acesso ao sistema na hora, até ser desbloqueada. O cadastro e o que ela fez continuam guardados." }))) return;
   const b = $("#ppOk"); if(b) b.disabled = true;
   try {
     // a própria pessoa grava só nome, telefone e "sobre" (as regras não deixam o resto);
-    // o nome de outra pessoa vai com quem alterou e quando, como em Configurações
+    // o nome, o perfil e o status de outra pessoa vão com quem alterou e quando, como em Configurações
+    const grava = Object.assign({}, "nome" in r.muda ? { nome: r.muda.nome } : {}, r.conta);
     if(eu()) await N().salvarMeuPerfil(u.uid, r.muda);
-    else await N().salvarUsuario(u.uid, { nome: r.muda.nome });
+    else await N().salvarUsuario(u.uid, grava);
+    const nome = r.muda.nome || u.nome;
     if(eu()) log("Perfil atualizado", `${u.email} · ${r.partes.join(" · ")} (pelo próprio usuário)`);
-    else log("Nome do usuário alterado", `${u.email} · ${r.partes.join(" · ")}`);
+    else {
+      if(r.partes.length) log("Nome do usuário alterado", `${u.email} · ${r.partes.join(" · ")}`);
+      if(r.partesConta.length) logCfg(u.perfil === "pendente" ? "Cadastro aprovado" : "Usuário alterado", `${nome} (${u.email}) · ${r.partesConta.join(" · ")} (no Perfil)`);
+    }
     // a lista e o cadastro próprio chegam pelos ouvintes; até lá, a tela mostra o novo
     if(eu() && GT.eu) Object.keys(r.muda).forEach(k => { if(r.muda[k] == null) delete GT.eu[k]; else GT.eu[k] = r.muda[k]; });
-    else if(window.State && State.admins && State.admins[u.uid]) Object.assign(State.admins[u.uid], r.muda);
-    aviso(eu() ? "Seu perfil foi atualizado." : `Usuário ${r.muda.nome || u.nome} atualizado.`);
+    else if(window.State && State.admins && State.admins[u.uid]) Object.assign(State.admins[u.uid], grava);
+    const fim = r.conta.perfil && r.conta.perfil !== "bloqueado" && r.conta.perfil !== "admin" && !u.unidade && GT.podeComo && GT.podeComo(r.conta.perfil, {}, "area_solicitacoes")
+      ? " Escolha também a unidade, em “Acessos e ações”: sem ela a pessoa não faz pedidos." : "";
+    aviso(eu() ? "Seu perfil foi atualizado." : `Usuário ${nome} atualizado.${fim}`);
     S.abertos.clear(); repintar();
   } catch(e){ err("Não foi possível salvar: " + N().msgErro(e)); if(b && b.isConnected) b.disabled = false; }
 }
@@ -550,5 +596,5 @@ function logsMudaram(){
   if(!aberto() || pendLogs) return;
   pendLogs = setTimeout(() => { pendLogs = 0; if(!aberto()) return; pintarGeral(); if(S.aba === "ativ") pintarBox(); }, 150);
 }
-GT.perfil = { desenhar, repintar, logsMudaram, editando: () => S.abertos.size > 0 };
+GT.perfil = { desenhar, repintar, logsMudaram, editando: () => S.abertos.size > 0, trocarMinhaSenha };
 })();
