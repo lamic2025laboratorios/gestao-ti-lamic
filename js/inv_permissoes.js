@@ -52,9 +52,14 @@
         semAbas(); return;
       }
       atual = a.k;
-      return original.apply(this, arguments);
+      var r = original.apply(this, arguments);
+      // Dentro do painel o endereço acompanha a tela (inventario.html: invAvisarCasca)
+      if (typeof window.invAvisarCasca === 'function') window.invAvisarCasca();
+      return r;
     };
   });
+  // As rotas (inventario.html) perguntam se a aba pode ser vista
+  window.invPodeVerAba = function (k) { return pode(k, 'ver'); };
 
   // Nenhuma aba liberada (módulo aberto, mas todas desligadas)
   function semAbas() {

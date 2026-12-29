@@ -981,11 +981,11 @@
             <div class="cf-segbar">
                 <span class="cf-seg-rotulo" id="cf-seg-rotulo">Configurações</span>
                 <nav class="cf-seg" aria-labelledby="cf-seg-rotulo">
-                    <button type="button" class="cf-seg-opt" data-cf-secao="modelos" aria-current="page" onclick="trocarAba(this, () => cfSecao('modelos'))">Modelos</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="equipamentos" onclick="trocarAba(this, () => cfSecao('equipamentos'))">Equipamentos</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="acessos" onclick="trocarAba(this, () => cfSecao('acessos'))">Acessos</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="convenios" onclick="trocarAba(this, () => cfSecao('convenios'))">Convênios</button>
-                    <button type="button" class="cf-seg-opt" data-cf-secao="dados" onclick="trocarAba(this, () => cfSecao('dados'))">Dados</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="modelos" aria-current="page" onclick="invIr(['configuracoes','modelos']) || trocarAba(this, () => cfSecao('modelos'))">Modelos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="equipamentos" onclick="invIr(['configuracoes','equipamentos']) || trocarAba(this, () => cfSecao('equipamentos'))">Equipamentos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="acessos" onclick="invIr(['configuracoes','acessos']) || trocarAba(this, () => cfSecao('acessos'))">Acessos</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="convenios" onclick="invIr(['configuracoes','convenios']) || trocarAba(this, () => cfSecao('convenios'))">Convênios</button>
+                    <button type="button" class="cf-seg-opt" data-cf-secao="dados" onclick="invIr(['configuracoes','dados']) || trocarAba(this, () => cfSecao('dados'))">Dados</button>
                 </nav>
                 <span class="cf-seg-dica" id="cf-seg-dica">Periféricos, TVs e celulares.</span>
             </div>
@@ -993,14 +993,14 @@
             <!-- ── Modelos e Templates ── -->
             <div class="cf-view" data-cf-view="modelos">
                 <nav class="cf-subtabs" aria-label="Tipos de modelo">
-                    <button type="button" class="cf-subtab cfg-md-tab active" data-mt="printer" aria-current="page" onclick="trocarAba(this, () => selectModelType('printer',this))">Impressoras</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="label"   onclick="trocarAba(this, () => selectModelType('label',this))">Etiquetadoras</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="thermal" onclick="trocarAba(this, () => selectModelType('thermal',this))">Térmicas</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="webcam"  onclick="trocarAba(this, () => selectModelType('webcam',this))">Webcams</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="bio"     onclick="trocarAba(this, () => selectModelType('bio',this))">Leitores</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="card"    onclick="trocarAba(this, () => selectModelType('card',this))">Leitores de Cartão</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="tv"      onclick="trocarAba(this, () => selectModelType('tv',this))">TVs</button>
-                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="mobile"  onclick="trocarAba(this, () => selectModelType('mobile',this))">Celulares</button>
+                    <button type="button" class="cf-subtab cfg-md-tab active" data-mt="printer" aria-current="page" onclick="invIr(['configuracoes','modelos','impressoras']) || trocarAba(this, () => selectModelType('printer',this))">Impressoras</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="label"   onclick="invIr(['configuracoes','modelos','etiquetadoras']) || trocarAba(this, () => selectModelType('label',this))">Etiquetadoras</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="thermal" onclick="invIr(['configuracoes','modelos','termicas']) || trocarAba(this, () => selectModelType('thermal',this))">Térmicas</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="webcam"  onclick="invIr(['configuracoes','modelos','webcams']) || trocarAba(this, () => selectModelType('webcam',this))">Webcams</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="bio"     onclick="invIr(['configuracoes','modelos','leitores']) || trocarAba(this, () => selectModelType('bio',this))">Leitores</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="card"    onclick="invIr(['configuracoes','modelos','leitores-cartao']) || trocarAba(this, () => selectModelType('card',this))">Leitores de Cartão</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="tv"      onclick="invIr(['configuracoes','modelos','tvs']) || trocarAba(this, () => selectModelType('tv',this))">TVs</button>
+                    <button type="button" class="cf-subtab cfg-md-tab" data-mt="mobile"  onclick="invIr(['configuracoes','modelos','celulares']) || trocarAba(this, () => selectModelType('mobile',this))">Celulares</button>
                 </nav>
                 <div id="settings-main-view">
                     <div class="cf-card">
@@ -1079,8 +1079,8 @@
             <!-- ── Dados: Backup e Logs ── -->
             <div class="cf-view hidden" data-cf-view="dados">
                 <nav class="cf-subtabs" aria-label="Dados">
-                    <button type="button" class="cf-subtab" data-cf-dados="backup" aria-current="page" onclick="trocarAba(this, () => cfDados('backup'))">Backup</button>
-                    <button type="button" class="cf-subtab" data-cf-dados="logs" onclick="trocarAba(this, () => cfDados('logs'))">Logs</button>
+                    <button type="button" class="cf-subtab" data-cf-dados="backup" aria-current="page" onclick="invIr(['configuracoes','dados','backup']) || trocarAba(this, () => cfDados('backup'))">Backup</button>
+                    <button type="button" class="cf-subtab" data-cf-dados="logs" onclick="invIr(['configuracoes','dados','logs']) || trocarAba(this, () => cfDados('logs'))">Logs</button>
                 </nav>
 
                 <div class="cf-card" data-cf-dados-view="backup">
@@ -2293,9 +2293,11 @@
     invBackToMenu();
   });
 
-  // Troca de aba do Inventário com a tela leve por cima (carregando.js).
-  // `btn` é o botão da sidebar a marcar como ativo. Clique na tela que já
-  // está aberta troca direto, sem tela.
+  // Troca de aba do Inventário. Dentro do painel a tela tem endereço
+  // (#inventario/acessos…): o clique troca o endereço da casca e ela desenha,
+  // com a tela leve (ver as rotas abaixo). Fora dele, troca aqui com a tela
+  // leve por cima (carregando.js). `btn` é o botão da sidebar a marcar como
+  // ativo. Clique na tela que já está aberta troca direto, sem tela.
   var INV_TELA = { 'btn-nav-units': 'units-view', 'btn-nav-accesses': 'accesses-view', 'btn-nav-equip': 'equip-view', 'btn-nav-estoque': 'estoque-view' };
   function invTelaAtual(btn) {
     if (!btn) return false;
@@ -2306,6 +2308,7 @@
     return !cfgAberta && !!v && v.classList.contains('active');
   }
   function invAba(btn, abrir, rotulo) {
+    if (invIr(INV_ROTA_BTN[btn ? btn.id : 'btn-nav-units'] || [])) return;
     var ir = function () {
       abrir();
       if (btn && typeof deativarNavs === 'function') deativarNavs(btn);
@@ -2313,6 +2316,161 @@
     if (window.telaCarregandoAba && !invTelaAtual(btn)) telaCarregandoAba(rotuloAbrindo(rotulo), ir);
     else ir();
   }
+
+  /* ── Rotas (a casca guarda o endereço; ver App.rota em js/script.js) ──
+       #inventario (Dashboard) · /acessos · /equipamentos · /estoque
+       #inventario/unidade/{id da unidade}
+       #inventario/configuracoes/modelos/{impressoras…celulares} · /equipamentos
+       · /acessos · /convenios · /dados/{backup|logs}
+     A casca chama window.GTRota para saber qual tela cabe no endereço
+     (permissão), abrir e contar qual está aberta. */
+  var INV_ROTA_BTN = { 'btn-nav-units': [], 'btn-nav-accesses': ['acessos'], 'btn-nav-equip': ['equipamentos'], 'btn-nav-estoque': ['estoque'], 'btn-nav-settings': ['configuracoes'] };
+  var INV_ROTA = {   // tela → permissão (js/inv_permissoes.js), vista e botão do menu
+    '':           { k: 'inv_dashboard', vista: 'units-view',    btn: 'btn-nav-units',    fn: 'showUnitsView' },
+    acessos:      { k: 'inv_acessos',   vista: 'accesses-view', btn: 'btn-nav-accesses', fn: 'showAccessesView' },
+    equipamentos: { k: 'inv_equip',     vista: 'equip-view',    btn: 'btn-nav-equip',    fn: 'showEquipamentosView' },
+    estoque:      { k: 'inv_estoque',   vista: 'estoque-view',  btn: 'btn-nav-estoque',  fn: 'showEstoqueView' }
+  };
+  var INV_CF_SECOES = ['modelos', 'equipamentos', 'acessos', 'convenios', 'dados'];
+  var INV_TIPOS = { impressoras: 'printer', etiquetadoras: 'label', termicas: 'thermal', webcams: 'webcam', leitores: 'bio', 'leitores-cartao': 'card', tvs: 'tv', celulares: 'mobile' };
+  var INV_DADOS = ['backup', 'logs'];
+  var _invRotaPendente = null;   // unidade pedida no endereço antes de o inventário chegar do banco
+
+  // A casca (painel logado) que guarda o endereço; null fora dela
+  function invCasca() {
+    try { var w = window.parent; return w && w !== window && w.GT && w.GT.sessao && w.App && typeof w.App.ir === 'function' ? w.App : null; }
+    catch (e) { return null; }
+  }
+  // Navegar pelo endereço da casca; false fora do painel (quem chamou troca do jeito antigo)
+  function invIr(sub) {
+    var c = invCasca(); if (!c) return false;
+    c.ir(['inventario'].concat(sub || []));
+    return true;
+  }
+  // O Inventário trocou de tela sozinho (permissão, unidade apagada…): o endereço acompanha
+  function invAvisarCasca() {
+    var c = invCasca();
+    if (c && c._moduloMudou) { try { c._moduloMudou('inventario'); } catch (e) {} }
+  }
+  function invCfgAberta() { var c = document.getElementById('settings-modal'); return !!c && !c.classList.contains('hidden'); }
+  function invAtual(sel, attr) { var b = document.querySelector(sel + '[aria-current="page"]'); return b ? b.getAttribute(attr) : null; }
+  function invTipoSlug(tipo) { for (var s in INV_TIPOS) if (INV_TIPOS[s] === tipo) return s; return 'impressoras'; }
+  function invPodeVer(k) { return typeof window.invPodeVerAba === 'function' ? window.invPodeVerAba(k) : true; }
+  function invUnidade(id) {
+    var lista = typeof inventoryData !== 'undefined' ? inventoryData : [];
+    for (var i = 0; i < lista.length; i++) if (lista[i] && String(lista[i].id) === String(id)) return lista[i];
+    return null;
+  }
+  // Rota da vista que está por baixo das Configurações
+  function invRotaVista() {
+    var v = document.querySelector('.view.active');
+    if (v && v.id === 'computers-view' && typeof currentUnitId !== 'undefined' && currentUnitId !== null) return ['unidade', String(currentUnitId)];
+    for (var s in INV_ROTA) if (v && INV_ROTA[s].vista === v.id) return s ? [s] : [];
+    return [];
+  }
+  function invRotaNorm(p) {
+    p = p || [];
+    var a = p[0] || '';
+    if (a === 'configuracoes') {
+      if (!invPodeVer('inv_config')) return invRotaNorm([]);
+      var seg = INV_CF_SECOES.indexOf(p[1]) >= 0 ? p[1] : (invAtual('#settings-modal [data-cf-secao]', 'data-cf-secao') || 'modelos');
+      if (seg === 'modelos') return ['configuracoes', 'modelos', INV_TIPOS[p[2]] ? p[2] : invTipoSlug(typeof _selectedModelType !== 'undefined' ? _selectedModelType : 'printer')];
+      if (seg === 'dados') return ['configuracoes', 'dados', INV_DADOS.indexOf(p[2]) >= 0 ? p[2] : (invAtual('#settings-modal [data-cf-dados]', 'data-cf-dados') || 'backup')];
+      return ['configuracoes', seg];
+    }
+    if (a === 'unidade') {
+      // Unidade que não existe (com o inventário já carregado) volta para o Dashboard
+      if (!p[1] || !invPodeVer('inv_dashboard') || (window._invInventarioChegou && !invUnidade(p[1]))) return invRotaNorm([]);
+      return ['unidade', String(p[1])];
+    }
+    var t = INV_ROTA[a] ? a : '';
+    if (!invPodeVer(INV_ROTA[t].k)) {
+      // Sem permissão: a primeira tela liberada (na ordem do menu)
+      var ordem = ['', 'acessos', 'equipamentos', 'estoque'];
+      for (var i = 0; i < ordem.length; i++) if (invPodeVer(INV_ROTA[ordem[i]].k)) return ordem[i] ? [ordem[i]] : [];
+      if (invPodeVer('inv_config')) return invRotaNorm(['configuracoes']);
+      return [];
+    }
+    return t ? [t] : [];
+  }
+  function invRotaAbrir(p) {
+    p = invRotaNorm(p);
+    // Janelas por cima não têm endereço: trocar de tela fecha as abertas
+    for (var n = 0; n < 20 && typeof invJanelaTopo === 'function' && invJanelaTopo(); n++) invFecharJanela(invJanelaTopo());
+    if (p[0] === 'configuracoes') {
+      if (!invCfgAberta()) { openSettings(); deativarNavs(document.getElementById('btn-nav-settings')); }
+      if (invAtual('#settings-modal [data-cf-secao]', 'data-cf-secao') !== p[1]) cfSecao(p[1]);
+      if (p[1] === 'modelos' && _selectedModelType !== INV_TIPOS[p[2]]) selectModelType(INV_TIPOS[p[2]]);
+      if (p[1] === 'dados' && invAtual('#settings-modal [data-cf-dados]', 'data-cf-dados') !== p[2]) cfDados(p[2]);
+      return;
+    }
+    _invRotaPendente = null;
+    if (p[0] === 'unidade') {
+      // Passa pelo Dashboard (é dele que a unidade abre): marca o menu e a
+      // permissão de gravar (js/inv_permissoes.js) como se viesse do card
+      showUnitsView();
+      var u = invUnidade(p[1]);
+      if (!u) { _invRotaPendente = p[1]; return; }   // abre quando o inventário chegar
+      showComputersView(u.id);
+      deativarNavs(document.getElementById('btn-nav-units'));
+      return;
+    }
+    var r = INV_ROTA[p[0] || ''];
+    window[r.fn]();
+    deativarNavs(document.getElementById(r.btn));
+  }
+  function invRotaAtual() {
+    if (invCfgAberta()) return invRotaNorm(['configuracoes']);   // com a seção e a opção abertas agora
+    if (_invRotaPendente) return ['unidade', String(_invRotaPendente)];
+    return invRotaVista();
+  }
+  // Inventário chegou do banco: abre a unidade pedida no endereço (ou volta ao Dashboard)
+  window.invRotaPendenteAplicar = function () {
+    if (_invRotaPendente === null) return;
+    var id = _invRotaPendente; _invRotaPendente = null;
+    var u = invUnidade(id);
+    if (u) { showComputersView(u.id); deativarNavs(document.getElementById('btn-nav-units')); }
+    else invAvisarCasca();
+  };
+  window.GTRota = {
+    norm: invRotaNorm,
+    abrir: invRotaAbrir,
+    atual: invRotaAtual,
+    nome: function (p) { var u = p && p[0] === 'unidade' ? invUnidade(p[1]) : null; return u ? u.name : ''; },
+    // Item atual do menu marcado (aria-current)
+    marcar: function () {
+      var ativo = document.querySelector('.sidebar-nav .nav-item.active');
+      document.querySelectorAll('.sidebar-nav .nav-item').forEach(function (b) {
+        if (b === ativo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+    },
+    // Página no topo e foco no título da tela nova
+    foco: function () {
+      window.scrollTo(0, 0);
+      document.querySelectorAll('.main-content, .view.active, #settings-modal .cf-page').forEach(function (el) { el.scrollTop = 0; });
+      var t = invCfgAberta() ? document.querySelector('#settings-modal .cf-head h1')
+        : document.querySelector('.view.active h1, .view.active h2');
+      if (!t) return;
+      if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+      t.style.outline = 'none';
+      try { t.focus({ preventScroll: true }); } catch (e) {}
+    }
+  };
+  // Quem troca de tela por conta própria avisa a casca (o endereço acompanha)
+  ['showComputersView', 'cfSecao', 'cfDados', 'selectModelType'].forEach(function (nome) {
+    var orig = window[nome];
+    if (typeof orig !== 'function') return;
+    window[nome] = function () { var r = orig.apply(this, arguments); invAvisarCasca(); return r; };
+  });
+  // Montou (banco ligado e permissões aplicadas): a casca abre a tela do endereço
+  function invAvisarPronto() {
+    setTimeout(function () {
+      var c = invCasca();
+      if (c && c._moduloPronto) { try { c._moduloPronto('inventario'); } catch (e) { console.error('[rota]', e); } }
+    }, 0);
+  }
+  if (window._firebaseReady) invAvisarPronto();
+  else document.addEventListener('firebaseReady', invAvisarPronto);
 
   function invBackToMenu() { try { (window.parent || window).postMessage('fecharInventario', '*'); } catch (_) {} }
   function invLogout() {

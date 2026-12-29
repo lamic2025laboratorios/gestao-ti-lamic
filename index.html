@@ -283,11 +283,11 @@
               <div class="perfil-stats" id="perfil-stats"></div>
             </div>
             <nav class="perfil-nav">
-              <button class="perfil-nav-item active" data-aba="sobre" onclick="trocarAba(this, () => App.perfilAba('sobre',this))">
+              <button class="perfil-nav-item active" data-aba="sobre" onclick="App.perfilAba('sobre')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M14 9h4M14 13h4M5 16c.8-1.5 2-2 3-2s2.2.5 3 2"/></svg>
                 Sobre
               </button>
-              <button class="perfil-nav-item" data-aba="ativ" onclick="trocarAba(this, () => App.perfilAba('ativ',this))">
+              <button class="perfil-nav-item" data-aba="ativ" onclick="App.perfilAba('ativ')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
                 Atividade
               </button>
@@ -313,9 +313,9 @@
           <div class="sx-segbar">
           <span class="sx-seg-rotulo" aria-hidden="true">Configurações</span>
           <div class="sx-tabs" role="tablist" id="cfg-tabs" aria-label="Seções de Configurações">
-            <button type="button" role="tab" data-sec="usuarios"   aria-selected="true"  onclick="trocarAba(this, () => App.cfgSecao('usuarios'))" hidden>Usuários</button>
-            <button type="button" role="tab" data-sec="permissoes" aria-selected="false" onclick="trocarAba(this, () => App.cfgSecao('permissoes'))" hidden>Permissões</button>
-            <button type="button" role="tab" data-sec="unidades"   aria-selected="false" onclick="trocarAba(this, () => App.cfgSecao('unidades'))" hidden>Unidades</button>
+            <button type="button" role="tab" data-sec="usuarios"   aria-selected="true"  onclick="App.ir('configuracoes/usuarios')" hidden>Usuários</button>
+            <button type="button" role="tab" data-sec="permissoes" aria-selected="false" onclick="App.ir('configuracoes/permissoes')" hidden>Permissões</button>
+            <button type="button" role="tab" data-sec="unidades"   aria-selected="false" onclick="App.ir('configuracoes/unidades')" hidden>Unidades</button>
           </div>
           </div>
           <p class="sx-sub" id="cfg-sem-aba" hidden>O seu nível não tem nenhuma função liberada nesta área.</p>
