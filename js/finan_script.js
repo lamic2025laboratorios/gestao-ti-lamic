@@ -684,6 +684,7 @@ const App = {
     const norm = App._nsolType.name.toLowerCase();
     const base = {
       unitId, unitName: State.units[unitId] || '?',
+      paraUnidade: unitId,   // lançado pelo TI em nome da unidade: sem dono, a unidade toda vê
       setor: document.getElementById('nsol-setor')?.value || '',
       groupId: App._nsolType.id, groupName: App._nsolType.name,
       urgent: document.getElementById('nsol-urgency').checked,
@@ -5468,8 +5469,9 @@ const App = {
   },
 
   /* ══ ÁREA DO CLIENTE ══
-     Quem pede (nível Unidade, logado na casca) faz a solicitação e acompanha.
-     "Minhas solicitações" = as que esta conta criou (solicitanteUid). */
+     Quem pede (perfil Colaborador, logado na casca) faz a solicitação e acompanha.
+     "Minhas solicitações" = as que esta conta criou (solicitanteUid) e as sem
+     dono da unidade do cadastro (paraUnidade). */
   _clienteFiltroSel: 'todas',
   clienteAba(aba, filtro) {
     document.querySelectorAll('.ac-tabs button[data-ac]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ac === aba)));
@@ -5542,15 +5544,19 @@ const App = {
     document.getElementById('ac-p-minhas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 
-  // Todas as solicitações da UNIDADE do usuário (antigas e novas, de qualquer
-  // pessoa da unidade). Entradas lançadas pela aba Estoque não são pedidos: ficam de fora.
+  /* Os pedidos desta pessoa: os que ela fez (solicitanteUid) e, da unidade do
+     cadastro dela, os sem dono, marcados com paraUnidade: os antigos, do tempo
+     do login por unidade, e os que o TI lança pela unidade (Nova solicitação do
+     Financeiro). Pedido de outra pessoa da unidade não entra. Entradas
+     lançadas pela aba Estoque não são pedidos: ficam de fora. */
   _minhasSolicitacoes() {
-    const unit = State.currentUnit;
-    if (!State.cliente || !unit) return [];
+    const unit = State.currentUnit, uid = State.cliente && State.cliente.uid;
+    if (!uid || !unit) return [];
     const nomeUnit = (State.units || {})[unit];
+    const daUnidade = r => r.paraUnidade ? r.paraUnidade === unit
+      : r.unitId ? r.unitId === unit : !!(nomeUnit && r.unitName === nomeUnit);
     return Object.entries(State.requests || {})
-      .filter(([, r]) => r && !r.origemEstoque &&
-        (r.unitId ? r.unitId === unit : (nomeUnit && r.unitName === nomeUnit)))
+      .filter(([, r]) => r && !r.origemEstoque && (r.solicitanteUid ? r.solicitanteUid === uid : daUnidade(r)))
       .sort(([, a], [, b]) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   },
 
@@ -5700,26 +5706,61 @@ const App = {
     }).catch(() => toast('Erro ao confirmar. Tente de novo.', 'error'));
   },
 
-  /* Área de Solicitações: escuta só os pedidos da unidade (consulta por
-     unitId). As regras do banco recusam ler a lista inteira para quem só tem
-     esta área. Trocou a unidade (cadastro mudou), troca a escuta. */
-  _pedidosUnidadeOff: null,
-  _pedidosUnidadeDe: null,
-  _ouvirPedidosDaUnidade(unit) {
-    if (!unit || unit === App._pedidosUnidadeDe) return;
-    if (typeof App._pedidosUnidadeOff === 'function') { try { App._pedidosUnidadeOff(); } catch (e) {} }
-    App._pedidosUnidadeDe = unit;
-    try {
-      const q = window._query(window._ref(window._db, 'requests'), window._orderByChild('unitId'), window._equalTo(unit));
-      App._pedidosUnidadeOff = window._onValue(q, snap => {
-        App._setConnStatus(true);
-        State.requests = snap.val() || {};
-        if (document.getElementById('screen-request')?.classList.contains('active')) App.renderCliente?.();
-      }, err => {
-        console.error('Firebase error on [requests da unidade]:', err.message);
-        App._setConnStatus(false, err.message);
-      });
-    } catch (e) { console.error('Listener setup error:', e); App._setConnStatus(false, e.message); }
+  /* Área de Solicitações: escuta só os pedidos desta pessoa, em duas consultas:
+     os que ela fez (solicitanteUid) e os sem dono da unidade do cadastro dela
+     (paraUnidade). As regras do banco recusam ler a lista
+     inteira e os pedidos dos outros. Enquanto as regras de antes estão no ar,
+     o banco recusa essas consultas: aí vale a de antes (por unitId), e
+     _minhasSolicitacoes filtra do mesmo jeito. Trocou a unidade do cadastro,
+     troca a escuta. */
+  _pedidosOff: [],
+  _pedidosDe: null,       // "modo|pessoa|unidade" que está sendo escutado
+  _pedidosModo: 'dono',   // 'dono' (regras novas) ou 'unidade' (regras de antes)
+  _pedidosVoltou: false,
+  _pararPedidos() { (App._pedidosOff || []).forEach(off => { try { off(); } catch (e) {} }); App._pedidosOff = []; },
+  _ouvirPedidosDaUnidade(unit, modo) {
+    if (!unit) return;
+    const fb = window._fb;
+    const uid = (fb && fb.auth && fb.auth.currentUser && fb.auth.currentUser.uid) || (State.cliente && State.cliente.uid);
+    if (!uid) {
+      // Login ainda voltando (F5): escuta assim que a pessoa aparecer
+      if (!App._pedidosEsperaLogin && fb && fb.onAuthStateChanged) {
+        App._pedidosEsperaLogin = true;
+        const off = fb.onAuthStateChanged(fb.auth, u => { if (!u) return; off(); App._pedidosEsperaLogin = false; App._ouvirPedidosDaUnidade(State.currentUnit || unit); });
+      }
+      return;
+    }
+    modo = modo || App._pedidosModo;
+    const chave = modo + '|' + uid + '|' + unit;
+    if (chave === App._pedidosDe) return;
+    App._pararPedidos();
+    App._pedidosDe = chave; App._pedidosModo = modo;
+    const partes = {};
+    const juntar = () => {
+      State.requests = Object.assign({}, ...Object.values(partes));
+      if (document.getElementById('screen-request')?.classList.contains('active')) App.renderCliente?.();
+    };
+    const ouvir = (nome, campo, valor) => {
+      try {
+        const q = window._query(window._ref(window._db, 'requests'), window._orderByChild(campo), window._equalTo(valor));
+        App._pedidosOff.push(window._onValue(q, snap => {
+          App._setConnStatus(true);
+          partes[nome] = snap.val() || {};
+          juntar();
+        }, err => {
+          if (App._pedidosDe !== chave) return;   // já trocou de escuta
+          const negado = /permission/i.test((err && (err.code || err.message)) || '');
+          // Regras de antes no ar: as consultas novas são recusadas, vale a por unitId
+          if (negado && modo === 'dono') { App._pedidosDe = null; App._ouvirPedidosDaUnidade(unit, 'unidade'); return; }
+          // Regras novas chegaram com a tela aberta (a por unitId foi recusada): volta uma vez
+          if (negado && modo === 'unidade' && !App._pedidosVoltou) { App._pedidosVoltou = true; App._pedidosDe = null; App._ouvirPedidosDaUnidade(unit, 'dono'); return; }
+          console.error('Firebase error on [requests da Área de Solicitações]:', err.message);
+          App._setConnStatus(false, err.message);
+        }));
+      } catch (e) { console.error('Listener setup error:', e); App._setConnStatus(false, e.message); }
+    };
+    if (modo === 'dono') { ouvir('meus', 'solicitanteUid', uid); ouvir('daUnidade', 'paraUnidade', unit); }
+    else ouvir('unidade', 'unitId', unit);
   },
 
   // Quem está logado (Firebase Auth da casca) → nome/e-mail no topo da Área do Cliente
@@ -10037,8 +10078,9 @@ const App = {
       safeListener('suppliers', v => { State.suppliers=v||{}; if(State.adminUser) App.renderSuppliersAdmin?.(); });
       safeListener('config',    v => { State.config   =v||{}; App._migrarGestorLegacy?.(); App._syncGestorField?.(); });
     }
-    // Área de Solicitações: só os pedidos da própria unidade (o banco não
-    // entrega os das outras), e nada de estoque, compras, logs e metas.
+    // Área de Solicitações: só os pedidos da própria pessoa (e os sem dono da
+    // unidade dela; o banco não entrega os outros), e nada de estoque,
+    // compras, logs e metas.
     if (App._modoUnidade) { App._ouvirPedidosDaUnidade(State.currentUnit); return; }
 
     safeListener('requests',  v => {
