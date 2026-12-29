@@ -3369,7 +3369,7 @@ document.addEventListener('keydown', (e) => {
     // qualquer tela da sidebar do Inventário.
     consumir();
     const voltar = () => { if (typeof showUnitsView === 'function') showUnitsView(); };
-    if (window.telaCarregandoAba) telaCarregandoAba('Abrindo Dashboard...', voltar); else voltar();
+    if (window.telaCarregandoAba) telaCarregandoAba(rotuloAbrindo('Dashboard'), voltar); else voltar();
 });
 /* ── Nomes copiados: renomear leva o nome novo junto ──────────────────
    Algumas ligações do inventário guardam o NOME, não o id:
