@@ -21,6 +21,13 @@ const GT = window.GT = window.GT || {};
 const $ = GT.$ = s => document.querySelector(s);
 GT.esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+/* ---------- versão do sistema ----------
+   Único lugar do número da versão. Aparece no rodapé das telas de login
+   ("Sistema TI · vX.Y.Z", nos <span class="au-versao"> do index.html).
+   A cada versão nova (tag vX.Y.Z do PR), trocar aqui no mesmo commit. */
+GT.VERSAO = "v5.15.1";
+document.querySelectorAll("#auth .au-versao").forEach(e => { e.textContent = "Sistema TI · " + GT.VERSAO; });
+
 /* ---------- hierarquia: níveis e funções ---------- */
 // Perfis. O valor gravado no banco continua o mesmo ("unidade" etc.); só o nome
 // na tela mudou: o perfil "unidade" se chama Colaborador (quem pede ao TI).
