@@ -27,6 +27,14 @@
    GTEsc.pilha(seletor): as camadas visíveis que casam com o seletor, da
      aberta primeiro à aberta por último. Para quem não tem pilha própria
      (Financeiro); a casca e o Inventário já têm a delas.
+
+   GTEsc.vigiar({ camada, x, fora }): o X e o clique fora perguntam igual
+     ao ESC. camada = seletor do pop-up (o fundo escurecido); x = seletor do
+     botão X dentro dele; fora(camada, ondeComecou) = a função que fecha esse
+     pop-up no clique fora, ou nada se ali o clique fora não fecha. Só vale o
+     clique da pessoa: o .click() do próprio código (o X que o ESC aperta,
+     fechar depois de salvar) passa direto. "Cancelar" no aviso fecha pelo
+     mesmo caminho de sempre (o X de antes, com o fechar dele).
    ══════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -213,10 +221,35 @@
     });
   }
 
+  /* ── O X e o clique fora: a mesma pergunta do ESC ── */
+  function vigiar(o) {
+    var inicio = null;   // onde o clique começou (clique fora que começou dentro não é "fora")
+    window.addEventListener('pointerdown', function (e) { inicio = e.target; }, true);
+    window.addEventListener('click', function (e) {
+      var comecou = inicio; inicio = null;
+      if (!e.isTrusted || aviso) return;
+      var t = e.target; if (!t || t.nodeType !== 1 || !t.closest) return;
+      var camada = null, fecharFn = null, bx = o.x ? t.closest(o.x) : null;
+      if (bx) {
+        camada = bx.closest(o.camada);
+        fecharFn = function () { bx.click(); };
+      } else if (o.fora && t.matches(o.camada)) {
+        camada = t;
+        fecharFn = o.fora(t, comecou);
+      }
+      if (!camada || !aberta(camada) || typeof fecharFn !== 'function') return;
+      var sb = botaoSalvar(camada);
+      if (!sb || !mudou(camada)) return;   // nada mudou: fecha como sempre
+      e.preventDefault(); e.stopImmediatePropagation();
+      fechar(camada, fecharFn, sb);
+    }, true);
+  }
+
   window.GTEsc = {
     fechar: fechar,
     mudou: mudou,
     pilha: pilhaDe,
+    vigiar: vigiar,
     avisoAberto: function () { return !!aviso; }
   };
 })();

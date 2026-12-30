@@ -10013,6 +10013,13 @@ const App = {
   },
   _initEscClose() {
     if (App._escBound) return; App._escBound = true;
+    // O X e o clique fora perguntam igual ao ESC (mudou algo e não salvou?).
+    // Clique fora só fecha os dois que sempre fecharam (pedido e item).
+    if (window.GTEsc && GTEsc.vigiar) GTEsc.vigiar({
+      camada: '.modal-overlay',
+      x: '.modal-close, .eqd-icon-btn[title="Fechar"]',
+      fora: m => (m.id === 'modal-request' || m.id === 'modal-edit-item') ? App._escFechador(m.id) : null
+    });
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
 
