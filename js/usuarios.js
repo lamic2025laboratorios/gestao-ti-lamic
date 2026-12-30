@@ -60,7 +60,9 @@ const ICO = GT.ICO = {
 /* ══════════ Janelas (pop-ups) com a faixa azul no topo ══════════
    GT.janela({titulo, sub, avatar, classe, fixa}) → {d, corpo, titulo(),
    subtitulo(), avatar(), fechar(), aoFechar(fn)}. Esc fecha a de cima;
-   clicar fora fecha (menos as fixas: formulários). Trocar de tela fecha todas
+   clicar fora fecha (menos as fixas: formulários); o X fecha. Nos três, se a
+   pessoa mudou algum campo de um formulário, js/esc.js pergunta antes: Salvar
+   ou Cancelar (j.fechar() do código fecha direto). Trocar de tela fecha todas
    (App._fecharJanelas). A camada usa .sx-modal: o Esc da casca sabe que há
    um pop-up aberto e não sai da tela. */
 const janelas = [];
@@ -89,15 +91,21 @@ GT.janela = ({ titulo = "", sub = "", avatar = "", classe = "", fixa = false } =
       if(volta && volta.isConnected && typeof volta.focus === "function") volta.focus();
     }
   };
-  const tecla = e => { if(e.key === "Escape" && !e.defaultPrevented && janelas[janelas.length - 1] === j){ e.preventDefault(); j.fechar(); } };
+  // Esc, X e clique fora: mudou algo num formulário? Pergunta antes de fechar
+  const pedirFechar = () => { if(window.GTEsc) GTEsc.fechar(d.querySelector(".gt-jan"), j.fechar); else j.fechar(); };
+  const tecla = e => {
+    if(e.key !== "Escape" || e.defaultPrevented || janelas[janelas.length - 1] !== j) return;
+    e.preventDefault();
+    pedirFechar();
+  };
   j.titulo(titulo); j.subtitulo(sub); j.avatar(avatar);
   document.body.appendChild(d);
   janelas.push(j);
   document.addEventListener("keydown", tecla);
   let fora = false;   // só fecha se o clique começou e terminou fora da janela
   d.addEventListener("pointerdown", e => { fora = e.target === d; });
-  d.addEventListener("click", e => { if(!fixa && fora && e.target === d) j.fechar(); });
-  d.querySelector(".jan-x").onclick = j.fechar;
+  d.addEventListener("click", e => { if(!fixa && fora && e.target === d) pedirFechar(); });
+  d.querySelector(".jan-x").onclick = pedirFechar;
   d.querySelector(".jan-x").focus();
   return j;
 };
@@ -524,6 +532,8 @@ function opcoesSetor(un, sel){
   if(!un) return '<option value="">— escolha a unidade antes —</option>';
   return `<option value="">— sem setor —</option>${l.map(x => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.nome)}</option>`).join("")}`;
 }
+// O Perfil da pessoa (js/perfil.js) usa as mesmas listas e os acessos dela
+GT.opcoesUnidade = opcoesUnidade; GT.opcoesSetor = opcoesSetor; GT.acessosPessoa = uid => pessoaDe(uid);
 const selAcesso = (n, pessoa, f, aria) => {
   const v = pessoa[f] || "", doPerfil = GT.permNivel(n, f) ? "Liberado" : "Bloqueado";
   return `<select data-func="${esc(f)}" aria-label="${esc(aria)}"><option value=""${!v ? " selected" : ""}>Seguir o perfil (${doPerfil})</option><option value="liberar"${v === "liberar" ? " selected" : ""}>Liberar</option><option value="bloquear"${v === "bloquear" ? " selected" : ""}>Bloquear</option></select>`;

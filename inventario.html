@@ -2067,6 +2067,7 @@
 
 <script src="js/seguro.js"></script>
 <script src="js/carregando.js"></script>
+<script src="js/esc.js"></script>
 <script src="js/inv_janela.js"></script>
 <!-- Gerador de QR code (MIT, Kazuhiko Arase) para o QR do Wi-Fi da unidade.
      Versão fixa + integrity: o navegador só roda se o arquivo for exatamente este.
@@ -2241,8 +2242,9 @@
     });
   })();
 
-  // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta pra Unidades);
-  // passo 3, sem pop-up e já em Unidades, volta para a Home
+  // ESC em cascata: passo 1 fecha o pop-up aberto; sem pop-up, dentro do painel,
+  // a página anterior (a casca, App.escVoltar). Fora do painel: passo 2 sai da
+  // aba atual (volta pra Unidades); passo 3, já em Unidades, volta para a Home
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
 
@@ -2255,6 +2257,9 @@
     // Pop-up aberto: fecha só o de cima (js/inv_janela.js)
     var topo = typeof invJanelaTopo === 'function' ? invJanelaTopo() : null;
     if (topo) { invFecharJanela(topo); return; }
+
+    var casca = invCasca();
+    if (casca && typeof casca.escVoltar === 'function') { e.preventDefault(); casca.escVoltar(); return; }
 
     var painel = document.querySelector('.view.active');
     if (painel && painel.id !== 'units-view') { invAba(null, showUnitsView, 'Dashboard'); return; }

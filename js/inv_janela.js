@@ -19,6 +19,8 @@
    - Comportamento de TODAS as .modal, fixas ou montadas: ao abrir o foco vai
      pro X; ao fechar volta pro botão que abriu; clique fora fecha só se o
      clique começou e terminou fora (arrastar seleção de texto não fecha).
+     Mudou algum campo e não salvou? O X, o clique fora e o Esc perguntam antes
+     (Salvar ou Cancelar, js/esc.js).
    A página de Configurações (.settings-page-mode) é página, não janela.
    ============================================================ */
 (function () {
@@ -187,6 +189,15 @@
             if (alvo.hasAttribute('onclick')) return;   // a janela já trata o clique no fundo (zoom da imagem)
             if (alvo !== invJanelaTopo()) return;
             invFecharJanela(alvo);
+        });
+
+        // O X e o clique fora perguntam igual ao Esc se a pessoa mudou algo e não
+        // salvou (js/esc.js); o clique fora segue as mesmas regras de cima
+        if (window.GTEsc && GTEsc.vigiar) GTEsc.vigiar({
+            camada: '.modal:not(.settings-page-mode)',
+            x: '.jan-x',
+            fora: (m, comecou) => (m === comecou && ehJanela(m) && !m.hasAttribute('onclick') && m === invJanelaTopo())
+                ? () => invFecharJanela(m) : null
         });
     }
 

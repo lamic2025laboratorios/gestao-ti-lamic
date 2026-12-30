@@ -9987,32 +9987,84 @@ const App = {
   },
 
   /* ── FIREBASE LISTENERS ───────────────────── */
-  // Fecha o popup aberto mais específico ao apertar ESC
+  /* ESC, um por toque, do mais novo ao mais velho: menu da conta › listas
+     (.open) › calendário flutuante › o pop-up aberto por último (pilha de
+     js/esc.js; se a pessoa mudou algum campo, ele pergunta Salvar/Cancelar
+     antes de fechar) › sem nada aberto, a página anterior (a casca,
+     App.escVoltar em js/script.js). Antes eram dois ESC: um toque podia
+     fechar o pop-up e ainda trocar de aba. */
+  // Pop-ups que fecham pela própria função (a mesma do X: faz mais que esconder)
+  _escFechador(id) {
+    const hide = x => () => document.getElementById(x)?.classList.add('hidden');
+    const f = {
+      'parcelada-add-modal': () => App._voltaChooserOuFecha('parcelada-add-modal', hide('parcelada-add-modal')),
+      'compra-modal':        () => App._voltaChooserOuFecha('compra-modal', () => App.closeCompraModal()),
+      'mov-date-modal':      () => App.closeMovDate(),
+      'mov-detail-modal':    () => App.closeMovDetail(),
+      'mov-hist-modal':      () => App.closeMovHist(),
+      'estoque-modal':       () => App.closeEstoqueForm(),
+      'modal-edit-item':     () => App.closeEditModal(),
+      'modal-request':       () => App.closeModal(),
+      'consumo-audit-modal': () => App.closeConsumoAudit(),
+      'modal-grupo-edit':    () => App.closeGroupEdit(),
+      'modal-nova-solic':    () => App.closeNovaSolic()
+    }[id];
+    return f || hide(id);
+  },
   _initEscClose() {
     if (App._escBound) return; App._escBound = true;
-    const hide = id => () => document.getElementById(id)?.classList.add('hidden');
-    const ordem = [
-      ['parcelada-add-modal', () => App._voltaChooserOuFecha('parcelada-add-modal', hide('parcelada-add-modal'))],
-      ['compra-modal',     () => App._voltaChooserOuFecha('compra-modal', () => App.closeCompraModal())],
-      ['add-compra-chooser',  hide('add-compra-chooser')],
-      ['autz-send-modal',     hide('autz-send-modal')],
-      ['autz-lote-modal',     hide('autz-lote-modal')],
-      ['autorizacao-modal',   hide('autorizacao-modal')],
-      ['sol-view-modal',      hide('sol-view-modal')],
-      ['lote-info-modal',     hide('lote-info-modal')],
-      ['compra-detalhe-modal',hide('compra-detalhe-modal')],
-      ['mov-date-modal',   () => App.closeMovDate()],
-      ['mov-detail-modal', () => App.closeMovDetail()],
-      ['mov-hist-modal',   () => App.closeMovHist()],
-      ['estoque-modal',    () => App.closeEstoqueForm()],
-      ['estoque-tipo-modal', hide('estoque-tipo-modal')]
-    ];
+    // O X e o clique fora perguntam igual ao ESC (mudou algo e não salvou?).
+    // Clique fora só fecha os dois que sempre fecharam (pedido e item).
+    if (window.GTEsc && GTEsc.vigiar) GTEsc.vigiar({
+      camada: '.modal-overlay',
+      x: '.modal-close, .eqd-icon-btn[title="Fechar"]',
+      fora: m => (m.id === 'modal-request' || m.id === 'modal-edit-item') ? App._escFechador(m.id) : null
+    });
     document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape') return;
-      for (const [id, close] of ordem) {
-        const el = document.getElementById(id);
-        if (el && !el.classList.contains('hidden')) { close(); break; }
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+
+      // Menu de conta na sidebar
+      const userMenu = document.getElementById('sb-user-menu');
+      if (userMenu && !userMenu.classList.contains('hidden')) { App.closeUserMenu(); return; }
+
+      // Popovers com padrão .open (filtro do dashboard, etc.)
+      const popoverAberto = document.querySelector('.open');
+      if (popoverAberto) { document.querySelectorAll('.open').forEach(el => el.classList.remove('open')); return; }
+
+      // Popup flutuante do calendário
+      const popup = document.querySelector('.cal-popup');
+      if (popup) { popup.remove(); return; }
+
+      // Pop-up: só o de cima (o aberto por último)
+      const abertos = window.GTEsc ? GTEsc.pilha('.modal-overlay') : Array.from(document.querySelectorAll('.modal-overlay:not(.hidden)'));
+      const topo = abertos[abertos.length - 1];
+      if (topo) {
+        e.preventDefault();
+        const fechar = App._escFechador(topo.id);
+        if (window.GTEsc) GTEsc.fechar(topo, fechar); else fechar();
+        return;
       }
+
+      // Sem nada aberto, dentro do painel: a casca volta para a página anterior
+      const casca = App._casca();
+      if (casca && typeof casca.escVoltar === 'function') { e.preventDefault(); casca.escVoltar(); return; }
+
+      // Área de Solicitações (página própria): de "Minhas solicitações" volta
+      // para "Nova solicitação"; na primeira tela não faz nada (nunca sai do site)
+      if (App._modoUnidade) {
+        const minhas = document.getElementById('ac-p-minhas');
+        if (minhas && !minhas.hidden) App.clienteAba('nova');
+        return;
+      }
+
+      // Aberto direto, fora do painel (como antes): aba → Dashboard → menu principal
+      const painel = document.querySelector('.tab-panel.active');
+      if (painel && painel.id !== 'tab-dashboard') {
+        const dashBtn = document.querySelector('.nav-item[data-tab="tab-dashboard"]');
+        if (dashBtn) App.clicarAba(dashBtn);
+        return;
+      }
+      App.backToCompras();
     });
   },
 
@@ -10261,44 +10313,8 @@ const App = {
     // Edit item enter key
     document.getElementById('edit-item-value').addEventListener('keydown',e=>{ if(e.key==='Enter') App.confirmEditItem(); });
 
-    // ESC em cascata: passo 1 fecha o pop-up aberto; passo 2 sai da aba atual (volta ao Dashboard);
-    // passo 3, sem pop-up e já no Dashboard, volta para a Home
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape') return;
-
-      // Menu de conta na sidebar
-      const userMenu = document.getElementById('sb-user-menu');
-      if (userMenu && !userMenu.classList.contains('hidden')) { App.closeUserMenu(); return; }
-
-      // Popovers com padrão .open (filtro do dashboard, etc.)
-      const popoverAberto = document.querySelector('.open');
-      if (popoverAberto) { document.querySelectorAll('.open').forEach(el => el.classList.remove('open')); return; }
-
-      // Popup flutuante do calendário
-      const popup = document.querySelector('.cal-popup');
-      if (popup) { popup.remove(); return; }
-
-      // Modais com fechamento próprio (fazem mais que só esconder)
-      const editModal = document.getElementById('modal-edit-item');
-      if (editModal && !editModal.classList.contains('hidden')) { App.closeEditModal(); return; }
-      const reqModal = document.getElementById('modal-request');
-      if (reqModal && !reqModal.classList.contains('hidden')) { App.closeModal(); return; }
-
-      // Qualquer outro modal ainda aberto (todos usam o mesmo padrão .modal-overlay)
-      const modal = document.querySelector('.modal-overlay:not(.hidden)');
-      if (modal) { modal.classList.add('hidden'); return; }
-
-      // Sem pop-up: se estiver numa aba diferente do Dashboard, sai dela e volta pro Dashboard
-      const painel = document.querySelector('.tab-panel.active');
-      if (painel && painel.id !== 'tab-dashboard') {
-        const dashBtn = document.querySelector('.nav-item[data-tab="tab-dashboard"]');
-        if (dashBtn) App.clicarAba(dashBtn);
-        return;
-      }
-
-      // Já no Dashboard sem pop-up: sai do Financeiro e volta para a Home
-      App.backToCompras();
-    });
+    // ESC: um só, em App._initEscClose (chamado por initListeners)
+    App._initEscClose();
 
     App.startIdleWatch();   // auto-logout por inatividade
 

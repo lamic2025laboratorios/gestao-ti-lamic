@@ -3301,9 +3301,25 @@ document.addEventListener('input', (e) => {
 
 // ── ESC fecha popups em hierarquia: um por tecla, sempre o mais "de cima" ──
 // Ordem: popover de filtro → a janela aberta por último (a pilha de
-// js/inv_janela.js sabe qual está por cima, inclusive as montadas pelo JS)
-// → Configurações. A página de Configurações fica fora da pilha de
-// propósito: é PÁGINA, não popup.
+// js/inv_janela.js sabe qual está por cima, inclusive as montadas pelo JS;
+// se a pessoa mudou algum campo, js/esc.js pergunta Salvar/Cancelar antes
+// de fechar) → sem nada aberto, dentro do painel, a página anterior (a casca,
+// App.escVoltar em js/script.js). Fora do painel: Configurações → Dashboard.
+// A página de Configurações fica fora da pilha de propósito: é PÁGINA, não popup.
+
+// Fluxo do "Entrada de Novo Item": na janela de cima, o ESC volta um passo
+// antes de fechar — do formulário volta pra escolha dos dados; da escolha, fecha.
+function _escPassoEntrada(m) {
+    const sem = (id) => !document.getElementById(id)?.value;
+    const aberto = (id) => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); };
+    const volta = (passo) => () => { m.classList.add('hidden'); _reabrirChooser(passo); };
+    if (m.id === 'part-entry-modal' && sem('part-entry-id')) return volta('parts');
+    if (m.id === 'license-entry-modal' && sem('lic-entry-id')) return volta('step1');
+    if (m.id === 'equip-preset-modal' && sem('eq-preset-id')) return volta('step1');
+    if (m.id === 'mobile-modal' && sem('mob-id') && _mobileModalModo === 'estoque') return volta('step1');
+    if (m.id === 'add-equip-chooser-modal' && aberto('add-equip-parts-step')) return () => _novoEquipamentoVoltar();
+    return null;
+}
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     // Popovers pequenos têm prioridade e são fechados pelos próprios
@@ -3312,34 +3328,6 @@ document.addEventListener('keydown', (e) => {
     // Quando este handler fecha algo, NENHUM outro listener de ESC pode
     // reagir ao mesmo toque (garante exatamente 1 fechamento por tecla).
     const consumir = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-
-    // Fluxo do "Entrada de Novo Item": ESC volta um passo antes de fechar —
-    // do formulário volta pra escolha dos dados; da escolha, fecha.
-    const aberto = (id) => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); };
-    if (aberto('part-entry-modal') && !document.getElementById('part-entry-id')?.value) {
-        document.getElementById('part-entry-modal').classList.add('hidden');
-        _reabrirChooser('parts');
-        consumir(); return;
-    }
-    if (aberto('license-entry-modal') && !document.getElementById('lic-entry-id')?.value) {
-        document.getElementById('license-entry-modal').classList.add('hidden');
-        _reabrirChooser('step1');
-        consumir(); return;
-    }
-    if (aberto('equip-preset-modal') && !document.getElementById('eq-preset-id')?.value) {
-        document.getElementById('equip-preset-modal').classList.add('hidden');
-        _reabrirChooser('step1');
-        consumir(); return;
-    }
-    if (aberto('mobile-modal') && !document.getElementById('mob-id')?.value && _mobileModalModo === 'estoque') {
-        document.getElementById('mobile-modal').classList.add('hidden');
-        _reabrirChooser('step1');
-        consumir(); return;
-    }
-    if (aberto('add-equip-chooser-modal') && aberto('add-equip-parts-step')) {
-        _novoEquipamentoVoltar();
-        consumir(); return;
-    }
 
     // 1º da fila: popover flutuante de filtro do Estoque
     const pop = document.getElementById('estoque-filter-panel');
@@ -3351,11 +3339,21 @@ document.addEventListener('keydown', (e) => {
     }
     const topo = invJanelaTopo();
     if (topo) {
-        invFecharJanela(topo);
         consumir();
+        const fechar = _escPassoEntrada(topo) || (() => invFecharJanela(topo));
+        if (window.GTEsc) GTEsc.fechar(topo, fechar); else fechar();
         return; // fecha só uma por vez: a de cima
     }
-    // Página de Configurações conta como "camada": ESC fecha ela primeiro
+    // Sem pop-up, dentro do painel: a casca volta para a página anterior.
+    // Lista .open aberta: o ESC do inventario.html fecha ela primeiro.
+    const casca = typeof invCasca === 'function' ? invCasca() : null;
+    if (casca && typeof casca.escVoltar === 'function') {
+        if (document.querySelector('.open')) return;
+        consumir();
+        casca.escVoltar();
+        return;
+    }
+    // Fora do painel: a página de Configurações conta como "camada": ESC fecha ela primeiro
     const settings = document.getElementById('settings-modal');
     if (settings && !settings.classList.contains('hidden')) {
         consumir();
